@@ -563,6 +563,17 @@ class TestFightsQuota:
         assert response.status_code == 200
 
     @pytest.mark.asyncio
+    async def test_eleventh_fight_on_a_free_node_is_rejected(self):
+        """With ten fights placed, a free node is refused by the lane rule first (the cap guards after it)."""
+        data = await _setup_attacker_scenario()
+        await _attack_nodes_with_wolverine(data, TEN_VALID_NODES)
+        await _place_defender(data, 2, "Hulk")
+
+        response = await _attack_with(data, 2, "Iron Man")
+        assert response.status_code == 409
+        assert response.json()["message"] == node_outside_member_lanes(2)
+
+    @pytest.mark.asyncio
     async def test_fight_over_the_cap_is_rejected(self, monkeypatch):
         """The lanes already stop an 11th node; here the cap is lowered to 9 to prove its check."""
         monkeypatch.setitem(
