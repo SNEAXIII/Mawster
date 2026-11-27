@@ -12,7 +12,7 @@ from src.models.alliance.DefensePlan import DefensePlanNode
 from src.models.war.Season import Season
 from src.models.war.War import War
 from tests.integration.endpoints.alliance.war.war_prefight_test import (
-    _occupy_node_6,
+    _occupy_node_19,
     _prefight_url,
     _setup_prefight_scenario,
     _war_banning,
@@ -189,9 +189,9 @@ class TestUnrecordedPrefight:
         absent = await push_champion(name="Magik", champion_class="Mystic", has_prefight=True)
         fourth = await push_champion(name="Gambit", champion_class="Mutant", has_prefight=True)
         fourth_cu = await push_champion_user(data["member"], fourth, stars=7, rank=3)
-        await _occupy_node_6(data)
+        await _occupy_node_19(data)
         url = _prefight_url(data["alliance"].id, data["war"].id)
-        for node in (5, 6):
+        for node in (5, 19):
             resp = await execute_post_request(
                 url,
                 payload=_unrecorded_prefight(data, absent, node),

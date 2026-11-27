@@ -847,6 +847,11 @@ class WarService:
         ]
         return len(groups) == len(set(groups))
 
+    @staticmethod
+    def _assert_lanes_compatible(others: set[int], node_number: int) -> None:
+        if not WarService._regular_lanes_compatible(others | {node_number}):
+            raise HTTPException(status.HTTP_409_CONFLICT, node_outside_member_lanes(node_number))
+
     @classmethod
     async def _assert_lane_compatible(
         cls,
@@ -856,13 +861,27 @@ class WarService:
         game_account_id: uuid.UUID,
         node_number: int,
     ) -> None:
-        """Regular format only: the account's other attack nodes must stay on its lanes."""
+        """Regular format only. Attacks only: pre-fights are checked by add_prefight_attacker."""
         if await cls._war_format(session, war) is not SeasonFormat.REGULAR:
             return
         attacked = await cls._attacker_nodes_by_account(session, war.id, battlegroup)
         others = attacked.get(game_account_id, set()) - {node_number}
-        if not cls._regular_lanes_compatible(others | {node_number}):
-            raise HTTPException(status.HTTP_409_CONFLICT, node_outside_member_lanes(node_number))
+        cls._assert_lanes_compatible(others, node_number)
+
+    @classmethod
+    async def _provider_nodes(
+        cls, session: SessionDep, war_id: uuid.UUID, battlegroup: int, game_account_id: uuid.UUID
+    ) -> set[int]:
+        """Nodes where the account attacks or pre-fights in this battlegroup."""
+        attacked = await cls._attacker_nodes_by_account(session, war_id, battlegroup)
+        prefights = await session.exec(
+            select(WarPrefightAttacker.target_node_number).where(
+                WarPrefightAttacker.war_id == war_id,
+                WarPrefightAttacker.battlegroup == battlegroup,
+                WarPrefightAttacker.game_account_id == game_account_id,
+            )
+        )
+        return attacked.get(game_account_id, set()) | set(prefights.all())
 
     @classmethod
     async def _assert_can_attack(
@@ -1502,6 +1521,11 @@ class WarService:
         await cls._assert_can_provide(
             session, war, alliance_id, battlegroup, champion_user, game_account.id, champion.id
         )
+        if await cls._war_format(session, war) is SeasonFormat.REGULAR:
+            provider_nodes = await cls._provider_nodes(
+                session, war_id, battlegroup, game_account.id
+            )
+            cls._assert_lanes_compatible(provider_nodes - {target_node_number}, target_node_number)
 
         prefight = WarPrefightAttacker(
             war_id=war_id,
