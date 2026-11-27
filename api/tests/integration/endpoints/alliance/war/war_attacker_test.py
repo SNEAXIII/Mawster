@@ -1,6 +1,7 @@
 """Integration tests for war attacker endpoints."""
 
 import uuid
+from dataclasses import replace
 from typing import ClassVar
 
 import pytest
@@ -9,10 +10,11 @@ from src.enums.Roles import Roles
 from src.enums.SeasonFormat import SeasonFormat
 from src.enums.SeasonStatus import SeasonStatus
 from src.enums.WarBoost import WarBoost
-from src.Messages.war_messages import node_outside_member_lanes
+from src.Messages.war_messages import member_max_fights_reached, node_outside_member_lanes
 from src.models import User
 from src.models.war.Season import Season
 from src.models.war.War import War
+from src.services.alliance.war import WarFormatConfig
 from tests.integration.endpoints.setup.defense_setup import push_plan, push_plan_node
 from tests.integration.endpoints.setup.game_setup import (
     get_game_account,
@@ -41,6 +43,18 @@ from tests.utils.utils_constant import (
     USER_ID,
 )
 from tests.utils.utils_db import load_objects
+
+# Two tier 1 nodes, two tier 2 nodes, three mini boss (one per group), three boss (one pattern).
+TEN_VALID_NODES = (1, 10, 19, 28, 37, 40, 43, 46, 48, 50)
+
+
+async def _attack_nodes_with_wolverine(data, nodes) -> None:
+    for node in nodes:
+        if node != 10:  # node 10 is already defended by the scenario
+            await _place_defender(data, node, f"Guard {node}")
+        response = await _assign_node(data, node)
+        assert response.status_code == 200
+
 
 # ─── Attacker helpers ─────────────────────────────────────
 
@@ -536,6 +550,33 @@ class TestAssignAttacker:
 
 
 # ─── TestRemoveAttacker ───────────────────────────────────
+
+
+class TestFightsQuota:
+    @pytest.mark.asyncio
+    async def test_ten_fights_are_allowed_and_reassign_is_not_extra(self):
+        """Ten valid lane nodes take ten fights; re-attacking a held node does not add one."""
+        data = await _setup_attacker_scenario()
+        await _attack_nodes_with_wolverine(data, TEN_VALID_NODES)
+
+        response = await _attack_with(data, 1, "Iron Man")
+        assert response.status_code == 200
+
+    @pytest.mark.asyncio
+    async def test_fight_over_the_cap_is_rejected(self, monkeypatch):
+        """The lanes already stop an 11th node; here the cap is lowered to 9 to prove its check."""
+        monkeypatch.setitem(
+            WarFormatConfig._PRESETS,
+            SeasonFormat.REGULAR,
+            replace(WarFormatConfig._PRESETS[SeasonFormat.REGULAR], max_fights_per_member=9),
+        )
+        data = await _setup_attacker_scenario()
+        await _attack_nodes_with_wolverine(data, TEN_VALID_NODES[:9])
+
+        await _place_defender(data, 50, "Guard 50")
+        response = await _attack_with(data, 50, "Iron Man")
+        assert response.status_code == 409
+        assert response.json()["message"] == member_max_fights_reached(9)
 
 
 class TestRemoveAttacker:

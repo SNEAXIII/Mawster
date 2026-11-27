@@ -14,6 +14,7 @@ from src.enums.SeasonFormat import SeasonFormat
 class WarFormatParams:
     max_defenders_per_player: int
     max_attackers_per_member: int
+    max_fights_per_member: int
     node_count: int
     max_ko_count: int
 
@@ -22,12 +23,15 @@ _PRESETS: dict[SeasonFormat, WarFormatParams] = {
     SeasonFormat.REGULAR: WarFormatParams(
         max_defenders_per_player=5,
         max_attackers_per_member=3,
+        # Lanes already bound a regular account to 10 nodes; this cap is an explicit guard.
+        max_fights_per_member=10,
         node_count=50,
         max_ko_count=3,
     ),
     SeasonFormat.BIG_THING: WarFormatParams(
         max_defenders_per_player=1,
         max_attackers_per_member=2,
+        max_fights_per_member=2,
         node_count=10,
         max_ko_count=10,
     ),

@@ -66,6 +66,7 @@ from src.Messages.war_messages import (
     champion_with_id_not_found,
     ko_count_exceeds_format,
     member_max_attackers_reached,
+    member_max_fights_reached,
     node_exceeds_map,
     node_outside_member_lanes,
 )
@@ -815,6 +816,22 @@ class WarService:
                 status.HTTP_409_CONFLICT, member_max_attackers_reached(max_attackers)
             )
 
+    @classmethod
+    async def _assert_fights_quota(
+        cls,
+        session: SessionDep,
+        war: War,
+        battlegroup: int,
+        game_account_id: uuid.UUID,
+        node_number: int,
+    ) -> None:
+        """Attacks only, no pre-fights or synergies. A node the account already holds is not extra."""
+        max_fights = for_format(await cls._war_format(session, war)).max_fights_per_member
+        attacked = await cls._attacker_nodes_by_account(session, war.id, battlegroup)
+        others = attacked.get(game_account_id, set()) - {node_number}
+        if len(others) + 1 > max_fights:
+            raise HTTPException(status.HTTP_409_CONFLICT, member_max_fights_reached(max_fights))
+
     @staticmethod
     async def _attacker_nodes_by_account(
         session: SessionDep, war_id: uuid.UUID, battlegroup: int
@@ -1125,6 +1142,9 @@ class WarService:
             session, war, alliance_id, battlegroup, champion_user, exclude_node=node_number
         )
         await cls._assert_lane_compatible(
+            session, war, battlegroup, champion_user.game_account_id, node_number
+        )
+        await cls._assert_fights_quota(
             session, war, battlegroup, champion_user.game_account_id, node_number
         )
 
