@@ -993,3 +993,31 @@ class TestUpdateBoosts:
         assert body["war_boost"] is None
         assert body["has_defense_boost"] is False
         assert body["has_specials_boost"] is False
+
+
+class TestAvailableAttackersNodeLanes:
+    @pytest.mark.asyncio
+    async def test_account_on_other_tier_1_lane_is_hidden_when_node_given(self):
+        data = await _setup_attacker_scenario()
+        await _place_defender(data, 1, "Thor")
+        await _place_defender(data, 2, "Hulk")
+        assert (await _assign_node(data, 1)).status_code == 200
+        url = f"/alliances/{data['alliance'].id}/wars/{data['war'].id}/bg/1/available-attackers"
+        headers = create_auth_headers(user_id=str(USER2_ID))
+
+        scoped = await execute_get_request(f"{url}?node_number=2", headers=headers)
+        assert "Wolverine" not in [a["champion_name"] for a in scoped.json()]
+        unscoped = await execute_get_request(url, headers=headers)
+        assert "Wolverine" in [a["champion_name"] for a in unscoped.json()]
+
+    @pytest.mark.asyncio
+    async def test_account_on_same_lane_stays_when_node_given(self):
+        data = await _setup_attacker_scenario()
+        await _place_defender(data, 1, "Thor")
+        await _place_defender(data, 10, "Hulk")
+        assert (await _assign_node(data, 1)).status_code == 200
+        url = f"/alliances/{data['alliance'].id}/wars/{data['war'].id}/bg/1/available-attackers"
+        scoped = await execute_get_request(
+            f"{url}?node_number=10", headers=create_auth_headers(user_id=str(USER2_ID))
+        )
+        assert "Wolverine" in [a["champion_name"] for a in scoped.json()]

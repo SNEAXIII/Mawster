@@ -128,6 +128,13 @@ def _copy_strength(cu: ChampionUser) -> tuple[int, int, int]:
     return (cu.stars, cu.rank, cu.ascension)
 
 
+def _group_nodes(rows) -> dict[uuid.UUID, set[int]]:
+    nodes: dict[uuid.UUID, set[int]] = defaultdict(set)
+    for account_id, node in rows:
+        nodes[account_id].add(node)
+    return nodes
+
+
 class WarService:
     # ─── War ──────────────────────────────────────────────────────────────────
 
@@ -825,18 +832,18 @@ class WarService:
         game_account_id: uuid.UUID,
         node_number: int,
     ) -> None:
-        """Attacks only, no pre-fights or synergies. A node the account already holds is not extra."""
+        """Attacks only, no pre-fights or synergies. A node already held is not extra."""
         max_fights = for_format(await cls._war_format(session, war)).max_fights_per_member
         attacked = await cls._attacker_nodes_by_account(session, war.id, battlegroup)
         others = attacked.get(game_account_id, set()) - {node_number}
-        if len(others) + 1 > max_fights:
+        if not cls._fights_fit(others, max_fights):
             raise HTTPException(status.HTTP_409_CONFLICT, member_max_fights_reached(max_fights))
 
     @staticmethod
     async def _attacker_nodes_by_account(
         session: SessionDep, war_id: uuid.UUID, battlegroup: int
     ) -> dict[uuid.UUID, set[int]]:
-        """Per account: the nodes where it is the attacker. Prefights and synergies are not counted."""
+        """Per account: the nodes where it attacks. Prefights and synergies are not counted."""
         rows = await session.exec(
             select(ChampionUser.game_account_id, WarDefensePlacement.node_number)
             .join(
@@ -846,14 +853,11 @@ class WarService:
                 WarDefensePlacement.war_id == war_id, WarDefensePlacement.battlegroup == battlegroup
             )
         )
-        nodes: dict[uuid.UUID, set[int]] = defaultdict(set)
-        for account_id, node in rows.all():
-            nodes[account_id].add(node)
-        return nodes
+        return _group_nodes(rows.all())
 
     @staticmethod
     def _regular_lanes_compatible(nodes: set[int]) -> bool:
-        """Tier 1 and tier 2 share one lane each, boss nodes fit one pattern, one mini boss per group."""
+        """Tier 1 and tier 2 share one lane each, boss fits one pattern, one mini boss per group."""
         slots = [regular_node_slot(node) for node in nodes]
         for zone in (NodeZone.TIER_1, NodeZone.TIER_2, NodeZone.BOSS):
             indexes = [slot.indexes for slot in slots if slot.zone == zone]
@@ -891,14 +895,47 @@ class WarService:
     ) -> set[int]:
         """Nodes where the account attacks or pre-fights in this battlegroup."""
         attacked = await cls._attacker_nodes_by_account(session, war_id, battlegroup)
-        prefights = await session.exec(
-            select(WarPrefightAttacker.target_node_number).where(
+        prefighted = await cls._prefight_nodes_by_account(session, war_id, battlegroup)
+        return attacked.get(game_account_id, set()) | prefighted.get(game_account_id, set())
+
+    @staticmethod
+    async def _prefight_nodes_by_account(
+        session: SessionDep, war_id: uuid.UUID, battlegroup: int
+    ) -> dict[uuid.UUID, set[int]]:
+        rows = await session.exec(
+            select(
+                WarPrefightAttacker.game_account_id, WarPrefightAttacker.target_node_number
+            ).where(
                 WarPrefightAttacker.war_id == war_id,
                 WarPrefightAttacker.battlegroup == battlegroup,
-                WarPrefightAttacker.game_account_id == game_account_id,
             )
         )
-        return attacked.get(game_account_id, set()) | set(prefights.all())
+        return _group_nodes(rows.all())
+
+    @staticmethod
+    def _fights_fit(others: set[int], max_fights: int) -> bool:
+        return len(others) + 1 <= max_fights
+
+    @classmethod
+    def _attack_fits(
+        cls,
+        fmt: SeasonFormat,
+        attacked: dict[uuid.UUID, set[int]],
+        account_id: uuid.UUID,
+        node: int,
+    ) -> bool:
+        """Same checks as assign_attacker, against the account's other attack nodes."""
+        others = attacked.get(account_id, set()) - {node}
+        if not cls._fights_fit(others, for_format(fmt).max_fights_per_member):
+            return False
+        return fmt is not SeasonFormat.REGULAR or cls._regular_lanes_compatible(others | {node})
+
+    @classmethod
+    def _prefight_fits(cls, fmt: SeasonFormat, provider_nodes: set[int], node: int) -> bool:
+        """Same lane check as add_prefight_attacker, on the provider's attack and prefight nodes."""
+        return fmt is not SeasonFormat.REGULAR or cls._regular_lanes_compatible(
+            provider_nodes | {node}
+        )
 
     @classmethod
     async def _assert_can_attack(
@@ -1016,11 +1053,17 @@ class WarService:
         on_defense = await cls._defender_ids(session, alliance_id, fmt, battlegroup)
         banned = {ban.champion_id for ban in war.bans} if war else set()
         taken = await cls._taken_attackers(session, war.id, battlegroup, node_number) if war else {}
+        scoped = war is not None and node_number is not None
+        attacked = (
+            await cls._attacker_nodes_by_account(session, war.id, battlegroup) if scoped else {}
+        )
         saga = await SagaService.resolve_current(session)
         result: list[AvailableAttackerResponse] = []
         for game_account in members:
             used = taken.get(game_account.id, set())
             full = len(used) >= max_attackers
+            if scoped and not cls._attack_fits(fmt, attacked, game_account.id, node_number):
+                continue
             for cu in game_account.roster:
                 is_on_defense = cu.id in on_defense
                 if (
@@ -1063,8 +1106,16 @@ class WarService:
         battlegroup: int,
         war: War | None = None,
         include_defense: bool = False,
+        node_number: int | None = None,
     ) -> list[AvailablePrefightAttackerResponse]:
         fmt = await cls._war_format(session, war)
+        scoped = war is not None and node_number is not None
+        attacked = (
+            await cls._attacker_nodes_by_account(session, war.id, battlegroup) if scoped else {}
+        )
+        prefighted = (
+            await cls._prefight_nodes_by_account(session, war.id, battlegroup) if scoped else {}
+        )
         on_defense = await cls._defender_ids(session, alliance_id, fmt, battlegroup)
         stmt = (
             select(ChampionUser, GameAccount, Champion)
@@ -1096,6 +1147,10 @@ class WarService:
         saga = await SagaService.resolve_current(session)
         result: list[AvailablePrefightAttackerResponse] = []
         for cu, ga, champ in best.values():
+            if scoped:
+                provider = attacked.get(ga.id, set()) | prefighted.get(ga.id, set())
+                if not cls._prefight_fits(fmt, provider, node_number):
+                    continue
             att, dfn = saga.get(cu.champion_id, NO_SAGA)
             result.append(
                 AvailablePrefightAttackerResponse(

@@ -777,3 +777,17 @@ class TestPrefightServiceCoverage:
             headers=data["headers_member"],
         )
         assert resp.status_code == 409
+
+
+class TestAvailablePrefightAttackersNodeLanes:
+    @pytest.mark.asyncio
+    async def test_provider_on_other_lane_is_hidden_when_node_given(self):
+        data = await _setup_prefight_scenario()
+        await _owner_attacks(data, 2)
+        url = f"/alliances/{data['alliance'].id}/wars/{data['war'].id}/bg/1/available-prefight-attackers"
+        headers = data["headers_member"]
+
+        scoped = await execute_get_request(f"{url}?node_number=2", headers=headers)
+        assert "Quake" not in [a["champion_name"] for a in scoped.json()]
+        unscoped = await execute_get_request(url, headers=headers)
+        assert "Quake" in [a["champion_name"] for a in unscoped.json()]
