@@ -9,6 +9,7 @@ from src.enums.Roles import Roles
 from src.enums.SeasonFormat import SeasonFormat
 from src.enums.SeasonStatus import SeasonStatus
 from src.enums.WarBoost import WarBoost
+from src.Messages.war_messages import node_outside_member_lanes
 from src.models import User
 from src.models.war.Season import Season
 from src.models.war.War import War
@@ -213,7 +214,7 @@ class TestAvailableAttackers:
             payload={"champion_user_id": str(data["champion_user"].id)},
             headers=headers_member,
         )
-        for node, name in ((11, "Iron Man"), (12, "Captain America")):
+        for node, name in ((19, "Iron Man"), (37, "Captain America")):
             champ = await push_champion(name=name, champion_class="Tech")
             cu = await push_champion_user(data["member"], champ)
             await execute_post_request(
@@ -227,11 +228,12 @@ class TestAvailableAttackers:
                 },
                 headers=headers_owner,
             )
-            await execute_post_request(
+            resp = await execute_post_request(
                 f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/{node}/attacker",
                 payload={"champion_user_id": str(cu.id)},
                 headers=headers_member,
             )
+            assert resp.status_code == 200
         champ4 = await push_champion(name="Thor", champion_class="Cosmic")
         cu4 = await push_champion_user(data["member"], champ4)
         resp = await execute_get_request(
@@ -246,7 +248,64 @@ class TestAvailableAttackers:
 # ─── TestAssignAttacker ───────────────────────────────────
 
 
+async def _place_defender(data, node: int, name: str) -> None:
+    champ = await push_champion(name=name, champion_class="Tech")
+    response = await execute_post_request(
+        f"/alliances/{data['alliance'].id}/wars/{data['war'].id}/bg/1/place",
+        payload={
+            "node_number": node,
+            "champion_id": str(champ.id),
+            "stars": 7,
+            "rank": 3,
+            "ascension": 0,
+        },
+        headers=create_auth_headers(user_id=str(USER_ID)),
+    )
+    assert response.status_code == 201
+
+
+async def _assign_node(data, node: int):
+    return await execute_post_request(
+        f"/alliances/{data['alliance'].id}/wars/{data['war'].id}/bg/1/node/{node}/attacker",
+        payload={"champion_user_id": str(data["champion_user"].id)},
+        headers=create_auth_headers(user_id=str(USER2_ID)),
+    )
+
+
+async def _attack_with(data, node: int, name: str):
+    champ = await push_champion(name=name, champion_class="Mutant")
+    cu = await push_champion_user(data["member"], champ, stars=7, rank=3)
+    return await execute_post_request(
+        f"/alliances/{data['alliance'].id}/wars/{data['war'].id}/bg/1/node/{node}/attacker",
+        payload={"champion_user_id": str(cu.id)},
+        headers=create_auth_headers(user_id=str(USER2_ID)),
+    )
+
+
 class TestAssignAttacker:
+    @pytest.mark.asyncio
+    async def test_attacker_rejected_on_other_tier_1_lane(self):
+        """Attacking node 1 (tier 1 lane 1) then node 2 (lane 2) of the same tier is a 409."""
+        data = await _setup_attacker_scenario()
+        await _place_defender(data, 1, "Thor")
+        await _place_defender(data, 2, "Hulk")
+        assert (await _assign_node(data, 1)).status_code == 200
+
+        response = await _attack_with(data, 2, "Iron Man")
+        assert response.status_code == 409
+        assert response.json()["message"] == node_outside_member_lanes(2)
+
+    @pytest.mark.asyncio
+    async def test_attacker_accepted_on_tier_2_same_account(self):
+        """Node 19 is tier 2 lane 1, so it stays compatible with a tier 1 lane 1 attack."""
+        data = await _setup_attacker_scenario()
+        await _place_defender(data, 1, "Thor")
+        await _place_defender(data, 19, "Hulk")
+        assert (await _assign_node(data, 1)).status_code == 200
+
+        response = await _attack_with(data, 19, "Iron Man")
+        assert response.status_code == 200
+
     @pytest.mark.asyncio
     async def test_assign_attacker_success(self):
         data = await _setup_attacker_scenario()
@@ -284,20 +343,17 @@ class TestAssignAttacker:
         headers_officer = create_auth_headers(user_id=str(USER_ID))
         headers_member = create_auth_headers(user_id=str(USER2_ID))
 
-        # Place 4 defenders on nodes 11, 12, 13, 14 (different champions from attackers)
-        for i, (name, cls) in enumerate(
-            [
-                ("Thor", "Cosmic"),
-                ("Iron Man", "Tech"),
-                ("Hulk", "Science"),
-                ("Black Widow", "Skill"),
-            ]
+        # Place 3 defenders on nodes 1 (tier 1), 19 (tier 2), 37 (mini boss): one zone each
+        for node, (name, cls) in zip(
+            (1, 19, 37),
+            [("Thor", "Cosmic"), ("Iron Man", "Tech"), ("Hulk", "Science")],
+            strict=True,
         ):
             c = await push_champion(name=name, champion_class=cls)
             await execute_post_request(
                 f"/alliances/{alliance.id}/wars/{war.id}/bg/1/place",
                 payload={
-                    "node_number": 11 + i,
+                    "node_number": node,
                     "champion_id": str(c.id),
                     "stars": 7,
                     "rank": 3,
@@ -307,27 +363,29 @@ class TestAssignAttacker:
             )
 
         # Add DIFFERENT champions to member's roster and assign 3 attackers
-        for i, (name, cls) in enumerate(
+        for node, (name, cls) in zip(
+            (1, 19, 37),
             [
                 ("Black Panther", "Cosmic"),
                 ("Captain Marvel", "Cosmic"),
                 ("Doctor Strange", "Mystic"),
-            ]
+            ],
+            strict=True,
         ):
             ac = await push_champion(name=name, champion_class=cls)
             cu = await push_champion_user(member, ac, stars=7, rank=3)
             resp = await execute_post_request(
-                f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/{11 + i}/attacker",
+                f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/{node}/attacker",
                 payload={"champion_user_id": str(cu.id)},
                 headers=headers_member,
             )
             assert resp.status_code == 200
 
-        # Now try a 4th (also a different champion) → should fail with 3-attacker limit
+        # Now try a 4th (also a different champion) on node 10, same lane as node 1 → 3-attacker limit
         extra_champ = await push_champion(name="Vision", champion_class="Tech")
         extra_cu = await push_champion_user(member, extra_champ, stars=7, rank=3)
         response = await execute_post_request(
-            f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/14/attacker",
+            f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/10/attacker",
             payload={"champion_user_id": str(extra_cu.id)},
             headers=headers_member,
         )
@@ -366,14 +424,14 @@ class TestAssignAttacker:
         headers_officer = create_auth_headers(user_id=str(USER_ID))
         headers_member = create_auth_headers(user_id=str(USER2_ID))
 
-        # Place 3 defenders on nodes 11, 12, 13
+        # Place 3 defenders on nodes 1 (tier 1), 19 (tier 2), 37 (mini boss): one zone each
         defender_champs = [("Thor", "Cosmic"), ("Iron Man", "Tech"), ("Hulk", "Science")]
-        for i, (name, cls) in enumerate(defender_champs):
+        for node, (name, cls) in zip((1, 19, 37), defender_champs, strict=True):
             c = await push_champion(name=name, champion_class=cls)
             await execute_post_request(
                 f"/alliances/{alliance.id}/wars/{war.id}/bg/1/place",
                 payload={
-                    "node_number": 11 + i,
+                    "node_number": node,
                     "champion_id": str(c.id),
                     "stars": 7,
                     "rank": 3,
@@ -382,31 +440,33 @@ class TestAssignAttacker:
                 headers=headers_officer,
             )
 
-        # Assign 3 different champions from member's roster to nodes 11, 12, 13
+        # Assign 3 different champions from member's roster to nodes 1, 19, 37
         attacker_champs_cu = []
-        for i, (name, cls) in enumerate(
+        for node, (name, cls) in zip(
+            (1, 19, 37),
             [
                 ("Black Panther", "Cosmic"),
                 ("Captain Marvel", "Cosmic"),
                 ("Doctor Strange", "Mystic"),
-            ]
+            ],
+            strict=True,
         ):
             ac = await push_champion(name=name, champion_class=cls)
             cu = await push_champion_user(member, ac, stars=7, rank=3)
             attacker_champs_cu.append(cu)
             resp = await execute_post_request(
-                f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/{11 + i}/attacker",
+                f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/{node}/attacker",
                 payload={"champion_user_id": str(cu.id)},
                 headers=headers_member,
             )
             assert resp.status_code == 200
 
-        # Replace the attacker on node 11 with a new champion — member still has 3 total
+        # Replace the attacker on node 1 with a new champion — member still has 3 total
         # This must NOT be rejected by the limit check (was a bug: counted as 4th attacker)
         replacement_champ = await push_champion(name="Vision", champion_class="Tech")
         replacement_cu = await push_champion_user(member, replacement_champ, stars=7, rank=3)
         response = await execute_post_request(
-            f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/11/attacker",
+            f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/1/attacker",
             payload={"champion_user_id": str(replacement_cu.id)},
             headers=headers_member,
         )

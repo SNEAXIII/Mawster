@@ -334,17 +334,17 @@ class TestAddPrefight:
         headers_member = data["headers_member"]
         headers_owner = data["headers_owner"]
 
-        # member already has 1 node attacker (attacker_cu on node 5)
-        # add 2 more node attackers for member (total 3)
-        for i, (name, cls) in enumerate(
-            [("Black Panther", "Cosmic"), ("Captain Marvel", "Cosmic")]
+        # member already has 1 node attacker (attacker_cu on node 5, tier 1 lane 5)
+        # add 2 more node attackers on other zones (tier 2 lane 1, mini boss group 1) (total 3)
+        for node, (name, cls) in zip(
+            (19, 37), [("Black Panther", "Cosmic"), ("Captain Marvel", "Cosmic")], strict=True
         ):
             champ = await push_champion(name=name, champion_class=cls)
             cu = await push_champion_user(member, champ, stars=7, rank=3)
             await execute_post_request(
                 f"/alliances/{alliance.id}/wars/{war.id}/bg/1/place",
                 payload={
-                    "node_number": 6 + i,
+                    "node_number": node,
                     "champion_id": str(champ.id),
                     "stars": 7,
                     "rank": 3,
@@ -353,7 +353,7 @@ class TestAddPrefight:
                 headers=headers_owner,
             )
             await execute_post_request(
-                f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/{6 + i}/attacker",
+                f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/{node}/attacker",
                 payload={"champion_user_id": str(cu.id)},
                 headers=headers_member,
             )
@@ -417,11 +417,11 @@ class TestPrefightMultiNode:
         )
         alliance_id = data["alliance"].id
         war_id = data["war"].id
-        # Place defender on node 6
+        # Place defender on node 14 (tier 1 lane 5, same lane as node 5)
         await execute_post_request(
             f"/alliances/{alliance_id}/wars/{war_id}/bg/1/place",
             payload={
-                "node_number": 6,
+                "node_number": 14,
                 "champion_id": str(second_champ.id),
                 "stars": 7,
                 "rank": 3,
@@ -429,9 +429,9 @@ class TestPrefightMultiNode:
             },
             headers=data["headers_owner"],
         )
-        # Assign attacker to node 6
+        # Assign attacker to node 14
         await execute_post_request(
-            f"/alliances/{alliance_id}/wars/{war_id}/bg/1/node/6/attacker",
+            f"/alliances/{alliance_id}/wars/{war_id}/bg/1/node/14/attacker",
             payload={"champion_user_id": str(second_cu.id)},
             headers=data["headers_member"],
         )
@@ -445,7 +445,7 @@ class TestPrefightMultiNode:
         # Same champion, different node → 201
         resp2 = await execute_post_request(
             url,
-            payload={"champion_user_id": str(data["prefight_cu"].id), "target_node_number": 6},
+            payload={"champion_user_id": str(data["prefight_cu"].id), "target_node_number": 14},
             headers=data["headers_member"],
         )
         assert resp2.status_code == 201

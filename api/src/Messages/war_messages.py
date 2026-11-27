@@ -60,6 +60,10 @@ def member_max_attackers_reached(max_attackers: int) -> str:  # pragma: no cover
     return f"This member already has {max_attackers} attackers assigned in this battlegroup"
 
 
+def node_outside_member_lanes(node_number: int) -> str:
+    return f"Node {node_number} is outside the lanes this member already uses in this battlegroup"
+
+
 def node_exceeds_map(max_node: int) -> str:  # pragma: no cover
     return f"Node number must be between 1 and {max_node} for the current format"
 

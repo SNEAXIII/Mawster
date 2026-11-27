@@ -67,6 +67,7 @@ from src.Messages.war_messages import (
     ko_count_exceeds_format,
     member_max_attackers_reached,
     node_exceeds_map,
+    node_outside_member_lanes,
 )
 from src.models.alliance.Alliance import Alliance
 from src.models.alliance.DefensePlan import DefensePlanNode
@@ -86,7 +87,7 @@ from src.services.admin.SagaService import SagaService
 from src.services.admin.SeasonService import SeasonService
 from src.services.alliance.defense.DefensePlanService import DefensePlanService
 from src.services.alliance.war.ClosedWarPolicy import ClosedWarPolicy
-from src.services.alliance.war.WarFormatConfig import for_format
+from src.services.alliance.war.WarFormatConfig import NodeZone, for_format, regular_node_slot
 from src.services.knowledge.FightRecordService import FightRecordService
 from src.services.SeasonService import SeasonService as DisplaySeasonService
 from src.utils.db import SessionDep
@@ -814,6 +815,55 @@ class WarService:
                 status.HTTP_409_CONFLICT, member_max_attackers_reached(max_attackers)
             )
 
+    @staticmethod
+    async def _attacker_nodes_by_account(
+        session: SessionDep, war_id: uuid.UUID, battlegroup: int
+    ) -> dict[uuid.UUID, set[int]]:
+        """Per account: the nodes where it is the attacker. Prefights and synergies are not counted."""
+        rows = await session.exec(
+            select(ChampionUser.game_account_id, WarDefensePlacement.node_number)
+            .join(
+                ChampionUser, col(WarDefensePlacement.attacker_champion_user_id) == ChampionUser.id
+            )
+            .where(
+                WarDefensePlacement.war_id == war_id, WarDefensePlacement.battlegroup == battlegroup
+            )
+        )
+        nodes: dict[uuid.UUID, set[int]] = defaultdict(set)
+        for account_id, node in rows.all():
+            nodes[account_id].add(node)
+        return nodes
+
+    @staticmethod
+    def _regular_lanes_compatible(nodes: set[int]) -> bool:
+        """Tier 1 and tier 2 share one lane each, boss nodes fit one pattern, one mini boss per group."""
+        slots = [regular_node_slot(node) for node in nodes]
+        for zone in (NodeZone.TIER_1, NodeZone.TIER_2, NodeZone.BOSS):
+            indexes = [slot.indexes for slot in slots if slot.zone == zone]
+            if indexes and not frozenset.intersection(*indexes):
+                return False
+        groups = [
+            index for slot in slots if slot.zone == NodeZone.MINI_BOSS for index in slot.indexes
+        ]
+        return len(groups) == len(set(groups))
+
+    @classmethod
+    async def _assert_lane_compatible(
+        cls,
+        session: SessionDep,
+        war: War,
+        battlegroup: int,
+        game_account_id: uuid.UUID,
+        node_number: int,
+    ) -> None:
+        """Regular format only: the account's other attack nodes must stay on its lanes."""
+        if await cls._war_format(session, war) is not SeasonFormat.REGULAR:
+            return
+        attacked = await cls._attacker_nodes_by_account(session, war.id, battlegroup)
+        others = attacked.get(game_account_id, set()) - {node_number}
+        if not cls._regular_lanes_compatible(others | {node_number}):
+            raise HTTPException(status.HTTP_409_CONFLICT, node_outside_member_lanes(node_number))
+
     @classmethod
     async def _assert_can_attack(
         cls,
@@ -1054,6 +1104,9 @@ class WarService:
         cls._assert_in_bg(champion_user.game_account, alliance_id, battlegroup)
         await cls._assert_can_attack(
             session, war, alliance_id, battlegroup, champion_user, exclude_node=node_number
+        )
+        await cls._assert_lane_compatible(
+            session, war, battlegroup, champion_user.game_account_id, node_number
         )
 
         previous_attacker_id = placement.attacker_champion_user_id
