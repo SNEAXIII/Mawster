@@ -534,11 +534,14 @@ export async function removeWarSynergy(
 export async function getAvailablePrefightAttackers(
   allianceId: string,
   warId: string,
-  battlegroup: number
+  battlegroup: number,
+  nodeNumber?: number
 ): Promise<AvailablePrefightAttacker[]> {
   // Defenders included: the selector badges them and lets the toggle hide them.
+  const params = new URLSearchParams({ include_defense: 'true' })
+  if (nodeNumber !== undefined) params.set('node_number', String(nodeNumber))
   return api(
-    `/alliances/${allianceId}/wars/${warId}/bg/${battlegroup}/available-prefight-attackers?include_defense=true`,
+    `/alliances/${allianceId}/wars/${warId}/bg/${battlegroup}/available-prefight-attackers?${params}`,
     'Failed to load available pre-fight attackers'
   )
 }
