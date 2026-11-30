@@ -22,28 +22,22 @@ type AttackerSetup = {
 };
 
 /**
- * Defenders on nodes 11-13, all four champions on the member's roster, and the
- * first three assigned as attackers on nodes 10-12 — the member is at the limit.
+ * Defenders on nodes 1, 10 and 19 all four champions on the member's roster, and the
+ * first three assigned as attackers on nodes 1, 10 and 19 — the member is at the limit.
  * Yields the four champion-user ids in FOUR_CHAMPS order.
  */
 function seedAttackersAtLimit(s: AttackerSetup, then: (cuIds: string[]) => void) {
   cy.apiLoadChampions(s.adminToken, FOUR_CHAMPS).then((champMap) => {
-    [11, 12, 13].forEach((node, i) => {
-      const { name } = FOUR_CHAMPS[i];
-      cy.apiPlaceWarDefender(s.ownerData.access_token, s.allianceId, s.warId, 1, node, champMap[name].id, 7, 3, 0);
-    });
-
     const cuIds: string[] = [];
     FOUR_CHAMPS.forEach(({ name }) => {
       cy.apiAddChampionToRoster(s.memberData.access_token, s.memberAccId, champMap[name].id, '7r3').then((cu: any) => {
         cuIds.push(cu.id);
       });
     });
-
-    cy.then(() => {
-      [10, 11, 12].forEach((node, i) => {
-        cy.apiAssignWarAttacker(s.memberData.access_token, s.allianceId, s.warId, 1, node, cuIds[i]);
-      });
+    [1, 10, 19].forEach((node, i) => {
+      const { name } = FOUR_CHAMPS[i];
+      cy.apiPlaceWarDefender(s.ownerData.access_token, s.allianceId, s.warId, 1, node, champMap[name].id, 7, 3, 0);
+      cy.apiAssignWarAttacker(s.memberData.access_token, s.allianceId, s.warId, 1, node, cuIds[i]);
     });
 
     cy.then(() => then(cuIds));
