@@ -150,7 +150,7 @@ interface WarContextValue {
     nodeNumber?: number,
     includeDefense?: boolean
   ) => Promise<AvailableAttacker[]>
-  loadAvailablePrefightAttackers: () => Promise<AvailablePrefightAttacker[]>
+  loadAvailablePrefightAttackers: (nodeNumber?: number) => Promise<AvailablePrefightAttacker[]>
 
   // Synergy
   synergies: WarSynergy[]
@@ -422,7 +422,8 @@ export function WarProvider({
   )
 
   const loadAvailablePrefightAttackers = useCallback(
-    () => getAvailablePrefightAttackers(selectedAllianceId, activeWarId, selectedBg),
+    (nodeNumber?: number) =>
+      getAvailablePrefightAttackers(selectedAllianceId, activeWarId, selectedBg, nodeNumber),
     [selectedAllianceId, activeWarId, selectedBg]
   )
 

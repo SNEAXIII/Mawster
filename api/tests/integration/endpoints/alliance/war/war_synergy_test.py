@@ -256,16 +256,16 @@ class TestAddSynergy:
         headers_member = data["headers_member"]
         headers_owner = data["headers_owner"]
 
-        # Place defenders on nodes 11, 12 and assign 2 more node attackers (total 3)
-        for i, (name, cls) in enumerate(
-            [("Black Panther", "Cosmic"), ("Captain Marvel", "Cosmic")]
+        # Place defenders on nodes 19 (tier 2) and 37 (mini boss), assign 2 more node attackers (total 3)
+        for node, (name, cls) in zip(
+            (19, 37), [("Black Panther", "Cosmic"), ("Captain Marvel", "Cosmic")], strict=True
         ):
             champ = await push_champion(name=name, champion_class=cls)
             cu = await push_champion_user(member, champ, stars=7, rank=3)
             await execute_post_request(
                 f"/alliances/{alliance.id}/wars/{war.id}/bg/1/place",
                 payload={
-                    "node_number": 11 + i,
+                    "node_number": node,
                     "champion_id": str(champ.id),
                     "stars": 7,
                     "rank": 3,
@@ -274,7 +274,7 @@ class TestAddSynergy:
                 headers=headers_owner,
             )
             await execute_post_request(
-                f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/{11 + i}/attacker",
+                f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/{node}/attacker",
                 payload={"champion_user_id": str(cu.id)},
                 headers=headers_member,
             )
@@ -302,13 +302,13 @@ class TestAddSynergy:
         headers_member = data["headers_member"]
         headers_owner = data["headers_owner"]
 
-        # Place defender on node 11 and assign attacker_cu as node attacker (already on node 10)
+        # Place defender on node 19 (tier 2, other lane family than node 10) and attack it
         # Use attacker_cu (Wolverine) as both node attacker AND synergy provider
         extra_champ = await push_champion(name="Thor", champion_class="Cosmic")
         await execute_post_request(
             f"/alliances/{alliance.id}/wars/{war.id}/bg/1/place",
             payload={
-                "node_number": 11,
+                "node_number": 19,
                 "champion_id": str(extra_champ.id),
                 "stars": 7,
                 "rank": 3,
@@ -319,10 +319,10 @@ class TestAddSynergy:
 
         # Add synergy where the PROVIDER is the same as the node attacker (couteau suisse)
         # attacker_cu is on node 10; use it also as synergy provider for itself → not valid
-        # Instead: use synergy_cu on node 11, and attacker_cu as synergy for synergy_cu on node 11
+        # Instead: use synergy_cu on node 19, and attacker_cu as synergy for synergy_cu on node 19
         another_node_cu = await push_champion_user(member, extra_champ, stars=7, rank=3)
         await execute_post_request(
-            f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/11/attacker",
+            f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/19/attacker",
             payload={"champion_user_id": str(another_node_cu.id)},
             headers=headers_member,
         )
@@ -362,12 +362,12 @@ class TestRemoveSynergy:
         headers_owner = data["headers_owner"]
         headers_member = data["headers_member"]
 
-        # Place defender on node 11 and assign synergy_cu as node attacker (couteau suisse: node fighter + provider)
+        # Place defender on node 19 and assign synergy_cu as node attacker (couteau suisse: node fighter + provider)
         second_def = await push_champion(name="Thor", champion_class="Cosmic")
         await execute_post_request(
             f"/alliances/{alliance.id}/wars/{war.id}/bg/1/place",
             payload={
-                "node_number": 11,
+                "node_number": 19,
                 "champion_id": str(second_def.id),
                 "stars": 7,
                 "rank": 3,
@@ -376,7 +376,7 @@ class TestRemoveSynergy:
             headers=headers_owner,
         )
         await execute_post_request(
-            f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/11/attacker",
+            f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/19/attacker",
             payload={"champion_user_id": str(data["synergy_cu"].id)},
             headers=headers_member,
         )
@@ -395,9 +395,9 @@ class TestRemoveSynergy:
         )
         assert len(get_resp.json()) == 1
 
-        # Remove synergy_cu from their only node (node 11) — this is their last fight
+        # Remove synergy_cu from their only node (node 19) — this is their last fight
         await execute_delete_request(
-            f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/11/attacker",
+            f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/19/attacker",
             headers=headers_member,
         )
 

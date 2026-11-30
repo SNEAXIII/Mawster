@@ -143,9 +143,9 @@ describe('War – Attackers mode', () => {
     const pseudo = `${prefix}Member`.slice(0, 16);
     setupAttackerScenario(prefix).then(({ adminToken, memberData, ownerData, allianceId, warId, championUserId }) => {
       cy.apiLoadChampion(adminToken, 'Captain Marvel', 'Cosmic').then((champs: { id: string }[]) => {
-        cy.apiPlaceWarDefender(ownerData.access_token, allianceId, warId, 1, 11, champs[0].id, 7, 3, 0);
+        cy.apiPlaceWarDefender(ownerData.access_token, allianceId, warId, 1, 1, champs[0].id, 7, 3, 0);
+        cy.apiAssignWarAttacker(memberData.access_token, allianceId, warId, 1, 1, championUserId);
         cy.apiAssignWarAttacker(memberData.access_token, allianceId, warId, 1, 10, championUserId);
-        cy.apiAssignWarAttacker(memberData.access_token, allianceId, warId, 1, 11, championUserId);
       });
       goToAttackersMode(ownerData.user_id);
 

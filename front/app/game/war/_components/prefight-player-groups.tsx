@@ -29,6 +29,7 @@ interface PrefightPlayerGroupsProps {
   groups: Group[]
   picks: CatalogPick[]
   onPick: (provider: Provider) => void
+  laneBlocked: boolean
 }
 
 /** One group per player: their recorded copies, then their unrecorded ones. */
@@ -38,6 +39,7 @@ export default function PrefightPlayerGroups({
   groups,
   picks,
   onPick,
+  laneBlocked,
 }: Readonly<PrefightPlayerGroupsProps>) {
   const { t } = useI18n()
   if (loading) {
@@ -62,7 +64,7 @@ export default function PrefightPlayerGroups({
   if (merged.size === 0) {
     return (
       <div className='text-center text-muted-foreground py-8'>
-        {t.game.war.prefight.noneAvailable}
+        {laneBlocked ? t.game.war.noCompatibleAttackers : t.game.war.prefight.noneAvailable}
       </div>
     )
   }
