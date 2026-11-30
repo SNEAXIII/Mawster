@@ -35,8 +35,8 @@ describe('Profile win streak', () => {
 
   it('breaks on a fight flagged not done', () => {
     withWarScenario('streak-nd', 'Enemy').then(({ ownerToken, ownerUserId, allianceId, champId, cuId, warId }) => {
-      [1, 2, 3].forEach((node) => addStatsForPlayer(ownerToken, allianceId, warId, champId, cuId, node, 0));
-      cy.apiToggleFightNotDone(ownerToken, allianceId, warId, 1, 3);
+      [1, 10, 19].forEach((node) => addStatsForPlayer(ownerToken, allianceId, warId, champId, cuId, node, 0));
+      cy.apiToggleFightNotDone(ownerToken, allianceId, warId, 1, 19);
       cy.apiEndWar(ownerToken, allianceId, warId, true, 10);
 
       openProfileStats(ownerUserId);
@@ -51,7 +51,7 @@ describe('Profile win streak', () => {
       cy.apiEndWar(ownerToken, allianceId, warId, true, 10);
 
       cy.apiCreateWar(ownerToken, allianceId, 'Second').then((second: { id: string }) => {
-        [1, 2].forEach((node) => addStatsForPlayer(ownerToken, allianceId, second.id, champId, cuId, node, 0));
+        [1, 10].forEach((node) => addStatsForPlayer(ownerToken, allianceId, second.id, champId, cuId, node, 0));
         cy.apiEndWar(ownerToken, allianceId, second.id, true, 10);
       });
 

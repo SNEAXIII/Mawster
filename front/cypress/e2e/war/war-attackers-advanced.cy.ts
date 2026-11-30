@@ -34,10 +34,13 @@ function seedAttackersAtLimit(s: AttackerSetup, then: (cuIds: string[]) => void)
         cuIds.push(cu.id);
       });
     });
-    [1, 10, 19].forEach((node, i) => {
-      const { name } = FOUR_CHAMPS[i];
-      cy.apiPlaceWarDefender(s.ownerData.access_token, s.allianceId, s.warId, 1, node, champMap[name].id, 7, 3, 0);
-      cy.apiAssignWarAttacker(s.memberData.access_token, s.allianceId, s.warId, 1, node, cuIds[i]);
+    // cuIds is filled by the roster requests: read it only once they have run.
+    cy.then(() => {
+      [1, 10, 19].forEach((node, i) => {
+        const { name } = FOUR_CHAMPS[i];
+        cy.apiPlaceWarDefender(s.ownerData.access_token, s.allianceId, s.warId, 1, node, champMap[name].id, 7, 3, 0);
+        cy.apiAssignWarAttacker(s.memberData.access_token, s.allianceId, s.warId, 1, node, cuIds[i]);
+      });
     });
 
     cy.then(() => then(cuIds));
@@ -54,10 +57,13 @@ describe('War – Attackers mode (advanced)', () => {
   it('assigning a 4th attacker is rejected', () => {
     setupAttackerScenario('atk-limit').then((s) => {
       seedAttackersAtLimit(s, (cuIds) => {
+        cy.apiLoadChampion(s.adminToken, 'Hulk', 'Science').then((champs: { id: string }[]) => {
+          cy.apiPlaceWarDefender(s.ownerData.access_token, s.allianceId, s.warId, 1, 28, champs[0].id, 7, 3, 0);
+        });
         cy.apiRequest(
           s.memberData.access_token,
           'POST',
-          `/alliances/${s.allianceId}/wars/${s.warId}/bg/1/node/13/attacker`,
+          `/alliances/${s.allianceId}/wars/${s.warId}/bg/1/node/28/attacker`,
           { champion_user_id: cuIds[3] },
           { failOnStatusCode: false },
         ).then((res) => {

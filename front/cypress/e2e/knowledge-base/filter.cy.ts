@@ -87,7 +87,7 @@ describe('Knowledge Base', () => {
 
   it('combines player and node filters', () => {
     const prefix = 'kb-fcomb';
-    // setupKnowledgeBase places attackers deterministically on nodes 1 and 2,
+    // setupKnowledgeBase places attackers deterministically on nodes 1 and 10,
     // avoiding the substring-match flakiness of the bulk endpoint
     setupKnowledgeBase(prefix).then(({ userData }) => {
       cy.apiLogin(userData.user_id, 'knowledge-base');
