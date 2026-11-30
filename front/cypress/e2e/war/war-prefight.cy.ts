@@ -140,12 +140,12 @@ describe('War Prefight', () => {
 
             cy.apiRequest(memberData.access_token, 'POST', prefightPath, {
               champion_user_id: prefightChampionUserId,
-              target_node_number: 10,
+              target_node_number: 1,
             }).then((res) => expect(res.status).to.eq(201));
 
             cy.apiRequest(memberData.access_token, 'POST', prefightPath, {
               champion_user_id: prefightChampionUserId,
-              target_node_number: 11,
+              target_node_number: 10,
             }).then((res2) => expect(res2.status).to.eq(201));
           },
         );
