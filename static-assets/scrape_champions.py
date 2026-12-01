@@ -41,7 +41,7 @@ KEPT_WITHOUT_WIKI_ROW = {"Anti-Venomoid"}
 REVISION_LATEST = "/revision/latest"
 
 # Columns of a List_of_Champions row: portrait, name, release date, class.
-PORTRAIT_COL, NAME_COL, DATE_COL, CLASS_COL = 0, 1, 2, 3
+PORTRAIT_COL, NAME_COL, DATE_COL, CLASS_COL = 0, 2, 3, 4
 
 HEADERS = {"Referer": f"{WIKI_BASE}/"}
 
