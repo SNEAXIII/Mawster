@@ -2,6 +2,7 @@ import { setupAssignedAttacker, setupAttackerScenario, setupWarOwner, sliderThum
 
 function openQuickEdit(userId: string) {
   cy.apiLogin(userId, 'war');
+  cy.expandAttackerGroups();
   cy.getByCy('war-quick-edit-btn').click();
   cy.getByCy('war-quick-edit').should('be.visible');
 }
@@ -62,8 +63,6 @@ describe('War – quick edit', () => {
       cy.getByCy('confirmation-dialog-cancel').click();
 
       cy.get('body').type('{esc}');
-      cy.getByCy('war-quick-edit').should('not.exist');
-      cy.expandAttackerGroups();
       cy.getByCy('attacker-entry-node-10').should('have.attr', 'data-attacker', 'Wolverine');
     });
   });

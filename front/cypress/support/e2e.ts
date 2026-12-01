@@ -1423,8 +1423,8 @@ Cypress.Commands.add('expandAttackerGroups', () => {
 // Log in on the war page and wait for the attacker panel — the panel is lazy, so
 // asserting on it first is what makes the node-level assertions that follow stable.
 Cypress.Commands.add('openWarAttackerPanel', (userId: string) => {
-  // The panel sits under the map below lg: 660px leaves its node popovers no room to open.
-  cy.viewport(1000, 900);
+  // Desktop layout: below lg the panel sits under the map and its node popovers open off-screen.
+  cy.viewport(1280, 900);
   cy.apiLogin(userId, 'war');
   cy.getByCy('war-attacker-panel').scrollIntoView().should('be.visible');
   cy.expandAttackerGroups();
