@@ -353,6 +353,15 @@ def download_champion_images(champions: list[dict], force: bool = False):
             f"\n{len(dropped)} champion(s) would vanish, {JSON_OUTPUT.name} left untouched: {', '.join(dropped)}"
         )
 
+    for orphan in OUTPUT_DIR.glob("*.png"):
+        if orphan.stem not in names:
+            orphan.unlink()
+            revisions.pop(orphan.stem, None)
+            print(f"  [REMOVED] {orphan.name}")
+    REVISIONS_FILE.write_text(  # NOSONAR S2083
+        json.dumps(revisions, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+
     JSON_OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     with JSON_OUTPUT.open("w", encoding="utf-8") as f:
         json.dump(final_data, f, indent=2, ensure_ascii=False)
