@@ -15,6 +15,8 @@ export default defineConfig({
     requestTimeout: 5000,
     responseTimeout: 5000,
     numTestsKeptInMemory: 0,
+    // 'top' pushes a trigger to the viewport edge, flipping its popover off-screen.
+    scrollBehavior: 'nearest',
     // Absorbs the residual per-test flake. Deliberately off in openMode so a
     // real failure surfaces immediately while debugging.
     retries: { runMode: 2, openMode: 0 },

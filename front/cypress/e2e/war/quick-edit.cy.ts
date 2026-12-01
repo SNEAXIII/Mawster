@@ -62,6 +62,7 @@ describe('War – quick edit', () => {
       cy.getByCy('confirmation-dialog-cancel').click();
 
       cy.get('body').type('{esc}');
+      cy.expandAttackerGroups();
       cy.getByCy('attacker-entry-node-10').should('have.attr', 'data-attacker', 'Wolverine');
     });
   });

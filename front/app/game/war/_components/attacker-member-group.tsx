@@ -82,7 +82,7 @@ export default function AttackerMemberGroup({
         <CollapsibleTrigger
           className='flex min-w-0 items-center gap-1.5 text-left'
           disabled={!foldable}
-          data-cy={`attacker-member-toggle-${pseudo}`}
+          data-cy={`war-member-toggle-${pseudo}`}
         >
           {foldable && !exporting && (
             <ChevronDown
@@ -108,7 +108,7 @@ export default function AttackerMemberGroup({
               'w-18 text-right',
               done === entries.length ? 'text-green-500' : 'text-muted-foreground'
             )}
-            data-cy={`attacker-member-fights-${pseudo}`}
+            data-cy={`war-member-fights-${pseudo}`}
           >
             {entries.length > 0 &&
               t.game.war.memberFights
@@ -117,7 +117,7 @@ export default function AttackerMemberGroup({
           </span>
           <span
             className={cn('w-9 text-right', kos > 0 ? 'text-destructive' : 'text-green-500')}
-            data-cy={`attacker-member-kos-${pseudo}`}
+            data-cy={`war-member-kos-${pseudo}`}
           >
             {entries.length > 0 && t.game.war.memberKos.replace('{count}', String(kos))}
           </span>
