@@ -1,5 +1,6 @@
 'use client'
 
+import { useCallback, useState } from 'react'
 import { useI18n } from '@/app/i18n'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Separator } from '@/components/ui/separator'
@@ -33,7 +34,15 @@ export default function PrefightSelectorDialog({
     loadAvailablePrefightAttackers,
   } = useWar()
 
-  const guardedFetch = selectedAllianceId && activeWarId ? loadAvailablePrefightAttackers : null
+  const isLinked = !!selectedAllianceId && !!activeWarId
+  const [laneBlocked, setLaneBlocked] = useState(false)
+  const fetchForNode = useCallback(async () => {
+    setLaneBlocked(false)
+    const data = await loadAvailablePrefightAttackers(targetNodeNumber)
+    // Empty for this node: anybody listed without node_number was dropped on lanes.
+    if (data.length === 0) setLaneBlocked((await loadAvailablePrefightAttackers()).length > 0)
+    return data
+  }, [loadAvailablePrefightAttackers, targetNodeNumber])
   const {
     available,
     playerFilter,
@@ -44,7 +53,7 @@ export default function PrefightSelectorDialog({
     error,
     filterBySearch,
     buildGroups,
-  } = useAvailableAttackers(open, guardedFetch)
+  } = useAvailableAttackers(open, isLinked ? fetchForNode : null)
 
   const toggles = useSelectorToggles(open)
   const { showDefenders, showCatalog } = toggles
@@ -122,6 +131,7 @@ export default function PrefightSelectorDialog({
             groups={buildGroups(filtered)}
             picks={picks}
             onPick={pick}
+            laneBlocked={laneBlocked}
           />
         </div>
       </DialogContent>

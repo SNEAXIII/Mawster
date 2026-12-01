@@ -691,17 +691,17 @@ function setupKnowledgeBaseWar(
 ) {
   return cy.apiCreateWar(defData.access_token, allianceId, 'OpponentA').then((war) => {
     cy.apiPlaceWarDefender(defData.access_token, allianceId, war.id, 1, 1, champMap['Iron Man'].id, 7, 3, 0);
-    cy.apiPlaceWarDefender(defData.access_token, allianceId, war.id, 1, 2, champMap['Captain America'].id, 6, 2, 0);
+    cy.apiPlaceWarDefender(defData.access_token, allianceId, war.id, 1, 10, champMap['Captain America'].id, 6, 2, 0);
     cy.apiPlaceWarDefender(defData.access_token, allianceId, war.id, 1, 3, champMap['Spider-Man'].id, 6, 2, 0);
     console.log('Defenders placed, now assigning attackers');
     cy.apiAssignWarAttacker(atkData.access_token, allianceId, war.id, 1, 1, data.cu1.id);
     console.log('Assigned Captain America to node 1');
-    cy.apiAssignWarAttacker(atkData.access_token, allianceId, war.id, 1, 2, data.cu2.id);
-    console.log('Assigned Spider Man to node 2');
+    cy.apiAssignWarAttacker(atkData.access_token, allianceId, war.id, 1, 10, data.cu2.id);
+    console.log('Assigned Spider Man to node 10');
     cy.apiAddWarSynergy(atkData.access_token, allianceId, war.id, 1, data.cuIronMan.id, data.cu1.id);
     console.log('Added synergy between Iron Man and Captain America');
     cy.apiUpdateWarKo(defData.access_token, allianceId, war.id, 1, 1, 2);
-    cy.apiUpdateWarKo(defData.access_token, allianceId, war.id, 1, 2, 1);
+    cy.apiUpdateWarKo(defData.access_token, allianceId, war.id, 1, 10, 1);
     // Note on node 1 (written by the owner) so it freezes onto the fight record at snapshot.
     cy.apiUpsertWarNote(defData.access_token, allianceId, war.id, 1, 1, KB_SETUP_NOTE);
     return cy.apiEndWar(defData.access_token, allianceId, war.id, true, 10).then(() => ({

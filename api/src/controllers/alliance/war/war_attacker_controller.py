@@ -60,11 +60,12 @@ async def get_available_prefight_attackers(
     current_user: CurrentUser,
     war: WarDep,
     include_defense: bool = False,
+    node_number: int | None = None,
 ):
-    """List available pre-fight champions (has_prefight=True) for the BG."""
+    """List pre-fight champions (has_prefight=True) for the BG; node_number drops incompatible lanes."""
     await AllianceService.require_visitor(session, alliance_id, current_user.id)
     return await WarService.get_available_prefight_attackers(
-        session, alliance_id, battlegroup, war, include_defense
+        session, alliance_id, battlegroup, war, include_defense, node_number
     )
 
 

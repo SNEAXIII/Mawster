@@ -272,9 +272,9 @@ describe('Alliance Statistics – Filters & Champion chart', () => {
     withWarScenarioTwoOwnerChamps('stat-dl', 'Enemy').then(
       ({ ownerToken, ownerUserId, allianceId, champ1Id, champ2Id, cu1Id, cu2Id, warId }) => {
         // Iron Man node 10: deathless (ko_count=0)
-        addStatsForPlayer(ownerToken, allianceId, warId, champ1Id, cu1Id, 10, 0);
+        addStatsForPlayer(ownerToken, allianceId, warId, champ1Id, cu1Id, 1, 0);
         // Wolverine node 11: not deathless (ko_count=1)
-        addStatsForPlayer(ownerToken, allianceId, warId, champ2Id, cu2Id, 11, 1);
+        addStatsForPlayer(ownerToken, allianceId, warId, champ2Id, cu2Id, 10, 1);
         cy.apiEndWar(ownerToken, allianceId, warId, true, 10);
 
         openStatsAs(ownerUserId);

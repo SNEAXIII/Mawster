@@ -31,22 +31,22 @@ describe('War – prefight stays in sync with the server', () => {
       const token = s.memberData.access_token;
       cy.apiAssignWarAttacker(token, s.allianceId, s.warId, 1, 10, s.championUserId);
       cy.apiLoadChampion(s.adminToken, 'Captain Marvel', 'Cosmic').then((champs: { id: string }[]) => {
-        cy.apiPlaceWarDefender(s.ownerData.access_token, s.allianceId, s.warId, 1, 11, champs[0].id, 7, 3, 0);
+        cy.apiPlaceWarDefender(s.ownerData.access_token, s.allianceId, s.warId, 1, 1, champs[0].id, 7, 3, 0);
         cy.apiAddChampionToRoster(token, s.memberAccId, champs[0].id, '7r3').then((cu: { id: string }) => {
-          cy.apiAssignWarAttacker(token, s.allianceId, s.warId, 1, 11, cu.id);
+          cy.apiAssignWarAttacker(token, s.allianceId, s.warId, 1, 1, cu.id);
         });
       });
-      [10, 11].forEach((node) => cy.apiAddWarPrefight(token, s.allianceId, s.warId, 1, s.prefightChampionUserId, node));
+      [10, 1].forEach((node) => cy.apiAddWarPrefight(token, s.allianceId, s.warId, 1, s.prefightChampionUserId, node));
 
       cy.openWarAttackerPanel(s.memberData.user_id);
-      cy.getByCy('prefight-entry-node-11').should('be.visible');
-      cy.getByCy('remove-prefight-node-11').click();
+      cy.getByCy('prefight-entry-node-1').should('be.visible');
+      cy.getByCy('remove-prefight-node-1').click();
 
       // Checked on screen first, then after a reload so it reflects what the server kept.
       [false, true].forEach((reload) => {
         if (reload) cy.reload();
         cy.get('[data-cy="prefight-entry-node-10"]').should('be.visible');
-        cy.get('[data-cy="prefight-entry-node-11"]').should('not.exist');
+        cy.get('[data-cy="prefight-entry-node-1"]').should('not.exist');
       });
     });
   });

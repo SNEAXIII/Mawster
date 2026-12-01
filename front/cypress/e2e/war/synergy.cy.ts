@@ -35,14 +35,14 @@ function setupThreeAttackers(
     { name: 'Captain Marvel', cls: 'Cosmic' },
     { name: 'Thor', cls: 'Cosmic' },
   ]).then((champMap: Record<string, { id: string }>) => {
-    cy.apiPlaceWarDefender(ownerToken, allianceId, warId, 1, 11, champMap['Black Panther'].id, 7, 3, 0);
-    cy.apiPlaceWarDefender(ownerToken, allianceId, warId, 1, 12, champMap['Captain Marvel'].id, 7, 3, 0);
+    cy.apiPlaceWarDefender(ownerToken, allianceId, warId, 1, 1, champMap['Black Panther'].id, 7, 3, 0);
+    cy.apiPlaceWarDefender(ownerToken, allianceId, warId, 1, 19, champMap['Captain Marvel'].id, 7, 3, 0);
     cy.apiAddChampionToRoster(memberToken, memberAccId, champMap['Black Panther'].id, '7r3').then(
       (cu2: { id: string }) => {
-        cy.apiAssignWarAttacker(memberToken, allianceId, warId, 1, 11, cu2.id);
+        cy.apiAssignWarAttacker(memberToken, allianceId, warId, 1, 1, cu2.id);
         cy.apiAddChampionToRoster(memberToken, memberAccId, champMap['Captain Marvel'].id, '7r3').then(
           (cu3: { id: string }) => {
-            cy.apiAssignWarAttacker(memberToken, allianceId, warId, 1, 12, cu3.id);
+            cy.apiAssignWarAttacker(memberToken, allianceId, warId, 1, 19, cu3.id);
             cy.apiAddChampionToRoster(memberToken, memberAccId, champMap['Thor'].id, '7r3').then(
               (cu4: { id: string }) => {
                 cb(cu4.id);
@@ -149,17 +149,17 @@ describe('War Synergy', () => {
         // Assign Wolverine as node attacker on node 10
         cy.apiAssignWarAttacker(memberData.access_token, allianceId, warId, 1, 10, championUserId);
 
-        // Load Deadpool and assign as node attacker on node 11 (couteau suisse: node fighter + synergy provider)
+        // Load Deadpool and assign as node attacker on node 1 (couteau suisse: node fighter + synergy provider)
         cy.apiLoadChampion(adminToken, 'Deadpool', 'Mutant').then((champs) => {
-          cy.apiPlaceWarDefender(ownerData.access_token, allianceId, warId, 1, 11, champs[0].id, 7, 3, 0);
+          cy.apiPlaceWarDefender(ownerData.access_token, allianceId, warId, 1, 1, champs[0].id, 7, 3, 0);
           cy.apiAddChampionToRoster(memberData.access_token, memberAccId, champs[0].id, '7r3').then((deadpoolCu) => {
-            cy.apiAssignWarAttacker(memberData.access_token, allianceId, warId, 1, 11, deadpoolCu.id);
+            cy.apiAssignWarAttacker(memberData.access_token, allianceId, warId, 1, 1, deadpoolCu.id);
 
             // Deadpool also provides synergy to Wolverine
             cy.apiAddWarSynergy(memberData.access_token, allianceId, warId, 1, deadpoolCu.id, championUserId);
 
-            // Remove Deadpool from node 11 — their last fight
-            cy.apiRemoveWarAttacker(memberData.access_token, allianceId, warId, 1, 11);
+            // Remove Deadpool from node 1 — their last fight
+            cy.apiRemoveWarAttacker(memberData.access_token, allianceId, warId, 1, 1);
 
             // Synergy should be auto-removed
             cy.apiRequest(memberData.access_token, 'GET', synergyPath).then((res) => {

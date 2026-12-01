@@ -3,6 +3,13 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.3.0](https://github.com/SNEAXIII/Mawster/compare/v3.2.0...v3.3.0) (2026-12-01)
+
+
+### Added
+
+* add lines placements checks ([668be54](https://github.com/SNEAXIII/Mawster/commit/668be54c79adf707882043085495cbb13456a3bb))
+
 ## [3.2.0](https://github.com/SNEAXIII/Mawster/compare/v3.1.0...v3.2.0) (2026-11-17)
 
 

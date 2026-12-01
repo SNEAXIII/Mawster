@@ -4,6 +4,7 @@ import uuid
 
 import pytest
 
+from src.Messages.war_messages import CHAMPION_ALREADY_PREFIGHT_ON_NODE, node_outside_member_lanes
 from src.models.war.War import War
 from tests.integration.endpoints.setup.defense_setup import push_plan, push_plan_node
 from tests.integration.endpoints.setup.game_setup import (
@@ -157,14 +158,14 @@ async def _war_banning(data, champion_id) -> str:
     return new_war_id
 
 
-async def _occupy_node_6(data):
-    """Defender on node 6, attacked by the owner — a second target node for pre-fights."""
+async def _occupy_node_19(data):
+    """Defender on node 19 (tier 2), attacked by the owner: a second pre-fight target."""
     alliance_id, war_id = data["alliance"].id, data["war"].id
     second_defender = await push_champion(name="Hulk", champion_class="Science")
     await execute_post_request(
         f"/alliances/{alliance_id}/wars/{war_id}/bg/1/place",
         payload={
-            "node_number": 6,
+            "node_number": 19,
             "champion_id": str(second_defender.id),
             "stars": 7,
             "rank": 3,
@@ -175,7 +176,7 @@ async def _occupy_node_6(data):
     owner_attacker = await push_champion(name="Cyclops", champion_class="Mutant")
     owner_attacker_cu = await push_champion_user(data["owner"], owner_attacker, stars=7, rank=3)
     await execute_post_request(
-        f"/alliances/{alliance_id}/wars/{war_id}/bg/1/node/6/attacker",
+        f"/alliances/{alliance_id}/wars/{war_id}/bg/1/node/19/attacker",
         payload={"champion_user_id": str(owner_attacker_cu.id)},
         headers=data["headers_owner"],
     )
@@ -334,17 +335,17 @@ class TestAddPrefight:
         headers_member = data["headers_member"]
         headers_owner = data["headers_owner"]
 
-        # member already has 1 node attacker (attacker_cu on node 5)
-        # add 2 more node attackers for member (total 3)
-        for i, (name, cls) in enumerate(
-            [("Black Panther", "Cosmic"), ("Captain Marvel", "Cosmic")]
+        # member already has 1 node attacker (attacker_cu on node 5, tier 1 lane 5)
+        # add 2 more node attackers on other zones (tier 2 lane 1, mini boss group 1) (total 3)
+        for node, (name, cls) in zip(
+            (19, 37), [("Black Panther", "Cosmic"), ("Captain Marvel", "Cosmic")], strict=True
         ):
             champ = await push_champion(name=name, champion_class=cls)
             cu = await push_champion_user(member, champ, stars=7, rank=3)
             await execute_post_request(
                 f"/alliances/{alliance.id}/wars/{war.id}/bg/1/place",
                 payload={
-                    "node_number": 6 + i,
+                    "node_number": node,
                     "champion_id": str(champ.id),
                     "stars": 7,
                     "rank": 3,
@@ -353,7 +354,7 @@ class TestAddPrefight:
                 headers=headers_owner,
             )
             await execute_post_request(
-                f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/{6 + i}/attacker",
+                f"/alliances/{alliance.id}/wars/{war.id}/bg/1/node/{node}/attacker",
                 payload={"champion_user_id": str(cu.id)},
                 headers=headers_member,
             )
@@ -388,6 +389,83 @@ class TestAddPrefight:
         assert response.status_code == 409
 
 
+async def _owner_attacks(data, node: int):
+    """Owner defends and attacks `node`, so it can be a pre-fight target."""
+    alliance_id, war_id = data["alliance"].id, data["war"].id
+    defender = await push_champion(name=f"Defender {node}", champion_class="Science")
+    await execute_post_request(
+        f"/alliances/{alliance_id}/wars/{war_id}/bg/1/place",
+        payload={
+            "node_number": node,
+            "champion_id": str(defender.id),
+            "stars": 7,
+            "rank": 3,
+            "ascension": 0,
+        },
+        headers=data["headers_owner"],
+    )
+    attacker = await push_champion(name=f"Attacker {node}", champion_class="Mutant")
+    attacker_cu = await push_champion_user(data["owner"], attacker, stars=7, rank=3)
+    await execute_post_request(
+        f"/alliances/{alliance_id}/wars/{war_id}/bg/1/node/{node}/attacker",
+        payload={"champion_user_id": str(attacker_cu.id)},
+        headers=data["headers_owner"],
+    )
+
+
+class TestPrefightProviderLanes:
+    @pytest.mark.asyncio
+    async def test_prefight_rejected_outside_provider_lane(self):
+        """The provider attacks node 5 (tier 1 lane 5): pre-fighting node 2 (lane 2) is a 409."""
+        data = await _setup_prefight_scenario()
+        await _owner_attacks(data, 2)
+        response = await execute_post_request(
+            _prefight_url(data["alliance"].id, data["war"].id),
+            payload={"champion_user_id": str(data["prefight_cu"].id), "target_node_number": 2},
+            headers=data["headers_member"],
+        )
+        assert response.status_code == 409
+        assert response.json()["message"] == node_outside_member_lanes(2)
+
+    @pytest.mark.asyncio
+    async def test_prefight_accepted_on_same_lane_for_provider(self):
+        """Provider attacks node 5 (lane 5); pre-fighting node 14 (same lane) is accepted."""
+        data = await _setup_prefight_scenario()
+        await _owner_attacks(data, 14)
+        response = await execute_post_request(
+            _prefight_url(data["alliance"].id, data["war"].id),
+            payload={"champion_user_id": str(data["prefight_cu"].id), "target_node_number": 14},
+            headers=data["headers_member"],
+        )
+        assert response.status_code == 201
+
+    @pytest.mark.asyncio
+    async def test_repeated_prefight_on_own_node_is_not_a_lane_conflict(self):
+        """Second pre-fight of the same champion on node 14: the duplicate check answers, not lanes."""
+        data = await _setup_prefight_scenario()
+        await _owner_attacks(data, 14)
+        url = _prefight_url(data["alliance"].id, data["war"].id)
+        payload = {"champion_user_id": str(data["prefight_cu"].id), "target_node_number": 14}
+        assert (
+            await execute_post_request(url, payload=payload, headers=data["headers_member"])
+        ).status_code == 201
+        response = await execute_post_request(url, payload=payload, headers=data["headers_member"])
+        assert response.status_code == 409
+        assert response.json()["message"] == CHAMPION_ALREADY_PREFIGHT_ON_NODE
+
+    @pytest.mark.asyncio
+    async def test_prefight_accepted_on_tier_2_for_same_provider(self):
+        """Node 19 is tier 2, independent of the provider's tier 1 lane: accepted."""
+        data = await _setup_prefight_scenario()
+        await _owner_attacks(data, 19)
+        response = await execute_post_request(
+            _prefight_url(data["alliance"].id, data["war"].id),
+            payload={"champion_user_id": str(data["prefight_cu"].id), "target_node_number": 19},
+            headers=data["headers_member"],
+        )
+        assert response.status_code == 201
+
+
 class TestAddPrefightHasPrefightFlag:
     @pytest.mark.asyncio
     async def test_add_prefight_champion_without_has_prefight_rejected(self):
@@ -417,11 +495,11 @@ class TestPrefightMultiNode:
         )
         alliance_id = data["alliance"].id
         war_id = data["war"].id
-        # Place defender on node 6
+        # Place defender on node 14 (tier 1 lane 5, same lane as node 5)
         await execute_post_request(
             f"/alliances/{alliance_id}/wars/{war_id}/bg/1/place",
             payload={
-                "node_number": 6,
+                "node_number": 14,
                 "champion_id": str(second_champ.id),
                 "stars": 7,
                 "rank": 3,
@@ -429,9 +507,9 @@ class TestPrefightMultiNode:
             },
             headers=data["headers_owner"],
         )
-        # Assign attacker to node 6
+        # Assign attacker to node 14
         await execute_post_request(
-            f"/alliances/{alliance_id}/wars/{war_id}/bg/1/node/6/attacker",
+            f"/alliances/{alliance_id}/wars/{war_id}/bg/1/node/14/attacker",
             payload={"champion_user_id": str(second_cu.id)},
             headers=data["headers_member"],
         )
@@ -445,7 +523,7 @@ class TestPrefightMultiNode:
         # Same champion, different node → 201
         resp2 = await execute_post_request(
             url,
-            payload={"champion_user_id": str(data["prefight_cu"].id), "target_node_number": 6},
+            payload={"champion_user_id": str(data["prefight_cu"].id), "target_node_number": 14},
             headers=data["headers_member"],
         )
         assert resp2.status_code == 201
@@ -575,8 +653,8 @@ class TestRemovePrefight:
     async def test_remove_prefight_keeps_the_same_champion_on_other_nodes(self):
         data = await _setup_prefight_scenario()
         alliance_id, war_id = data["alliance"].id, data["war"].id
-        await _occupy_node_6(data)
-        for node in (5, 6):
+        await _occupy_node_19(data)
+        for node in (5, 19):
             added = await execute_post_request(
                 _prefight_url(alliance_id, war_id),
                 payload={
@@ -699,3 +777,17 @@ class TestPrefightServiceCoverage:
             headers=data["headers_member"],
         )
         assert resp.status_code == 409
+
+
+class TestAvailablePrefightAttackersNodeLanes:
+    @pytest.mark.asyncio
+    async def test_provider_on_other_lane_is_hidden_when_node_given(self):
+        data = await _setup_prefight_scenario()
+        await _owner_attacks(data, 2)
+        url = f"/alliances/{data['alliance'].id}/wars/{data['war'].id}/bg/1/available-prefight-attackers"
+        headers = data["headers_member"]
+
+        scoped = await execute_get_request(f"{url}?node_number=2", headers=headers)
+        assert "Quake" not in [a["champion_name"] for a in scoped.json()]
+        unscoped = await execute_get_request(url, headers=headers)
+        assert "Quake" in [a["champion_name"] for a in unscoped.json()]
