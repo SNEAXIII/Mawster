@@ -13,6 +13,12 @@
           "type": "toml",
           "path": "static-assets/Cargo.lock",
           "jsonpath": "$.package[?(@.name.value=='mawster-static-files')].version"
+        },
+        { "type": "toml", "path": "rust-vision/Cargo.toml", "jsonpath": "$.package.version" },
+        {
+          "type": "toml",
+          "path": "rust-vision/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='mcoc-vision')].version"
         }
       ]
     }
