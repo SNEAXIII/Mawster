@@ -5,7 +5,9 @@ import type { WarBoost } from '@/app/services/war'
 export interface AllianceSnapshotStat {
   alliance_id: string
   alliance_name: string
+  created_at: string
   war_count: number
+  last_war_at: string | null
 }
 
 export interface ForceSnapshotResult {

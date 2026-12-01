@@ -1,4 +1,4 @@
-import { setupAdmin } from '../../support/e2e';
+import { setupAdmin, setupAllianceOwner } from '../../support/e2e';
 
 describe('Admin — knowledge base panel', () => {
   beforeEach(() => {
@@ -27,5 +27,14 @@ describe('Admin — knowledge base panel', () => {
     cy.getByCy('tab-knowledge-base').click();
     cy.getByCy('snapshot-stats-table').should('not.exist');
     cy.getByCy('knowledge-base-panel').find('p').should('be.visible');
+  });
+
+  it('an alliance without war is folded into the outdated section', () => {
+    setupAllianceOwner('kb-outdated', 'KbOutdatedOwner', 'KbOutdated', 'KBO');
+    cy.navTo('admin');
+    cy.getByCy('tab-knowledge-base').click();
+    cy.getByCy('snapshot-stats-table').should('not.exist');
+    cy.getByCy('outdated-alliances-section').find('button').click();
+    cy.getByCy('outdated-stats-table').should('contain.text', 'KbOutdated');
   });
 });
