@@ -30,10 +30,6 @@ REVISIONS_FILE = _ROOT / "static-assets" / "portrait_revisions.json"
 
 VALID_CLASSES = {c.value for c in ChampionClass}
 
-# Per-class variants, one champion each, and enemies nobody plays: they stay out of the catalog.
-EXCLUDED_PREFIXES = ("Anti-Venomoid (", "Doombot (")
-EXCLUDED_NAMES = {"Symbioid"}
-
 REVISION_LATEST = "/revision/latest"
 
 # Columns of a List_of_Champions row: portrait, featured, name, release date, class.
@@ -235,10 +231,6 @@ def _parse_champion_row(cells, seen_names, champions, row_idx):
     """Parse a single table row and append champion if valid."""
     name = _extract_champion_name(cells)
     if not name or name in seen_names:
-        return
-
-    if name in EXCLUDED_NAMES or name.startswith(EXCLUDED_PREFIXES):
-        print(f"  [SKIP] {name}: excluded")
         return
 
     if len(champions) < 3:
