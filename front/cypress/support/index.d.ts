@@ -255,6 +255,7 @@ declare global {
        * Select a DOM element by its `data-cy` attribute.
        */
       getByCy(selector: string): Chainable<JQuery<HTMLElement>>;
+      expandAttackerGroups(): Chainable<void>;
 
       /**
        * Open a Radix Select / combobox trigger and click the option matching `label`.

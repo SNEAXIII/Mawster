@@ -79,6 +79,7 @@ describe('War – Operations (attacker-linked confirmations)', () => {
       cy.apiAssignWarAttacker(memberData.access_token, allianceId, warId, 1, 10, championUserId);
 
       cy.apiLogin(ownerData.user_id, 'war');
+      cy.expandAttackerGroups();
 
       cy.intercept('PATCH', '**/node/10/ko').as('updateKo');
       cy.getByCy('ko-inc-node-10').click();

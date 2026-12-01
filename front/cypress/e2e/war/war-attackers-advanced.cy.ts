@@ -3,6 +3,7 @@ import { setupAttackerScenario, setupPrefightScenario, confirmAction, openWarNod
 function goToAttackersMode(userId: string) {
   cy.apiLogin(userId, 'war');
   cy.getByCy('war-mode-attackers').click();
+  cy.expandAttackerGroups();
 }
 
 const FOUR_CHAMPS = [
