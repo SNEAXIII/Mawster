@@ -33,8 +33,6 @@ VALID_CLASSES = {c.value for c in ChampionClass}
 # Per-class variants, one champion each, and enemies nobody plays: they stay out of the catalog.
 EXCLUDED_PREFIXES = ("Anti-Venomoid (", "Doombot (")
 EXCLUDED_NAMES = {"Symbioid"}
-# Replaced on the wiki by those variants, but rosters own it.
-KEPT_WITHOUT_WIKI_ROW = {"Anti-Venomoid"}
 
 REVISION_LATEST = "/revision/latest"
 
@@ -314,9 +312,7 @@ def scrape_champions_list() -> list[dict]:
     return champions
 
 
-def download_champion_images(
-    champions: list[dict], force: bool = False, retired: frozenset[str] = frozenset()
-):
+def download_champion_images(champions: list[dict], force: bool = False):
     """Download champion images and data from the wiki."""
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -355,11 +351,11 @@ def download_champion_images(
             f"\n{len(failed)} portrait(s) missing, {JSON_OUTPUT.name} left untouched: {', '.join(failed)}"
         )
 
-    # A wiki page that parses to fewer rows (layout change, challenge page) must not erase champions.
+    # A wiki page that parses to fewer rows (layout change, challenge page) must not erase
+    # champions; one that is neither 6★ nor 7★ leaves on purpose.
     previous = json.loads(JSON_OUTPUT.read_text(encoding="utf-8")) if JSON_OUTPUT.exists() else []
-    on_wiki = {c["name"] for c in final_data}
-    final_data += [c for c in previous if c["name"] in KEPT_WITHOUT_WIKI_ROW - on_wiki]
-    dropped = sorted({c["name"] for c in previous} - {c["name"] for c in final_data} - retired)
+    gone = sorted({c["name"] for c in previous} - {c["name"] for c in final_data})
+    dropped = sorted(six_or_seven_star(gone)) if gone else []
     if dropped:
         sys.exit(
             f"\n{len(dropped)} champion(s) would vanish, {JSON_OUTPUT.name} left untouched: {', '.join(dropped)}"
@@ -398,7 +394,7 @@ def main():
     if retired:
         print(f"  [SKIP] neither 6★ nor 7★: {', '.join(sorted(retired))}")
     champions = [c for c in champions if c["name"] in playable]
-    download_champion_images(champions, force=args.force, retired=retired)
+    download_champion_images(champions, force=args.force)
 
 
 if __name__ == "__main__":
