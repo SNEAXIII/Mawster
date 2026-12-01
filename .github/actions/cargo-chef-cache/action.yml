@@ -1,18 +1,15 @@
 name: cargo-chef cache
-description: Restore the compiled dependencies of one cargo-chef cook, and cook and save them when asked.
+description: Restore a crate's dependencies compiled by cargo-chef, and cook and save them when asked.
 
 inputs:
   name:
-    description: Cache name, one per cook.
+    description: Cache name.
     required: true
   working-directory:
     description: Crate directory.
     required: true
-  target-dir:
-    description: Target dir of the cook, relative to the crate.
-    default: target
   cook-args:
-    description: Arguments after `cargo chef cook`.
+    description: Arguments after `cargo chef cook`, one cook per line, all into the same target dir.
     default: ''
   save:
     description: Cook and save on a cache miss.
@@ -60,7 +57,7 @@ runs:
         path: |
           ~/.cargo/registry
           ~/.cargo/git
-          ${{ inputs.working-directory }}/${{ inputs.target-dir }}
+          ${{ inputs.working-directory }}/target
 
     - name: Cook dependencies
       if: inputs.save == 'true' && steps.restore.outputs.cache-hit != 'true'
@@ -69,7 +66,10 @@ runs:
       env:
         COOK_ARGS: ${{ inputs.cook-args }}
         RECIPE: ${{ runner.temp }}/recipe-${{ inputs.name }}.json
-      run: cargo chef cook --recipe-path "$RECIPE" $COOK_ARGS
+      run: |
+        while read -r args; do
+          if [ -n "$args" ]; then cargo chef cook --recipe-path "$RECIPE" $args; fi
+        done <<< "$COOK_ARGS"
 
     - name: Save cargo-chef cache
       if: inputs.save == 'true' && steps.restore.outputs.cache-hit != 'true'
@@ -79,4 +79,4 @@ runs:
         path: |
           ~/.cargo/registry
           ~/.cargo/git
-          ${{ inputs.working-directory }}/${{ inputs.target-dir }}
+          ${{ inputs.working-directory }}/target

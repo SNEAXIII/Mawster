@@ -148,22 +148,14 @@ jobs:
           tool: cargo-llvm-cov
       - name: Install llvm-tools
         run: rustup component add llvm-tools-preview
-      - name: Restore the clippy dependencies
+      - name: Restore the dev dependencies
         uses: $/.github/actions/cargo-chef-cache # NOSONAR githubactions:S7637 - false positive: local file, nothing to pin.
         with:
-          name: static-clippy
+          name: static-dev
           working-directory: static-assets
       - name: Run clippy
         run: cargo clippy --locked --all-targets --all-features
-      - name: Restore the coverage dependencies
-        uses: $/.github/actions/cargo-chef-cache # NOSONAR githubactions:S7637 - false positive: local file, nothing to pin.
-        with:
-          name: static-cov
-          working-directory: static-assets
-          target-dir: target/llvm-cov-target
       - name: Run static-assets tests with coverage
-        env:
-          CARGO_TARGET_DIR: target/llvm-cov-target
         # clean --workspace drops only this crate's artifacts: the cached dependencies stay.
         run: |
           source <(cargo llvm-cov show-env --sh)
@@ -191,18 +183,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Restore the clippy dependencies
+      - name: Restore the dev dependencies
         uses: $/.github/actions/cargo-chef-cache # NOSONAR githubactions:S7637 - false positive: local file, nothing to pin.
         with:
-          name: vision-clippy
+          name: vision-dev
           working-directory: rust-vision
       - name: Run clippy
         run: cargo clippy --locked --all-targets --all-features
-      - name: Restore the test dependencies
-        uses: $/.github/actions/cargo-chef-cache # NOSONAR githubactions:S7637 - false positive: local file, nothing to pin.
-        with:
-          name: vision-test
-          working-directory: rust-vision
       - name: Run vision tests
         run: cargo test --locked --all-features
 

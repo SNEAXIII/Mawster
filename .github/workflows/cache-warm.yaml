@@ -25,25 +25,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: static-clippy
+          - name: static-dev
             dir: static-assets
-            target-dir: target
-            cook-args: --locked --clippy --all-targets --all-features
-          - name: static-cov
-            dir: static-assets
-            target-dir: target/llvm-cov-target
-            cook-args: --locked --tests --all-features
-          - name: vision-clippy
+            cook-args: |
+              --locked --clippy --all-targets --all-features
+              --locked --tests --all-features
+          - name: vision-dev
             dir: rust-vision
-            target-dir: target
-            cook-args: --locked --clippy --all-targets --all-features
-          - name: vision-test
-            dir: rust-vision
-            target-dir: target
-            cook-args: --locked --tests --all-features
+            cook-args: |
+              --locked --clippy --all-targets --all-features
+              --locked --tests --all-features
           - name: vision-release
             dir: rust-vision
-            target-dir: target
             cook-args: --release --locked --features worker --bins
     steps:
       - name: Checkout repository
@@ -52,11 +45,8 @@ jobs:
           persist-credentials: false
       - name: Cook and save the dependencies
         uses: $/.github/actions/cargo-chef-cache # NOSONAR githubactions:S7637 - false positive: local file, nothing to pin.
-        env:
-          CARGO_TARGET_DIR: ${{ matrix.target-dir }}
         with:
           name: ${{ matrix.name }}
           working-directory: ${{ matrix.dir }}
-          target-dir: ${{ matrix.target-dir }}
           cook-args: ${{ matrix.cook-args }}
           save: 'true'

@@ -59,15 +59,12 @@ jobs:
           tool: cargo-llvm-cov
       - name: Install llvm-tools
         run: rustup component add llvm-tools-preview
-      - name: Restore the coverage dependencies
+      - name: Restore the dev dependencies
         uses: $/.github/actions/cargo-chef-cache # NOSONAR githubactions:S7637 - false positive: local file, nothing to pin.
         with:
-          name: static-cov
+          name: static-dev
           working-directory: static-assets
-          target-dir: target/llvm-cov-target
       - name: Run static-assets tests with coverage
-        env:
-          CARGO_TARGET_DIR: target/llvm-cov-target
         # clean --workspace drops only this crate's artifacts: the cached dependencies stay.
         run: |
           source <(cargo llvm-cov show-env --sh)
