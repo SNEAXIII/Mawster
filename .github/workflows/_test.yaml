@@ -153,7 +153,6 @@ jobs:
         with:
           name: static-clippy
           working-directory: static-assets
-          cook-args: --locked --clippy --all-targets --all-features
       - name: Run clippy
         run: cargo clippy --locked --all-targets --all-features
       - name: Restore the coverage dependencies
@@ -162,7 +161,6 @@ jobs:
           name: static-cov
           working-directory: static-assets
           target-dir: target/llvm-cov-target
-          cook-args: --locked --tests --all-features
       - name: Run static-assets tests with coverage
         env:
           CARGO_TARGET_DIR: target/llvm-cov-target
@@ -198,7 +196,6 @@ jobs:
         with:
           name: vision-clippy
           working-directory: rust-vision
-          cook-args: --locked --clippy --all-targets --all-features
       - name: Run clippy
         run: cargo clippy --locked --all-targets --all-features
       - name: Restore the test dependencies
@@ -206,7 +203,6 @@ jobs:
         with:
           name: vision-test
           working-directory: rust-vision
-          cook-args: --locked --tests --all-features
       - name: Run vision tests
         run: cargo test --locked --all-features
 
@@ -239,7 +235,6 @@ jobs:
         with:
           name: vision-release
           working-directory: rust-vision
-          cook-args: --release --locked --features worker --bins
       - name: Build the worker, the gallery builder and the GT runner
         run: cargo build --release --locked --features worker --bins
       - name: Build the gallery

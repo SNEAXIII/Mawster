@@ -18,14 +18,6 @@ inputs:
     description: Cook and save on a cache miss.
     default: 'false'
 
-outputs:
-  key:
-    description: Cache key.
-    value: ${{ steps.key.outputs.key }}
-  cache-hit:
-    description: Whether the restore hit the exact key.
-    value: ${{ steps.restore.outputs.cache-hit }}
-
 runs:
   using: composite
   steps:

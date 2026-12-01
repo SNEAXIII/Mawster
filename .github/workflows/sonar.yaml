@@ -65,7 +65,6 @@ jobs:
           name: static-cov
           working-directory: static-assets
           target-dir: target/llvm-cov-target
-          cook-args: --locked --tests --all-features
       - name: Run static-assets tests with coverage
         env:
           CARGO_TARGET_DIR: target/llvm-cov-target
