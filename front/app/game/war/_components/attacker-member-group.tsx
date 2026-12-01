@@ -20,6 +20,7 @@ interface AttackerMemberGroupProps {
   maxAttackers: number
   combatFilter: fightStateFilter
   exporting: boolean
+  foldable: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   onMasteryClick: (gameAccountId: string) => void
@@ -32,6 +33,7 @@ export default function AttackerMemberGroup({
   maxAttackers,
   combatFilter,
   exporting,
+  foldable,
   open,
   onOpenChange,
   onMasteryClick,
@@ -74,14 +76,15 @@ export default function AttackerMemberGroup({
       className={cn(finished && !open && 'opacity-60')}
     >
       <div
-        className='flex items-center gap-1.5 mb-1.5 px-1'
+        className='flex items-center gap-2 mb-1.5 px-1'
         data-cy={`attacker-member-${pseudo}`}
       >
         <CollapsibleTrigger
-          className='flex items-center gap-1.5 text-left'
+          className='flex min-w-0 items-center gap-1.5 text-left'
+          disabled={!foldable}
           data-cy={`attacker-member-toggle-${pseudo}`}
         >
-          {!exporting && (
+          {foldable && !exporting && (
             <ChevronDown
               className={cn(
                 'size-3.5 shrink-0 text-muted-foreground transition-transform',
@@ -89,51 +92,54 @@ export default function AttackerMemberGroup({
               )}
             />
           )}
-          <span className='text-xs font-semibold text-muted-foreground uppercase tracking-wide'>
+          <span className='truncate text-xs font-semibold text-muted-foreground uppercase tracking-wide'>
             {pseudo}
           </span>
-          <span className='text-primary font-bold text-xs'>
+        </CollapsibleTrigger>
+        {/* Fixed-width columns: the counters line up from one player to the next. */}
+        <div className='ml-auto flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums'>
+          <span className='w-7 text-right text-primary font-bold'>
             {t.game.war.memberAttackers
               .replace('{count}', String(totalSlots))
               .replace('{max}', String(maxAttackers))}
           </span>
-          {entries.length > 0 && (
-            <span
-              className='text-xs text-muted-foreground'
-              data-cy={`attacker-member-fights-${pseudo}`}
-            >
-              {t.game.war.memberFights
+          <span
+            className={cn(
+              'w-18 text-right',
+              done === entries.length ? 'text-green-500' : 'text-muted-foreground'
+            )}
+            data-cy={`attacker-member-fights-${pseudo}`}
+          >
+            {entries.length > 0 &&
+              t.game.war.memberFights
                 .replace('{done}', String(done))
                 .replace('{total}', String(entries.length))}
-            </span>
-          )}
-          {entries.length > 0 && (
-            <span
-              className={cn(
-                'text-xs font-semibold',
-                kos > 0 ? 'text-destructive' : 'text-muted-foreground'
-              )}
-              data-cy={`attacker-member-kos-${pseudo}`}
-            >
-              {t.game.war.memberKos.replace('{count}', String(kos))}
-            </span>
-          )}
-        </CollapsibleTrigger>
-        {!exporting && gameAccountId && (
-          <button
-            type='button'
-            onClick={() => onMasteryClick(gameAccountId)}
-            className='text-muted-foreground hover:text-foreground transition-colors ml-auto'
-            title={t.mastery.title}
+          </span>
+          <span
+            className={cn('w-9 text-right', kos > 0 ? 'text-destructive' : 'text-green-500')}
+            data-cy={`attacker-member-kos-${pseudo}`}
           >
-            <Swords size={13} />
-          </button>
-        )}
-        <AttackerMemberPortraits
-          nodePortraits={nodePortraits}
-          synergyOnly={synergyOnly}
-          prefightOnly={prefightOnly}
-        />
+            {entries.length > 0 && t.game.war.memberKos.replace('{count}', String(kos))}
+          </span>
+          <span className='flex w-3.5 justify-center'>
+            {!exporting && gameAccountId && (
+              <button
+                type='button'
+                onClick={() => onMasteryClick(gameAccountId)}
+                className='text-muted-foreground hover:text-foreground transition-colors'
+                title={t.mastery.title}
+              >
+                <Swords size={13} />
+              </button>
+            )}
+          </span>
+          <AttackerMemberPortraits
+            nodePortraits={nodePortraits}
+            synergyOnly={synergyOnly}
+            prefightOnly={prefightOnly}
+            slots={maxAttackers}
+          />
+        </div>
       </div>
 
       <CollapsibleContent className='flex flex-col gap-1.5'>

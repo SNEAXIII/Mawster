@@ -87,6 +87,7 @@ function DashboardWarPanel({
       nodeCount={currentWar.node_count}
       maxAttackers={currentWar.max_attackers_per_member}
       format={currentWar.format}
+      foldable={false}
     />
   )
 }

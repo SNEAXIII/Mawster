@@ -37,6 +37,8 @@ interface WarAttackerPanelProps {
   nodeCount?: number
   maxAttackers?: number
   format?: SeasonFormat
+  /** Off where only one player's fights show, like the Player Dashboard. */
+  foldable?: boolean
 }
 
 // Members with no node (prefight/assist only) sort after those who fight one.
@@ -64,6 +66,7 @@ export default function WarAttackerPanel({
   nodeCount = 50,
   maxAttackers = 3,
   format = 'regular',
+  foldable = true,
 }: Readonly<WarAttackerPanelProps>) {
   const { t } = useI18n()
   const {
@@ -176,16 +179,18 @@ export default function WarAttackerPanel({
                 </SelectContent>
               </Select>
             )}
-            <Button
-              variant='ghost'
-              size='icon'
-              onClick={toggleExpandAll}
-              title={expandAll ? t.game.war.collapseAllGroups : t.game.war.expandAllGroups}
-              aria-label={expandAll ? t.game.war.collapseAllGroups : t.game.war.expandAllGroups}
-              data-cy='war-attacker-expand-all'
-            >
-              {expandAll ? <ChevronsDownUp /> : <ChevronsUpDown />}
-            </Button>
+            {foldable && (
+              <Button
+                variant='ghost'
+                size='icon'
+                onClick={toggleExpandAll}
+                title={expandAll ? t.game.war.collapseAllGroups : t.game.war.expandAllGroups}
+                aria-label={expandAll ? t.game.war.collapseAllGroups : t.game.war.expandAllGroups}
+                data-cy='war-attacker-expand-all'
+              >
+                {expandAll ? <ChevronsDownUp /> : <ChevronsUpDown />}
+              </Button>
+            )}
             <PlayerFilterSelect
               players={players}
               value={playerFilter}
@@ -202,7 +207,7 @@ export default function WarAttackerPanel({
         <div
           className={cn(
             'flex gap-4',
-            exporting ? 'flex-row flex-wrap' : 'flex-col overflow-y-auto min-h-0'
+            exporting ? 'flex-row flex-wrap' : 'flex-col overflow-y-auto overflow-x-hidden min-h-0'
           )}
         >
           {groups.map((memberGroup) =>
@@ -215,7 +220,9 @@ export default function WarAttackerPanel({
                 maxAttackers={maxAttackers}
                 combatFilter={combatFilter}
                 exporting={exporting}
+                foldable={foldable}
                 open={
+                  !foldable ||
                   exporting ||
                   playerFilter === memberGroup.pseudo ||
                   (toggled[memberGroup.pseudo] ?? (expandAll || myPseudos.has(memberGroup.pseudo)))

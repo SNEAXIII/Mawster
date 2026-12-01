@@ -11,18 +11,21 @@ interface AttackerMemberPortraitsProps {
   nodePortraits: WarPlacement[]
   synergyOnly: WarSynergy[]
   prefightOnly: WarPrefight[]
+  slots: number
 }
 
-/** Node attackers (clickable for synergy), then synergy-only and prefight-only champions. */
+/** Node attackers (clickable for synergy), synergy-only, prefight-only, then empty slots up to the cap. */
 export default function AttackerMemberPortraits({
   nodePortraits,
   synergyOnly,
   prefightOnly,
+  slots,
 }: Readonly<AttackerMemberPortraitsProps>) {
   const { warMode, isMapReadOnly } = useWar()
+  const empty = Math.max(0, slots - nodePortraits.length - synergyOnly.length - prefightOnly.length)
 
   return (
-    <div className='flex items-center gap-0.5 ml-1'>
+    <div className='flex items-center gap-0.5'>
       {nodePortraits.map((placement) =>
         warMode === WarMode.Attackers ? (
           <SynergyPopover
@@ -69,6 +72,12 @@ export default function AttackerMemberPortraits({
           key={slotKey(p)}
           entry={p}
           mode='prefight'
+        />
+      ))}
+      {Array.from({ length: empty }, (_, i) => (
+        <div
+          key={`empty-${i}`}
+          className='size-[35px] rounded-md border border-dashed border-muted-foreground/40'
         />
       ))}
     </div>
