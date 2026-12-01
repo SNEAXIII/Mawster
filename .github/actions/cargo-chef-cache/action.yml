@@ -1,0 +1,90 @@
+name: cargo-chef cache
+description: Restore the compiled dependencies of one cargo-chef cook, and cook and save them when asked.
+
+inputs:
+  name:
+    description: Cache name, one per cook.
+    required: true
+  working-directory:
+    description: Crate directory.
+    required: true
+  target-dir:
+    description: Target dir of the cook, relative to the crate.
+    default: target
+  cook-args:
+    description: Arguments after `cargo chef cook`.
+    default: ''
+  save:
+    description: Cook and save on a cache miss.
+    default: 'false'
+
+outputs:
+  key:
+    description: Cache key.
+    value: ${{ steps.key.outputs.key }}
+  cache-hit:
+    description: Whether the restore hit the exact key.
+    value: ${{ steps.restore.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install cargo-chef
+      shell: bash
+      run: |
+        dir="$RUNNER_TEMP/cargo-chef"
+        mkdir -p "$dir"
+        curl -fsSL -o "$dir/chef.tar.xz" \
+          https://github.com/LukeMathWalker/cargo-chef/releases/download/v0.1.78/cargo-chef-x86_64-unknown-linux-musl.tar.xz
+        echo "aca691abfbfbbe00d482e0ed2249eec3091b65e96a0ce92947fb5b254d48b16d  $dir/chef.tar.xz" | sha256sum -c -
+        tar -xJf "$dir/chef.tar.xz" -C "${CARGO_HOME:-$HOME/.cargo}/bin" --strip-components=1 \
+          cargo-chef-x86_64-unknown-linux-musl/cargo-chef
+        rm -r "$dir"
+
+    - name: Prepare recipe
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        RECIPE: ${{ runner.temp }}/recipe-${{ inputs.name }}.json
+      run: cargo chef prepare --recipe-path "$RECIPE"
+
+    - name: Compute cache key
+      id: key
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        NAME: ${{ inputs.name }}
+        RECIPE: ${{ runner.temp }}/recipe-${{ inputs.name }}.json
+      run: |
+        rustc_sha=$(rustc -vV | sha256sum | cut -d' ' -f1)
+        recipe_sha=$(sha256sum "$RECIPE" | cut -d' ' -f1)
+        echo "key=chef-$NAME-$rustc_sha-$recipe_sha" >> "$GITHUB_OUTPUT"
+
+    - name: Restore cargo-chef cache
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        key: ${{ steps.key.outputs.key }}
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ${{ inputs.working-directory }}/${{ inputs.target-dir }}
+
+    - name: Cook dependencies
+      if: inputs.save == 'true' && steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COOK_ARGS: ${{ inputs.cook-args }}
+        RECIPE: ${{ runner.temp }}/recipe-${{ inputs.name }}.json
+      run: cargo chef cook --recipe-path "$RECIPE" $COOK_ARGS
+
+    - name: Save cargo-chef cache
+      if: inputs.save == 'true' && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        key: ${{ steps.key.outputs.key }}
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ${{ inputs.working-directory }}/${{ inputs.target-dir }}
