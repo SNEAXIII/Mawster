@@ -2,8 +2,6 @@
 
 import { useState, type RefObject } from 'react'
 import { useI18n } from '@/app/i18n'
-import ChampionPortrait from '@/components/champion-portrait'
-import SupportPortrait from './support-portrait'
 import PlayerFilterSelect from '@/app/game/_components/player-filter-select'
 import {
   Select,
@@ -12,17 +10,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { slotKey, type WarPlacement } from '@/app/services/war'
+import type { WarPlacement } from '@/app/services/war'
 import type { SeasonFormat } from '@/app/services/season'
 import { useWar } from '@/app/contexts/war-context'
-import PrefightEntryRow from './prefight-entry-row'
-import AssistAssignmentRow from './assist-assignment-row'
-import { WarMode } from './war-types'
-import AttackerEntryRow from './attacker-entry-row'
-import SynergyPopover from './synergy-popover'
+import { useGameAccounts } from '@/app/contexts/game-accounts-context'
+import AttackerMemberGroup from './attacker-member-group'
 import MasteryDialog from '@/app/game/account/_components/mastery-dialog'
-import { Swords } from 'lucide-react'
 import { cn } from '@/app/lib/utils'
+import { ChevronsDownUp, ChevronsUpDown } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import type { fightStateFilter } from './war-tab'
 import ExportHeader from '@/app/game/_components/export-header'
 
@@ -72,10 +68,7 @@ export default function WarAttackerPanel({
   const { t } = useI18n()
   const {
     placements,
-    warMode,
-    synergies,
     prefights,
-    isMapReadOnly,
     isWarClosed,
     selectedBg,
     alliances,
@@ -87,6 +80,14 @@ export default function WarAttackerPanel({
     gameAccountId: string
     pseudo: string
   } | null>(null)
+  const [toggled, setToggled] = useState<Record<string, boolean>>({})
+  const [expandAll, setExpandAll] = useState(false)
+  const toggleExpandAll = () => {
+    setExpandAll((prev) => !prev)
+    setToggled({})
+  }
+  const { accounts } = useGameAccounts()
+  const myPseudos = new Set(accounts.map((a) => a.game_pseudo))
 
   const assigned = placements.filter((p) => p.attacker_champion_user_id !== null)
 
@@ -175,6 +176,16 @@ export default function WarAttackerPanel({
                 </SelectContent>
               </Select>
             )}
+            <Button
+              variant='ghost'
+              size='icon'
+              onClick={toggleExpandAll}
+              title={expandAll ? t.game.war.collapseAllGroups : t.game.war.expandAllGroups}
+              aria-label={expandAll ? t.game.war.collapseAllGroups : t.game.war.expandAllGroups}
+              data-cy='war-attacker-expand-all'
+            >
+              {expandAll ? <ChevronsDownUp /> : <ChevronsUpDown />}
+            </Button>
             <PlayerFilterSelect
               players={players}
               value={playerFilter}
@@ -194,175 +205,30 @@ export default function WarAttackerPanel({
             exporting ? 'flex-row flex-wrap' : 'flex-col overflow-y-auto min-h-0'
           )}
         >
-          {groups.map((memberGroup) => {
-            // Node attacker unique champion_user_ids for this member
-            const nodeAttackerIds = new Set(
-              memberGroup.entries
-                .map((e) => e.attacker_champion_user_id)
-                .filter(Boolean) as string[]
+          {groups.map((memberGroup) =>
+            playerFilter && memberGroup.pseudo !== playerFilter ? null : (
+              <AttackerMemberGroup
+                key={memberGroup.pseudo}
+                pseudo={memberGroup.pseudo}
+                entries={memberGroup.entries}
+                assists={assistsByPseudo.get(memberGroup.pseudo) ?? []}
+                maxAttackers={maxAttackers}
+                combatFilter={combatFilter}
+                exporting={exporting}
+                open={
+                  exporting ||
+                  playerFilter === memberGroup.pseudo ||
+                  (toggled[memberGroup.pseudo] ?? (expandAll || myPseudos.has(memberGroup.pseudo)))
+                }
+                onOpenChange={(open) =>
+                  setToggled((prev) => ({ ...prev, [memberGroup.pseudo]: open }))
+                }
+                onMasteryClick={(gameAccountId) =>
+                  setMasteryTarget({ gameAccountId, pseudo: memberGroup.pseudo })
+                }
+              />
             )
-
-            // Synergy champions for this member (by pseudo match)
-            const memberSynergies = synergies.filter((s) => s.game_pseudo === memberGroup.pseudo)
-            const synergyOnlyProviders = memberSynergies.filter(
-              (s) => !nodeAttackerIds.has(slotKey(s))
-            )
-
-            const memberPrefights = prefights.filter((p) => p.game_pseudo === memberGroup.pseudo)
-            const memberAssists = assistsByPseudo.get(memberGroup.pseudo) ?? []
-
-            const prefightOnlyProviders = [
-              ...new Map(
-                memberPrefights
-                  .filter((p) => !nodeAttackerIds.has(slotKey(p)))
-                  .map((p) => [slotKey(p), p])
-              ).values(),
-            ]
-            const totalSlots = new Set([
-              ...nodeAttackerIds,
-              ...memberSynergies.map((s) => slotKey(s)),
-              ...memberPrefights.map((p) => slotKey(p)),
-              ...memberAssists.map((a) => a.assistor_champion_user_id).filter(Boolean),
-            ]).size
-
-            // Deduplicated node attacker portraits (unique by champion_user_id)
-            const nodePortraits = memberGroup.entries.filter(
-              (p, i, arr) =>
-                arr.findIndex(
-                  (q) => q.attacker_champion_user_id === p.attacker_champion_user_id
-                ) === i
-            )
-
-            if (playerFilter && memberGroup.pseudo !== playerFilter) return null
-
-            return (
-              <div key={memberGroup.pseudo}>
-                {/* Member header: pseudo + slot count + portrait row */}
-                <div
-                  className='flex items-center gap-1.5 mb-1.5 px-1'
-                  data-cy={`attacker-member-${memberGroup.pseudo}`}
-                >
-                  <span className='text-xs font-semibold text-muted-foreground uppercase tracking-wide'>
-                    {memberGroup.pseudo}
-                  </span>
-                  <span className='text-primary font-bold text-xs'>
-                    {t.game.war.memberAttackers
-                      .replace('{count}', String(totalSlots))
-                      .replace('{max}', String(maxAttackers))}
-                  </span>
-                  {!exporting && memberGroup.entries[0]?.attacker_game_account_id && (
-                    <button
-                      onClick={() =>
-                        setMasteryTarget({
-                          gameAccountId: memberGroup.entries[0].attacker_game_account_id!,
-                          pseudo: memberGroup.pseudo,
-                        })
-                      }
-                      className='text-muted-foreground hover:text-foreground transition-colors ml-auto'
-                      title={t.mastery.title}
-                    >
-                      <Swords size={13} />
-                    </button>
-                  )}
-
-                  {/* 3-slot portrait row: node attackers (clickable for synergy) + synergy-only */}
-                  <div className='flex items-center gap-0.5 ml-1'>
-                    {nodePortraits.map((placement) =>
-                      warMode === WarMode.Attackers ? (
-                        <SynergyPopover
-                          key={placement.attacker_champion_user_id}
-                          championUserId={placement.attacker_champion_user_id!}
-                          championId={placement.attacker_champion_id ?? ''}
-                          gameAccountId={placement.attacker_game_account_id ?? ''}
-                          championName={placement.attacker_champion_name ?? ''}
-                          imageUrl={placement.attacker_image_url}
-                          championClass={placement.attacker_champion_class}
-                          rarity={placement.attacker_rarity ?? ''}
-                          size={35}
-                          attackPreference={placement.attacker_attack_preference ?? undefined}
-                          ascension={placement.attacker_ascension ?? 0}
-                          is_saga_attacker={placement.attacker_is_saga_attacker ?? false}
-                          is_saga_defender={placement.attacker_is_saga_defender ?? false}
-                          canManage={!isMapReadOnly}
-                        />
-                      ) : (
-                        <ChampionPortrait
-                          key={placement.attacker_champion_user_id}
-                          imageUrl={placement.attacker_image_url}
-                          championClass={placement.attacker_champion_class}
-                          name={placement.attacker_champion_name ?? ''}
-                          rarity={placement.attacker_rarity ?? ''}
-                          size={35}
-                          attackPreference={placement.attacker_attack_preference ?? undefined}
-                          ascension={placement.attacker_ascension ?? 0}
-                          is_saga_attacker={placement.attacker_is_saga_attacker ?? false}
-                          is_saga_defender={placement.attacker_is_saga_defender ?? false}
-                          sagaMode='attacker'
-                        />
-                      )
-                    )}
-
-                    {/* Synergy-only champions (not on any node) */}
-                    {synergyOnlyProviders.map((s) => (
-                      <SupportPortrait
-                        key={s.id}
-                        entry={s}
-                        mode='synergy'
-                      />
-                    ))}
-
-                    {/* Prefight-only champions */}
-                    {prefightOnlyProviders.map((p) => (
-                      <SupportPortrait
-                        key={slotKey(p)}
-                        entry={p}
-                        mode='prefight'
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                {/* Per-node entries */}
-                <div className='flex flex-col gap-1.5'>
-                  {[...memberGroup.entries]
-                    .sort((a, b) => a.node_number - b.node_number)
-                    .map((placement) => (
-                      <div
-                        key={placement.id}
-                        className={cn(
-                          combatFilter === 'todo' && placement.is_combat_completed && 'opacity-60',
-                          combatFilter === 'done' && !placement.is_combat_completed && 'opacity-60'
-                        )}
-                      >
-                        <AttackerEntryRow
-                          placement={placement}
-                          readonly={warMode !== WarMode.Attackers}
-                        />
-                      </div>
-                    ))}
-                  {/* Prefight entries for this member */}
-                  {memberPrefights.map((pf) => (
-                    <PrefightEntryRow
-                      key={pf.id}
-                      prefight={pf}
-                      targetPlacement={placements.find(
-                        (p) => p.node_number === pf.target_node_number
-                      )}
-                      readonly={warMode !== WarMode.Attackers}
-                    />
-                  ))}
-                  {/* Assist assignment entries for this member */}
-                  {memberAssists.map((p) => (
-                    <AssistAssignmentRow
-                      key={`assist-${p.node_number}`}
-                      placement={p}
-                      readonly={warMode !== WarMode.Attackers}
-                    />
-                  ))}
-                </div>
-              </div>
-            )
-          })}
+          )}
         </div>
       )}
 
