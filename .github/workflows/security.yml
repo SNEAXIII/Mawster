@@ -25,6 +25,8 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: 1
           format: table
+          # Only main and release save the daily DB: a PR's cache is readable by no one else.
+          cache: ${{ github.event_name == 'push' }}
 
   zizmor:
     name: GitHub Actions audit

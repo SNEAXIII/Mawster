@@ -27,10 +27,10 @@ repos:
       # Accepted findings live in .github/zizmor.yml.
       - id: zizmor
         name: GitHub Actions audit
-        entry: uvx --no-build zizmor --config .github/zizmor.yml --min-severity low .github/workflows/
+        entry: uvx --no-build zizmor --config .github/zizmor.yml --min-severity low .github/workflows/ .github/actions/
         language: system
         pass_filenames: false
-        files: ^\.github/(workflows/.*|zizmor\.yml)$
+        files: ^\.github/(workflows/.*|actions/.*|zizmor\.yml)$
 
       # Runs from front/ (where .oxlintrc.json and tsconfig.json live), hence the stripped prefix.
       # Unmatched patterns are fine: a cypress-only commit hands over paths .oxlintrc.json ignores.
