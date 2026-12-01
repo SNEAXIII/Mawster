@@ -23,7 +23,7 @@ runs:
       run: |
         dir="$RUNNER_TEMP/cargo-chef"
         mkdir -p "$dir"
-        curl -fsSL --proto "=https" --tlsv1.2 -o "$dir/chef.tar.xz" \
+        curl -fsSL --proto "=https" --tlsv1.2 --retry 5 --retry-all-errors -o "$dir/chef.tar.xz" \
           https://github.com/LukeMathWalker/cargo-chef/releases/download/v0.1.78/cargo-chef-x86_64-unknown-linux-musl.tar.xz
         echo "aca691abfbfbbe00d482e0ed2249eec3091b65e96a0ce92947fb5b254d48b16d  $dir/chef.tar.xz" | sha256sum -c -
         tar -xJf "$dir/chef.tar.xz" -C "${CARGO_HOME:-$HOME/.cargo}/bin" --strip-components=1 \
