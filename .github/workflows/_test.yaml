@@ -37,6 +37,7 @@ jobs:
         with:
           python-version: ${{ vars.PYTHON_VERSION }}
           enable-cache: true
+          save-cache: false
       - name: Install backend dependencies
         # --no-build blocks source-dist build scripts, where a compromised
         # dependency would run code; it also refuses this project, hence
@@ -89,7 +90,7 @@ jobs:
         run: corepack enable
       - name: Cache node_modules
         id: cache-node-modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: front/node_modules
           # Deliberately not the `node-modules-` key the E2E jobs use: theirs also carries
@@ -274,7 +275,7 @@ jobs:
         run: corepack enable
       - name: Cache node_modules
         id: cache-node-modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             front/node_modules
@@ -343,6 +344,7 @@ jobs:
         with:
           python-version: ${{ vars.PYTHON_VERSION }}
           enable-cache: true
+          save-cache: false
       - name: Install API dependencies
         working-directory: ./api
         # Same flags as the lint job above.
@@ -359,7 +361,7 @@ jobs:
         run: corepack enable
       - name: Cache node_modules
         id: cache-node-modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             front/node_modules
@@ -448,6 +450,7 @@ jobs:
         with:
           python-version: ${{ vars.PYTHON_VERSION }}
           enable-cache: true
+          save-cache: false
       - name: Install API dependencies
         working-directory: ./api
         run: uv sync --all-groups --locked --no-build --no-install-project
@@ -472,7 +475,7 @@ jobs:
         run: corepack enable
       - name: Cache node_modules
         id: cache-node-modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             front/node_modules

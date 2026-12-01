@@ -1,7 +1,7 @@
 name: Warm caches
 
 # Only main saves: a PR's cache is scoped to its merge ref, one saved on main is readable by every PR.
-# The daily run keeps the chef-* caches inside GitHub's 7-day eviction window.
+# The daily run keeps these caches inside GitHub's 7-day eviction window.
 on:
   push:
     branches:
@@ -9,6 +9,7 @@ on:
     paths:
       - rust-vision/Cargo.lock
       - static-assets/Cargo.lock
+      - front/pnpm-lock.yaml
       - .github/workflows/cache-warm.yaml
       - .github/actions/cargo-chef-cache/**
   schedule:
@@ -50,3 +51,34 @@ jobs:
           working-directory: ${{ matrix.dir }}
           cook-args: ${{ matrix.cook-args }}
           save: 'true'
+
+  node-modules:
+    name: Warm the E2E node_modules cache
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Cache node_modules
+        id: cache-node-modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            front/node_modules
+            ~/.cache/Cypress
+          key: node-modules-${{ runner.os }}-${{ hashFiles('front/pnpm-lock.yaml') }}
+      - name: Install frontend dependencies
+        if: steps.cache-node-modules.outputs.cache-hit != 'true'
+        working-directory: ./front
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm exec cypress install
