@@ -6,14 +6,13 @@ Usage:
     uvx run scrape-champions.py
 """
 
-import asyncio
 import json
 import re
 import sys
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
-
-from scrapling.fetchers import AsyncStealthySession
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 # Add api/ to sys.path so we can import src.enums
 _ROOT = Path(__file__).resolve().parent.parent
@@ -21,7 +20,6 @@ sys.path.insert(0, str(_ROOT / "api"))
 from src.enums.ChampionClass import ChampionClass  # noqa: E402
 
 WIKI_BASE = "https://marvel-contestofchampions.fandom.com"
-# /wiki/ pages sit behind a Cloudflare challenge; the MediaWiki API serves the same rendered HTML.
 WIKI_API_URL = (
     f"{WIKI_BASE}/api.php?action=parse&page=List_of_Champions&prop=text&format=json&formatversion=2"
 )
@@ -40,18 +38,46 @@ KEPT_WITHOUT_WIKI_ROW = {"Anti-Venomoid"}
 
 REVISION_LATEST = "/revision/latest"
 
-# Columns of a List_of_Champions row: portrait, name, release date, class.
+# Columns of a List_of_Champions row: portrait, featured, name, release date, class.
 PORTRAIT_COL, NAME_COL, DATE_COL, CLASS_COL = 0, 2, 3, 4
 
-HEADERS = {"Referer": f"{WIKI_BASE}/"}
+# The image CDN refuses hotlinks: without a wiki Referer it answers 403.
+HEADERS = {"Referer": f"{WIKI_BASE}/", "User-Agent": "MawsterAssetBot/1.0"}
 
 
-def _fetch(url: str, timeout: int):
-    from curl_cffi import requests as cffi_requests
+def _fetch(url: str, timeout: int) -> bytes:
+    # Only https URLs: the API constant and image links the wiki serves.
+    request = urllib.request.Request(url, headers=HEADERS)  # noqa: S310
+    with urllib.request.urlopen(request, timeout=timeout) as resp:  # noqa: S310
+        return resp.read()
 
-    resp = cffi_requests.get(url, headers=HEADERS, timeout=timeout)
-    resp.raise_for_status()
-    return resp
+
+def six_or_seven_star(names: list[str]) -> set[str]:
+    """Names whose wiki infobox lists a 6★ or 7★ tier; a page without tiers counts as neither."""
+    found = set()
+    for i in range(0, len(names), 50):  # the API caps a query at 50 titles
+        params = {
+            "action": "query",
+            "prop": "revisions",
+            "rvprop": "content",
+            "rvslots": "main",
+            "titles": "|".join(names[i : i + 50]),
+            "redirects": 1,
+            "format": "json",
+            "formatversion": 2,
+        }
+        query = json.loads(_fetch(f"{WIKI_BASE}/api.php?{urlencode(params)}", timeout=60))["query"]
+        aliases = {
+            a["to"]: a["from"] for a in query.get("normalized", []) + query.get("redirects", [])
+        }
+        for page in query["pages"]:
+            text = (
+                page.get("revisions", [{}])[0].get("slots", {}).get("main", {}).get("content", "")
+            )
+            if re.search(r"\|\s*tier[67]\s*=\s*Yes", text):
+                title = aliases.get(page["title"], page["title"])
+                found.add(aliases.get(title, title))
+    return found
 
 
 def clean_image_url(url: str) -> str:
@@ -84,9 +110,8 @@ def _save_clean_png(data: bytes, filepath: Path) -> None:
         img.save(filepath, format="PNG", optimize=False)
 
 
-# The image CDN now answers scripts with a Cloudflare challenge page, so images go through a
-# browser that solves it; the API above is not challenged.
-CONCURRENCY = 50
+# A few connections at a time: the wiki CDN is a free, shared service.
+CONCURRENCY = 4
 
 
 def _is_current(path: Path, revision: str, revisions: dict[str, str], force: bool) -> bool:
@@ -94,15 +119,12 @@ def _is_current(path: Path, revision: str, revisions: dict[str, str], force: boo
     return path.exists() and not force and bool(revision) and revisions.get(path.stem) == revision
 
 
-async def download_images(
+def download_images(
     jobs: list[tuple[str, str, Path]], revisions: dict[str, str], force: bool
 ) -> list[bool]:
-    """Download `(name, url, path)` jobs over one browser with CONCURRENCY tabs; True per success.
+    """Download `(name, url, path)` jobs, CONCURRENCY at a time; True per success.
 
     `revisions` is updated in place for every portrait downloaded."""
-
-    # A fetch waiting over 60 s for a free tab raises, so no more fetches than tabs are in flight.
-    gate = asyncio.Semaphore(CONCURRENCY)
     stale = {
         path
         for _, url, path in jobs
@@ -115,28 +137,25 @@ async def download_images(
         return [True] * len(jobs)
     done = 0
 
-    async def one(name: str, url: str, path: Path) -> bool:
+    def one(job: tuple[str, str, Path]) -> bool:
         nonlocal done
+        name, url, path = job
         if path not in stale:
             return True
-        async with gate:
-            try:
-                page = await session.fetch(url)
-                # A challenge page that slipped through is HTML: PIL refuses it and the old file stays.
-                _save_clean_png(page.body, path)
-                revisions[path.stem] = image_revision(url)
-                ok = True
-            except Exception as e:
-                print(f"  [WARN] Failed to download {url}: {e}")
-                ok = False
+        try:
+            # An error page is not a PNG: PIL refuses it and the old file stays.
+            _save_clean_png(_fetch(url, timeout=60), path)
+            revisions[path.stem] = image_revision(url)
+            ok = True
+        except Exception as e:
+            print(f"  [WARN] Failed to download {url}: {e}")
+            ok = False
         done += 1
         print(f"  [{done}/{len(stale)}] {name}")
         return ok
 
-    async with AsyncStealthySession(
-        headless=True, solve_cloudflare=True, max_pages=CONCURRENCY
-    ) as session:
-        return await asyncio.gather(*(one(*job) for job in jobs))
+    with ThreadPoolExecutor(CONCURRENCY) as pool:
+        return list(pool.map(one, jobs))
 
 
 def _find_champion_tables(soup):
@@ -258,7 +277,7 @@ def scrape_champions_list() -> list[dict]:
     from bs4 import BeautifulSoup
 
     print(f"Fetching {WIKI_API_URL} ...")
-    html = _fetch(WIKI_API_URL, timeout=60).json()["parse"]["text"]
+    html = json.loads(_fetch(WIKI_API_URL, timeout=60))["parse"]["text"]
     print(f"  [DEBUG] HTML length: {len(html)}")
 
     soup = BeautifulSoup(html, "lxml")
@@ -291,10 +310,13 @@ def scrape_champions_list() -> list[dict]:
             _parse_champion_row(cells, seen_names, champions, row_idx)
 
     print(f"\n  [DEBUG] Total champions collected: {len(champions)}")
+
     return champions
 
 
-def download_champion_images(champions: list[dict], force: bool = False):
+def download_champion_images(
+    champions: list[dict], force: bool = False, retired: frozenset[str] = frozenset()
+):
     """Download champion images and data from the wiki."""
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -306,7 +328,7 @@ def download_champion_images(champions: list[dict], force: bool = False):
     revisions = (
         json.loads(REVISIONS_FILE.read_text(encoding="utf-8")) if REVISIONS_FILE.exists() else {}
     )
-    results = asyncio.run(download_images(jobs, revisions, force))
+    results = download_images(jobs, revisions, force)
     # Saved before the checks below: the portraits downloaded are on disk whatever they decide.
     # Sonar S2083 is a false positive: the path is a constant, only the content comes from the file.
     REVISIONS_FILE.write_text(  # NOSONAR S2083
@@ -337,7 +359,7 @@ def download_champion_images(champions: list[dict], force: bool = False):
     previous = json.loads(JSON_OUTPUT.read_text(encoding="utf-8")) if JSON_OUTPUT.exists() else []
     on_wiki = {c["name"] for c in final_data}
     final_data += [c for c in previous if c["name"] in KEPT_WITHOUT_WIKI_ROW - on_wiki]
-    dropped = sorted({c["name"] for c in previous} - {c["name"] for c in final_data})
+    dropped = sorted({c["name"] for c in previous} - {c["name"] for c in final_data} - retired)
     if dropped:
         sys.exit(
             f"\n{len(dropped)} champion(s) would vanish, {JSON_OUTPUT.name} left untouched: {', '.join(dropped)}"
@@ -370,7 +392,13 @@ def main():
     print(f"\nFound {len(champions)} champions with single class and valid image.\n")
     if not champions:
         sys.exit(f"No champion parsed from the wiki, {JSON_OUTPUT.name} left untouched.")
-    download_champion_images(champions, force=args.force)
+    # Only 6★ and 7★ champions are rostered; the others leave the catalog on purpose.
+    playable = six_or_seven_star([c["name"] for c in champions])
+    retired = frozenset(c["name"] for c in champions if c["name"] not in playable)
+    if retired:
+        print(f"  [SKIP] neither 6★ nor 7★: {', '.join(sorted(retired))}")
+    champions = [c for c in champions if c["name"] in playable]
+    download_champion_images(champions, force=args.force, retired=retired)
 
 
 if __name__ == "__main__":

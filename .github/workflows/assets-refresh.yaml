@@ -24,10 +24,6 @@ jobs:
           python-version: ${{ vars.PYTHON_VERSION }}
           enable-cache: true
 
-      - name: Install the browser
-        working-directory: ./static-assets
-        run: uv run --locked --no-build patchright install --with-deps chromium
-
       - name: Scrape champions from the wiki
         working-directory: ./static-assets
         # --no-build: nothing here needs building, and it blocks dependency
