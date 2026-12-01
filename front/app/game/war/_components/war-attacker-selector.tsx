@@ -63,6 +63,7 @@ export default function WarAttackerSelector({
   const [championSearch, setChampionSearch] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(false)
+  const [laneBlocked, setLaneBlocked] = useState(false)
   const [classFilter, setClassFilter] = useState('')
   const [sagaFilter, setSagaFilter] = useState(false)
   const [preferredFilter, setPreferredFilter] = useState(false)
@@ -76,9 +77,12 @@ export default function WarAttackerSelector({
   const fetchAvailable = useCallback(async () => {
     setLoading(true)
     setError(false)
+    setLaneBlocked(false)
     try {
       const data = await loadAvailableAttackers(undefined, nodeNumber)
       setAvailable(data)
+      // Empty for this node: anybody listed without node_number was dropped on lanes.
+      if (data.length === 0) setLaneBlocked((await loadAvailableAttackers()).length > 0)
     } catch {
       setError(true)
     } finally {
@@ -209,7 +213,7 @@ export default function WarAttackerSelector({
   } else if (groups.length === 0) {
     content = (
       <div className='text-center text-muted-foreground py-8'>
-        {t.game.war.noAvailableAttackers}
+        {laneBlocked ? t.game.war.noCompatibleAttackers : t.game.war.noAvailableAttackers}
       </div>
     )
   } else {

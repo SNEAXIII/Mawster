@@ -707,6 +707,8 @@ const fr: Translations = {
         "Un attaquant est déjà assigné à ce nœud. Retirer le défenseur supprimera également l'attaquant. Continuer ?",
       defenderRequired: "Ce nœud doit avoir un défenseur avant d'assigner un attaquant",
       noAvailableAttackers: 'Aucun attaquant disponible pour ce groupe de combat',
+      noCompatibleAttackers:
+        'Aucun joueur ne peut prendre ce nœud : ses lignes sont déjà utilisées',
       availableAttackersError: 'Erreur lors du chargement des attaquants disponibles',
       attackersPanelTitle: '{assigned}/{total} combats attribués',
       memberAttackers: '{count}/{max}',

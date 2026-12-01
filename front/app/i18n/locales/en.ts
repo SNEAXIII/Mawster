@@ -701,6 +701,7 @@ const en = {
         'An attacker is already assigned to this node. Removing the defender will also clear the attacker. Continue?',
       defenderRequired: 'This node needs a defender before assigning an attacker',
       noAvailableAttackers: 'No available attackers for this battlegroup',
+      noCompatibleAttackers: 'No player can take this node: their lanes are already used',
       availableAttackersError: 'Failed to load available attackers',
       attackersPanelTitle: '{assigned}/{total} fights attributed',
       memberAttackers: '{count}/{max}',

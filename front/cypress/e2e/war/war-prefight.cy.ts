@@ -133,19 +133,19 @@ describe('War Prefight', () => {
           'Captain Marvel',
           'Cosmic',
           ({ champId, cu }) => {
-            cy.apiPlaceWarDefender(ownerData.access_token, allianceId, warId, 1, 11, champId, 7, 3, 0);
-            cy.apiAssignWarAttacker(memberData.access_token, allianceId, warId, 1, 11, cu.id);
+            cy.apiPlaceWarDefender(ownerData.access_token, allianceId, warId, 1, 1, champId, 7, 3, 0);
+            cy.apiAssignWarAttacker(memberData.access_token, allianceId, warId, 1, 1, cu.id);
 
             const prefightPath = `/alliances/${allianceId}/wars/${warId}/bg/1/prefight`;
 
             cy.apiRequest(memberData.access_token, 'POST', prefightPath, {
               champion_user_id: prefightChampionUserId,
-              target_node_number: 10,
+              target_node_number: 1,
             }).then((res) => expect(res.status).to.eq(201));
 
             cy.apiRequest(memberData.access_token, 'POST', prefightPath, {
               champion_user_id: prefightChampionUserId,
-              target_node_number: 11,
+              target_node_number: 10,
             }).then((res2) => expect(res2.status).to.eq(201));
           },
         );
