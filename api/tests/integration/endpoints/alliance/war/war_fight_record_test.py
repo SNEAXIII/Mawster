@@ -1,6 +1,7 @@
 """Integration tests for war fight record snapshot and knowledge base."""
 
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from sqlmodel import col, select
@@ -1061,3 +1062,62 @@ class TestAdminSnapshotEndpoints:
         stat = body[0]
         assert stat["alliance_id"] == str(data["alliance"].id)
         assert stat["war_count"] == 1
+
+    @pytest.mark.asyncio
+    async def test_get_snapshot_stats_alliance_without_war(self, session):
+        alliance, _ = await push_alliance_with_owner()
+
+        await push_standalone_admin()
+        response = await execute_get_request(
+            "/admin/wars/snapshot-stats", headers=STANDALONE_ADMIN_HEADERS
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body) == 1
+        assert body[0]["alliance_id"] == str(alliance.id)
+        assert body[0]["created_at"] is not None
+        assert body[0]["war_count"] == 0
+        assert body[0]["last_war_at"] is None
+
+    @pytest.mark.asyncio
+    async def test_get_snapshot_stats_last_war_is_latest_ended(self, session):
+        alliance, owner = await push_alliance_with_owner()
+        ended_at = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
+        ended = War(
+            alliance_id=alliance.id,
+            opponent_name=OPPONENT,
+            created_by_id=owner.id,
+            status=WarStatus.ENDED,
+            snapshotted_at=ended_at,
+            created_at=ended_at,
+        )
+        running = War(
+            alliance_id=alliance.id,
+            opponent_name=OPPONENT,
+            created_by_id=owner.id,
+            status=WarStatus.ACTIVE,
+            created_at=datetime(2026, 11, 20, 12, 0, tzinfo=UTC),
+        )
+        await load_objects([ended, running])
+
+        await push_standalone_admin()
+        response = await execute_get_request(
+            "/admin/wars/snapshot-stats", headers=STANDALONE_ADMIN_HEADERS
+        )
+        assert response.status_code == 200
+        stat = response.json()[0]
+        assert stat["war_count"] == 1
+        assert datetime.fromisoformat(stat["last_war_at"]).replace(tzinfo=UTC) == ended_at
+
+    @pytest.mark.asyncio
+    async def test_get_snapshot_stats_excludes_deleted_alliance(self, session):
+        alliance, _ = await push_alliance_with_owner()
+        alliance.deleted_at = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
+        await load_objects([alliance])
+
+        await push_standalone_admin()
+        response = await execute_get_request(
+            "/admin/wars/snapshot-stats", headers=STANDALONE_ADMIN_HEADERS
+        )
+        assert response.status_code == 200
+        assert response.json() == []

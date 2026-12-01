@@ -96,4 +96,6 @@ class ForceSnapshotResponse(BaseModel):
 class AllianceSnapshotStatResponse(BaseModel):
     alliance_id: uuid.UUID
     alliance_name: str
+    created_at: datetime
     war_count: int
+    last_war_at: datetime | None
