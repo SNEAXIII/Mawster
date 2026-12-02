@@ -705,7 +705,7 @@ const en = {
       availableAttackersError: 'Failed to load available attackers',
       attackersPanelTitle: '{assigned}/{total} fights attributed',
       memberAttackers: '{count}/{max}',
-      memberFights: '{done}/{total} fights',
+      memberFights: '{done}/{total}',
       memberKos: '{count} KO',
       expandAllGroups: 'Expand all',
       collapseAllGroups: 'Collapse all',

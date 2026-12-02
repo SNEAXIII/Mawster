@@ -3,6 +3,13 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.4.1](https://github.com/SNEAXIII/Mawster/compare/v3.4.0...v3.4.1) (2026-12-02)
+
+
+### Fixed
+
+* drop redundant attacker count and fight label from war member rows ([#880](https://github.com/SNEAXIII/Mawster/issues/880)) ([77399fe](https://github.com/SNEAXIII/Mawster/commit/77399fe0284d9a7cc2d7efbe5ab074df6dfede7f))
+
 ## [3.4.0](https://github.com/SNEAXIII/Mawster/compare/v3.3.0...v3.4.0) (2026-12-02)
 
 

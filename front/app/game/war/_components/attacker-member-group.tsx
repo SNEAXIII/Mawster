@@ -53,12 +53,6 @@ export default function AttackerMemberGroup({
       memberPrefights.filter((p) => !nodeAttackerIds.has(slotKey(p))).map((p) => [slotKey(p), p])
     ).values(),
   ]
-  const totalSlots = new Set([
-    ...nodeAttackerIds,
-    ...memberSynergies.map((s) => slotKey(s)),
-    ...memberPrefights.map((p) => slotKey(p)),
-    ...assists.map((a) => a.assistor_champion_user_id).filter(Boolean),
-  ]).size
   const nodePortraits = entries.filter(
     (p, i, arr) =>
       arr.findIndex((q) => q.attacker_champion_user_id === p.attacker_champion_user_id) === i
@@ -98,14 +92,9 @@ export default function AttackerMemberGroup({
         </CollapsibleTrigger>
         {/* Fixed-width columns: the counters line up from one player to the next. */}
         <div className='ml-auto flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums'>
-          <span className='w-7 text-right text-primary font-bold'>
-            {t.game.war.memberAttackers
-              .replace('{count}', String(totalSlots))
-              .replace('{max}', String(maxAttackers))}
-          </span>
           <span
             className={cn(
-              'w-18 text-right',
+              'w-10 text-right',
               done === entries.length ? 'text-green-500' : 'text-muted-foreground'
             )}
             data-cy={`war-member-fights-${pseudo}`}

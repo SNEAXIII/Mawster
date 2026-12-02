@@ -130,16 +130,6 @@ describe('War – Attackers mode', () => {
     });
   });
 
-  // ── x/3 counter visible in panel ─────────────────────────────────────────
-
-  it('attacker panel shows x/3 counter per member', () => {
-    setupAttackerScenario('atk-count').then(({ memberData, ownerData, allianceId, warId, championUserId }) => {
-      cy.apiAssignWarAttacker(memberData.access_token, allianceId, warId, 1, 10, championUserId);
-      goToAttackersMode(ownerData.user_id);
-      cy.contains('1/3').scrollIntoView().should('be.visible');
-    });
-  });
-
   it('selector counts one attacker champion used on two nodes once', () => {
     const prefix = 'atk-selcount';
     const pseudo = `${prefix}Member`.slice(0, 16);
