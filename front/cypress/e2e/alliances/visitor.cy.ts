@@ -284,8 +284,7 @@ describe('Visitor — war interactive elements', () => {
 
   it('ko-inc and ko-dec buttons are not visible but ko count is shown', () => {
     setupVisitorWarScene('vis-ko').then(({ visitorUserId }) => {
-      cy.apiLogin(visitorUserId, 'war');
-      cy.getByCy('war-attacker-panel').scrollIntoView().should('be.visible');
+      cy.openWarAttackerPanel(visitorUserId);
       cy.getByCy('ko-inc-node-10').should('not.exist');
       cy.getByCy('ko-dec-node-10').should('not.exist');
       cy.getByCy('attacker-entry-node-10').should('contain', 'KO');
@@ -294,24 +293,21 @@ describe('Visitor — war interactive elements', () => {
 
   it('combat complete button is not visible', () => {
     setupVisitorWarScene('vis-cbt').then(({ visitorUserId }) => {
-      cy.apiLogin(visitorUserId, 'war');
-      cy.getByCy('war-attacker-panel').scrollIntoView().should('be.visible');
+      cy.openWarAttackerPanel(visitorUserId);
       cy.getByCy('combat-complete-node-10').should('not.exist');
     });
   });
 
   it('remove attacker button is not visible', () => {
     setupVisitorWarScene('vis-rma').then(({ visitorUserId }) => {
-      cy.apiLogin(visitorUserId, 'war');
-      cy.getByCy('war-attacker-panel').scrollIntoView().should('be.visible');
+      cy.openWarAttackerPanel(visitorUserId);
       cy.getByCy('remove-attacker-node-10').should('not.exist');
     });
   });
 
   it('synergy add button is visible but disabled', () => {
     setupVisitorWarScene('vis-syn').then(({ visitorUserId }) => {
-      cy.apiLogin(visitorUserId, 'war');
-      cy.getByCy('war-attacker-panel').scrollIntoView().should('be.visible');
+      cy.openWarAttackerPanel(visitorUserId);
       cy.getByCy('synergy-trigger-Iron-Man').click();
       cy.getByCy('synergy-add-Iron-Man').should('be.visible').and('be.disabled');
     });
@@ -319,8 +315,7 @@ describe('Visitor — war interactive elements', () => {
 
   it('prefight add button is visible but disabled', () => {
     setupVisitorWarScene('vis-pf').then(({ visitorUserId }) => {
-      cy.apiLogin(visitorUserId, 'war');
-      cy.getByCy('war-attacker-panel').scrollIntoView().should('be.visible');
+      cy.openWarAttackerPanel(visitorUserId);
       cy.getByCy('node-actions-trigger-node-10').click();
       cy.getByCy('prefight-add-node-10').should('be.visible').and('be.disabled');
     });

@@ -33,10 +33,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: ${{ vars.PYTHON_VERSION }}
           enable-cache: true
+          save-cache: false
       - name: Install backend dependencies
         # --no-build blocks source-dist build scripts, where a compromised
         # dependency would run code; it also refuses this project, hence
@@ -89,7 +90,7 @@ jobs:
         run: corepack enable
       - name: Cache node_modules
         id: cache-node-modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: front/node_modules
           # Deliberately not the `node-modules-` key the E2E jobs use: theirs also carries
@@ -142,24 +143,26 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Cache cargo dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            static-assets/target
-          key: cargo-${{ runner.os }}-${{ hashFiles('static-assets/Cargo.lock') }}
       - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@3a3daafd3b7f23b8f65d9f5ba2db203fb59b79e2 # v2.90.2
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-llvm-cov
       - name: Install llvm-tools
         run: rustup component add llvm-tools-preview
+      - name: Restore the dev dependencies
+        uses: $/.github/actions/cargo-chef-cache # NOSONAR githubactions:S7637 - false positive: local file, nothing to pin.
+        with:
+          name: static-dev
+          working-directory: static-assets
       - name: Run clippy
         run: cargo clippy --locked --all-targets --all-features
       - name: Run static-assets tests with coverage
-        run: cargo llvm-cov --locked --all-features --lcov --output-path lcov.info
+        # clean --workspace drops only this crate's artifacts: the cached dependencies stay.
+        run: |
+          source <(cargo llvm-cov show-env --sh)
+          cargo llvm-cov clean --workspace
+          cargo test --locked --all-features
+          cargo llvm-cov report --lcov --output-path lcov.info
       - name: Upload static-assets coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -181,14 +184,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Cache cargo dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - name: Restore the dev dependencies
+        uses: $/.github/actions/cargo-chef-cache # NOSONAR githubactions:S7637 - false positive: local file, nothing to pin.
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust-vision/target
-          key: cargo-vision-lint-${{ runner.os }}-${{ hashFiles('rust-vision/Cargo.lock') }}
+          name: vision-dev
+          working-directory: rust-vision
       - name: Run clippy
         run: cargo clippy --locked --all-targets --all-features
       - name: Run vision tests
@@ -218,14 +218,11 @@ jobs:
           path: rust-vision/artifacts-vision
           token: ${{ secrets.BOT_TOKEN }}
           persist-credentials: false
-      - name: Cache cargo dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - name: Restore the release dependencies
+        uses: $/.github/actions/cargo-chef-cache # NOSONAR githubactions:S7637 - false positive: local file, nothing to pin.
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust-vision/target
-          key: cargo-vision-release-${{ runner.os }}-${{ hashFiles('rust-vision/Cargo.lock') }}
+          name: vision-release
+          working-directory: rust-vision
       - name: Build the worker, the gallery builder and the GT runner
         run: cargo build --release --locked --features worker --bins
       - name: Build the gallery
@@ -278,7 +275,7 @@ jobs:
         run: corepack enable
       - name: Cache node_modules
         id: cache-node-modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             front/node_modules
@@ -343,10 +340,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: ${{ vars.PYTHON_VERSION }}
           enable-cache: true
+          save-cache: false
       - name: Install API dependencies
         working-directory: ./api
         # Same flags as the lint job above.
@@ -363,7 +361,7 @@ jobs:
         run: corepack enable
       - name: Cache node_modules
         id: cache-node-modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             front/node_modules
@@ -448,10 +446,11 @@ jobs:
       - name: Extract the vision worker
         run: mkdir -p /tmp/vision-worker && tar -xzf /tmp/vision-worker.tar.gz -C /tmp/vision-worker
       - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: ${{ vars.PYTHON_VERSION }}
           enable-cache: true
+          save-cache: false
       - name: Install API dependencies
         working-directory: ./api
         run: uv sync --all-groups --locked --no-build --no-install-project
@@ -476,7 +475,7 @@ jobs:
         run: corepack enable
       - name: Cache node_modules
         id: cache-node-modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             front/node_modules

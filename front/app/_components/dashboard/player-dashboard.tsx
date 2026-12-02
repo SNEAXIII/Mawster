@@ -68,7 +68,7 @@ export function PlayerDashboard() {
               )}
             </div>
             {vm.dashboard?.war && vm.dashboard.alliance && (
-              <div className='w-full lg:w-92 lg:shrink-0'>
+              <div className='w-full lg:w-104 lg:shrink-0'>
                 <DashboardWar
                   refreshKey={vm.refreshKey}
                   allianceId={vm.dashboard.alliance.alliance_id}

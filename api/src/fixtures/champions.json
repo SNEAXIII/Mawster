@@ -550,11 +550,6 @@
     "image_url": "/static/champions/hela.webp"
   },
   {
-    "name": "Henchpool",
-    "champion_class": "Cosmic",
-    "image_url": "/static/champions/henchpool.webp"
-  },
-  {
     "name": "Hercules",
     "champion_class": "Cosmic",
     "image_url": "/static/champions/hercules.webp"
@@ -1120,11 +1115,6 @@
     "image_url": "/static/champions/purgatory.webp"
   },
   {
-    "name": "Quake",
-    "champion_class": "Science",
-    "image_url": "/static/champions/quake.webp"
-  },
-  {
     "name": "Quicksilver",
     "champion_class": "Science",
     "image_url": "/static/champions/quicksilver.webp"
@@ -1228,11 +1218,6 @@
     "name": "Sentinel",
     "champion_class": "Tech",
     "image_url": "/static/champions/sentinel.webp"
-  },
-  {
-    "name": "Sentinelbot",
-    "champion_class": "Cosmic",
-    "image_url": "/static/champions/sentinelbot.webp"
   },
   {
     "name": "Sentry",
@@ -1698,10 +1683,5 @@
     "name": "Ægon",
     "champion_class": "Skill",
     "image_url": "/static/champions/gon.webp"
-  },
-  {
-    "name": "Anti-Venomoid",
-    "champion_class": "Cosmic",
-    "image_url": "/static/champions/anti-venomoid.webp"
   }
 ]

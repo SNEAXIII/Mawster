@@ -3,6 +3,13 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.4.0](https://github.com/SNEAXIII/Mawster/compare/v3.3.0...v3.4.0) (2026-12-02)
+
+
+### Added
+
+* fold each player's fights on the war page ([0fccfed](https://github.com/SNEAXIII/Mawster/commit/0fccfed845825938050aa798dbeffeb93f68f7f2))
+
 ## [3.3.0](https://github.com/SNEAXIII/Mawster/compare/v3.2.0...v3.3.0) (2026-12-01)
 
 

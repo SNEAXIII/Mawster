@@ -120,7 +120,7 @@ export default function WarTab({ onEditClick }: Readonly<{ onEditClick: () => vo
         {warLoading ? (
           <FullPageSpinner />
         ) : (
-          <div className='flex flex-col-reverse lg:flex-row gap-4'>
+          <div className='flex flex-col lg:flex-row gap-4'>
             <WarAttackFrame>
               <div
                 ref={exportMapRef}
@@ -151,7 +151,7 @@ export default function WarTab({ onEditClick }: Readonly<{ onEditClick: () => vo
               className={cn(
                 exporting
                   ? 'w-full'
-                  : 'w-full lg:w-92 lg:shrink-0 lg:self-start lg:sticky lg:top-0 lg:max-h-[calc(100vh-2rem)]',
+                  : 'w-full lg:w-104 lg:shrink-0 lg:self-start lg:sticky lg:top-0 lg:max-h-[calc(100vh-2rem)]',
                 'flex flex-col'
               )}
             >

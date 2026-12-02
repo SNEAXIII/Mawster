@@ -1,67 +1,84 @@
 name: Warm caches
 
-# A pull request's cache is scoped to its merge ref, so no other PR can read it; one
-# saved on main is readable by every PR. Keys and commands mirror _test.yaml.
+# Only main saves: a PR's cache is scoped to its merge ref, one saved on main is readable by every PR.
+# The daily run keeps these caches inside GitHub's 7-day eviction window.
 on:
   push:
     branches:
       - main
     paths:
       - rust-vision/Cargo.lock
+      - static-assets/Cargo.lock
+      - front/pnpm-lock.yaml
       - .github/workflows/cache-warm.yaml
+      - .github/actions/cargo-chef-cache/**
+  schedule:
+    - cron: '0 4 * * *'
   workflow_dispatch:
 
 jobs:
-  vision-lint:
-    name: Warm the vision lint cache
+  warm:
+    name: Warm the ${{ matrix.name }} cache
     permissions:
       contents: read
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./rust-vision
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: static-dev
+            dir: static-assets
+            cook-args: |
+              --locked --clippy --all-targets --all-features
+              --locked --tests --all-features
+          - name: vision-dev
+            dir: rust-vision
+            cook-args: |
+              --locked --clippy --all-targets --all-features
+              --locked --tests --all-features
+          - name: vision-release
+            dir: rust-vision
+            cook-args: --release --locked --features worker --bins
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Cache cargo dependencies
-        id: cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - name: Cook and save the dependencies
+        uses: $/.github/actions/cargo-chef-cache # NOSONAR githubactions:S7637 - false positive: local file, nothing to pin.
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust-vision/target
-          key: cargo-vision-lint-${{ runner.os }}-${{ hashFiles('rust-vision/Cargo.lock') }}
-      - name: Build what clippy and the tests compile
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          cargo clippy --locked --all-targets --all-features
-          cargo test --locked --all-features --no-run
+          name: ${{ matrix.name }}
+          working-directory: ${{ matrix.dir }}
+          cook-args: ${{ matrix.cook-args }}
+          save: 'true'
 
-  vision-release:
-    name: Warm the vision release cache
+  node-modules:
+    name: Warm the E2E node_modules cache
     permissions:
       contents: read
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./rust-vision
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Cache cargo dependencies
-        id: cache
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Cache node_modules
+        id: cache-node-modules
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust-vision/target
-          key: cargo-vision-release-${{ runner.os }}-${{ hashFiles('rust-vision/Cargo.lock') }}
-      - name: Build the worker, the gallery builder and the GT runner
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: cargo build --release --locked --features worker --bins
+            front/node_modules
+            ~/.cache/Cypress
+          key: node-modules-${{ runner.os }}-${{ hashFiles('front/pnpm-lock.yaml') }}
+      - name: Install frontend dependencies
+        if: steps.cache-node-modules.outputs.cache-hit != 'true'
+        working-directory: ./front
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm exec cypress install

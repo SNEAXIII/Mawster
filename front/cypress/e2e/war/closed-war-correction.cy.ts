@@ -19,6 +19,7 @@ describe('War – closed war correction', () => {
       cy.getByCy('war-select').should('be.visible').and('contain', 'cwc1Enemy');
       cy.getByCy('war-status-ended').should('be.visible');
       cy.getByCy('end-war-btn').should('not.exist');
+      cy.expandAttackerGroups();
 
       cy.intercept('PATCH', '**/node/1/ko').as('updateKo');
       cy.getByCy('attacker-entry-node-1').scrollIntoView().should('be.visible');
@@ -30,6 +31,7 @@ describe('War – closed war correction', () => {
 
       cy.reload();
       cy.getByCy('war-select').should('contain', 'cwc1Enemy');
+      cy.expandAttackerGroups();
       cy.getByCy('attacker-entry-node-1').scrollIntoView().should('be.visible');
       cy.getByCy('ko-value-node-1').should('have.text', '1');
     });
@@ -105,6 +107,7 @@ describe('War – closed war correction', () => {
         cy.apiLogin(ownerData.user_id, 'war');
 
         cy.getByCy('node-attacker-locked-1').should('be.visible');
+        cy.expandAttackerGroups();
         cy.getByCy('attacker-entry-node-1').scrollIntoView().should('be.visible');
         cy.getByCy('ko-inc-node-1').should('exist');
         cy.getByCy('remove-attacker-node-1').should('not.exist');

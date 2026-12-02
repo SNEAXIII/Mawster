@@ -26,6 +26,7 @@ describe('War – Saga & Ascension Badges (sagaMode attacker)', () => {
 
             cy.apiLogin(ownerData.user_id, 'war');
             cy.getByCy('war-mode-attackers').click();
+            cy.expandAttackerGroups();
           });
         });
       },
