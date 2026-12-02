@@ -2,6 +2,7 @@ import { setupAssignedAttacker, setupAttackerScenario, setupWarOwner, sliderThum
 
 function openQuickEdit(userId: string) {
   cy.apiLogin(userId, 'war');
+  cy.expandAttackerGroups();
   cy.getByCy('war-quick-edit-btn').click();
   cy.getByCy('war-quick-edit').should('be.visible');
 }

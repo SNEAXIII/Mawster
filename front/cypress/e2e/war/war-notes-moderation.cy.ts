@@ -4,8 +4,7 @@ const NOTE = 'Suspicious note content';
 
 /** Officer writes a note on node 10 via the war-map popover. */
 function writeNoteAsOfficer(officerUserId: string) {
-  cy.apiLogin(officerUserId, 'war');
-  cy.getByCy('war-attacker-panel').scrollIntoView().should('be.visible');
+  cy.openWarAttackerPanel(officerUserId);
   cy.getByCy('node-actions-trigger-node-10').click();
   cy.getByCy('war-note-input').type(NOTE);
   cy.getByCy('war-note-save').click();
@@ -13,8 +12,7 @@ function writeNoteAsOfficer(officerUserId: string) {
 
 /** A reader reports the note on node 10. */
 function reportNoteAsMember(memberUserId: string) {
-  cy.apiLogin(memberUserId, 'war');
-  cy.getByCy('war-attacker-panel').scrollIntoView().should('be.visible');
+  cy.openWarAttackerPanel(memberUserId);
   cy.getByCy('node-actions-trigger-node-10').click();
   cy.getByCy('war-note-report').click();
   cy.getByCy('war-note-report').should('be.disabled');
@@ -64,8 +62,7 @@ describe('War note moderation', () => {
       });
 
       // The note is gone for the member afterwards
-      cy.apiLogin(memberData.user_id, 'war');
-      cy.getByCy('war-attacker-panel').scrollIntoView().should('be.visible');
+      cy.openWarAttackerPanel(memberData.user_id);
       cy.getByCy('node-actions-trigger-node-10').click();
       cy.getByCy('war-note-readonly').should('not.exist');
     });
@@ -85,8 +82,7 @@ describe('War note moderation', () => {
       });
 
       // Dismiss = whitelisted, so the note stays readable for members
-      cy.apiLogin(memberData.user_id, 'war');
-      cy.getByCy('war-attacker-panel').scrollIntoView().should('be.visible');
+      cy.openWarAttackerPanel(memberData.user_id);
       cy.getByCy('node-actions-trigger-node-10').click();
       cy.getByCy('war-note-readonly').should('contain.text', NOTE);
     });
@@ -102,8 +98,7 @@ describe('War note moderation', () => {
       cy.getByCy('node-has-note-10').should('exist');
 
       // A simple member gets a read-only note (no editor) but can still report.
-      cy.apiLogin(memberData.user_id, 'war');
-      cy.getByCy('war-attacker-panel').scrollIntoView().should('be.visible');
+      cy.openWarAttackerPanel(memberData.user_id);
       cy.getByCy('node-actions-trigger-node-10').click();
       cy.getByCy('war-note-readonly').should('contain.text', NOTE);
       cy.getByCy('war-note-input').should('not.exist');
@@ -135,8 +130,7 @@ describe('War note moderation', () => {
       });
 
       // The muted author sees the contextual notice and can neither edit nor report.
-      cy.apiLogin(ownerData.user_id, 'war');
-      cy.getByCy('war-attacker-panel').scrollIntoView().should('be.visible');
+      cy.openWarAttackerPanel(ownerData.user_id);
       cy.getByCy('node-actions-trigger-node-10').click();
       cy.getByCy('war-note-mute-notice').should('be.visible');
       cy.getByCy('war-note-save').should('be.disabled');
@@ -160,8 +154,7 @@ describe('War note moderation', () => {
       });
 
       // The muted officer sees the notice and the delete button is disabled.
-      cy.apiLogin(ownerData.user_id, 'war');
-      cy.getByCy('war-attacker-panel').scrollIntoView().should('be.visible');
+      cy.openWarAttackerPanel(ownerData.user_id);
       cy.getByCy('node-actions-trigger-node-10').click();
       cy.getByCy('war-note-mute-notice').should('be.visible');
       cy.getByCy('war-note-delete').should('be.disabled');

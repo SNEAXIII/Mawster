@@ -2,6 +2,7 @@ import { setupAttackerScenario, confirmAction, openWarNode, BACKEND } from '../.
 function goToAttackersMode(userId: string) {
   cy.apiLogin(userId, 'war');
   cy.getByCy('war-mode-attackers').click();
+  cy.expandAttackerGroups();
 }
 
 describe('War – Attackers mode', () => {
@@ -74,6 +75,7 @@ describe('War – Attackers mode', () => {
       // Re-assign and verify KO is reset
       cy.apiAssignWarAttacker(memberData.access_token, allianceId, warId, 1, 10, championUserId);
       cy.reload();
+      cy.expandAttackerGroups();
       cy.getByCy('attacker-entry-node-10').scrollIntoView().should('be.visible');
       cy.getByCy('ko-value-node-10').should('have.text', '0');
     });

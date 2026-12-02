@@ -1412,13 +1412,22 @@ Cypress.Commands.add('goToAdminChampionsTab', () => {
 Cypress.Commands.add('goToWarMode', (userId: string, mode: 'defenders' | 'attackers') => {
   cy.apiLogin(userId, 'war');
   cy.getByCy(`war-mode-${mode}`).click();
+  cy.expandAttackerGroups();
+});
+
+// Other players' fight groups start folded; this also opens the groups that appear later.
+Cypress.Commands.add('expandAttackerGroups', () => {
+  cy.getByCy('war-attacker-expand-all').click();
 });
 
 // Log in on the war page and wait for the attacker panel — the panel is lazy, so
 // asserting on it first is what makes the node-level assertions that follow stable.
 Cypress.Commands.add('openWarAttackerPanel', (userId: string) => {
+  // Desktop layout: below lg the panel sits under the map and its node popovers open off-screen.
+  cy.viewport(1280, 900);
   cy.apiLogin(userId, 'war');
   cy.getByCy('war-attacker-panel').scrollIntoView().should('be.visible');
+  cy.expandAttackerGroups();
 });
 
 Cypress.Commands.add('goToAllianceStatsTab', () => {
