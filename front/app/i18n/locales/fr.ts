@@ -712,7 +712,7 @@ const fr: Translations = {
       availableAttackersError: 'Erreur lors du chargement des attaquants disponibles',
       attackersPanelTitle: '{assigned}/{total} combats attribués',
       memberAttackers: '{count}/{max}',
-      memberFights: '{done}/{total} combats',
+      memberFights: '{done}/{total}',
       memberKos: '{count} KO',
       expandAllGroups: 'Tout déplier',
       collapseAllGroups: 'Tout replier',
