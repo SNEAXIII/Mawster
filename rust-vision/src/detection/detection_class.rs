@@ -27,7 +27,7 @@ impl DetectionClass {
                 max_ratio: 1.2,
             },
             Self::Stars => ClassRules {
-                min_ratio: 5.5,
+                min_ratio: 5.0,
                 max_ratio: 7.5,
             },
             Self::Text => ClassRules {

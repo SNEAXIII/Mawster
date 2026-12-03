@@ -22,6 +22,7 @@ pub enum Overlay {
     Digits,
     Matrix,
     Dims,
+    Orphans,
 }
 
 /// The per-card boxes `Boxes` and `Dims` draw.
@@ -191,6 +192,46 @@ fn draw_confidences(pixels: &mut [u8], size: (u32, u32), boxes: &Boxes, kinds: &
             &format!("{:.2}", confidences[i]),
             (c[0].midpoint(c[2]) as i64, c[1] as i64 - 7 * DIGIT_SCALE),
             DIGIT_SCALE,
+        );
+    }
+}
+
+/// Raw card, stars and text boxes no kept card took, in red with their ratio: rejected by their
+/// class's ratio window, or left unpaired by `extract_cards`.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::float_cmp
+)]
+fn draw_orphans(pixels: &mut [u8], size: (u32, u32), boxes: &Boxes, valid_cards: &[CardDetected]) {
+    let used: Vec<&BoundingBox> = valid_cards
+        .iter()
+        .flat_map(|card| [BoxKind::Card, BoxKind::Stars, BoxKind::Text].map(|kind| kind.of(card).0))
+        .collect();
+    let coords = boxes.xyxy();
+    let classes = boxes.cls();
+    for i in 0..boxes.len() {
+        let c = coords.row(i);
+        // Kept boxes are copied from these very floats, so equality is exact.
+        let kept = used
+            .iter()
+            .any(|b| [b.left, b.top, b.right, b.bottom] == [c[0], c[1], c[2], c[3]]);
+        if kept || DetectionClass::try_from(classes[i] as usize).is_err() {
+            continue;
+        }
+        let b = BoundingBox {
+            left: c[0],
+            right: c[2],
+            top: c[1],
+            bottom: c[3],
+        };
+        draw_box(pixels, size, &b, [255, 0, 0]);
+        draw_text(
+            pixels,
+            size,
+            &format!("{:.2}", calculate_ratio([c[0], c[1], c[2], c[3]])),
+            (c[0].midpoint(c[2]) as i64, c[1] as i64 + 2 * GLYPH_SCALE),
+            GLYPH_SCALE,
         );
     }
 }
@@ -503,5 +544,8 @@ pub fn draw_overlays(
     }
     if overlays.contains(&Overlay::Digits) {
         draw_digits(pixels, (width, height), valid_cards, digits);
+    }
+    if overlays.contains(&Overlay::Orphans) {
+        draw_orphans(pixels, (width, height), boxes, valid_cards);
     }
 }
