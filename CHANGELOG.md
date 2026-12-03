@@ -3,6 +3,18 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.6.0](https://github.com/SNEAXIII/Mawster/compare/v3.5.0...v3.6.0) (2026-12-03)
+
+
+### Added
+
+* add vision_screens script for browsing screenshots from RustFS ([9b07a6e](https://github.com/SNEAXIII/Mawster/commit/9b07a6ee64afc3970210d6916dafc469abb005c4))
+
+
+### Fixed
+
+* accept stars boxes down to a 5.0 ratio so valid cards are no longer dropped ([65bfd4a](https://github.com/SNEAXIII/Mawster/commit/65bfd4a3915e3e08f684a603b5969a4ec009e264))
+
 ## [3.5.0](https://github.com/SNEAXIII/Mawster/compare/v3.4.1...v3.5.0) (2026-12-03)
 
 
