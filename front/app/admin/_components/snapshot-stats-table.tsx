@@ -3,7 +3,7 @@
 import { useI18n } from '@/app/i18n'
 import { formatDate } from '@/app/lib/utils'
 import type { AllianceSnapshotStat } from '@/app/services/fight-records'
-import { daysSince } from '../_viewmodels/use-snapshot-stats-viewmodel'
+import { daysSince } from '@/app/lib/alliance-activity'
 
 type SnapshotStatsTableProps = Readonly<{
   rows: AllianceSnapshotStat[]

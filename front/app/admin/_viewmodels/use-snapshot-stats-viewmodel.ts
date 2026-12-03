@@ -7,12 +7,7 @@ import {
   getSnapshotStats,
   type AllianceSnapshotStat,
 } from '@/app/services/fight-records'
-
-const OUTDATED_AFTER_DAYS = 21
-const DAY_MS = 86_400_000
-
-export const daysSince = (date: string): number =>
-  Math.max(0, Math.floor((Date.now() - new Date(date).getTime()) / DAY_MS))
+import { splitByActivity } from '@/app/lib/alliance-activity'
 
 export function useSnapshotStatsViewModel() {
   const { t } = useI18n()
@@ -53,14 +48,7 @@ export function useSnapshotStatsViewModel() {
     }
   }
 
-  const { active, outdated } = useMemo(() => {
-    const sorted = stats.toSorted((a, b) =>
-      (b.last_war_at ?? '').localeCompare(a.last_war_at ?? '')
-    )
-    const isActive = (s: AllianceSnapshotStat) =>
-      s.last_war_at !== null && daysSince(s.last_war_at) <= OUTDATED_AFTER_DAYS
-    return { active: sorted.filter(isActive), outdated: sorted.filter((s) => !isActive(s)) }
-  }, [stats])
+  const { active, outdated } = useMemo(() => splitByActivity(stats), [stats])
 
   return { stats, active, outdated, loading, refreshResult, error, handleRefresh }
 }
