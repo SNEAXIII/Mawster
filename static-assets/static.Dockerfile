@@ -1,4 +1,4 @@
-FROM rust:1.99.1-alpine3.22 AS base-rust
+FROM rust:1.100.0-alpine3.22 AS base-rust
 ADD --checksum=sha256:aca691abfbfbbe00d482e0ed2249eec3091b65e96a0ce92947fb5b254d48b16d \
     https://github.com/LukeMathWalker/cargo-chef/releases/download/v0.1.78/cargo-chef-x86_64-unknown-linux-musl.tar.xz /tmp/chef.tar.xz
 RUN tar -xJf /tmp/chef.tar.xz -C /usr/local/cargo/bin --strip-components=1 \
