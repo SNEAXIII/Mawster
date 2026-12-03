@@ -1,12 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useI18n } from '@/app/i18n'
 import {
   forceSnapshotWars,
   getSnapshotStats,
   type AllianceSnapshotStat,
 } from '@/app/services/fight-records'
+import { splitByActivity } from '@/app/lib/alliance-activity'
 
 export function useSnapshotStatsViewModel() {
   const { t } = useI18n()
@@ -47,5 +48,7 @@ export function useSnapshotStatsViewModel() {
     }
   }
 
-  return { stats, loading, refreshResult, error, handleRefresh }
+  const { active, outdated } = useMemo(() => splitByActivity(stats), [stats])
+
+  return { stats, active, outdated, loading, refreshResult, error, handleRefresh }
 }
