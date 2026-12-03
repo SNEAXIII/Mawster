@@ -1,4 +1,4 @@
-import { setupAdmin } from '../../support/e2e';
+import { setupAdmin, setupAllianceOwner } from '../../support/e2e';
 
 describe('Admin — knowledge base panel', () => {
   beforeEach(() => {
@@ -27,5 +27,26 @@ describe('Admin — knowledge base panel', () => {
     cy.getByCy('tab-knowledge-base').click();
     cy.getByCy('snapshot-stats-table').should('not.exist');
     cy.getByCy('knowledge-base-panel').find('p').should('be.visible');
+  });
+
+  it('an alliance without war is folded into the outdated section', () => {
+    setupAllianceOwner('kb-outdated', 'KbOutdatedOwner', 'KbOutdated', 'KBO');
+    cy.navTo('admin');
+    cy.getByCy('tab-knowledge-base').click();
+    cy.getByCy('snapshot-stats-table').should('not.exist');
+    cy.getByCy('outdated-alliances-section').find('button').click();
+    cy.getByCy('outdated-stats-table').should('contain.text', 'KbOutdated');
+  });
+
+  it('an alliance with a recently ended war is listed in the main table', () => {
+    setupAllianceOwner('kb-active', 'KbActiveOwner', 'KbActive', 'KBA').then(({ userData, allianceId }) => {
+      cy.apiCreateWar(userData.access_token, allianceId, 'OpponentA').then((war) => {
+        cy.apiEndWar(userData.access_token, allianceId, war.id, true, 10);
+      });
+    });
+    cy.navTo('admin');
+    cy.getByCy('tab-knowledge-base').click();
+    cy.getByCy('snapshot-stats-table').should('contain.text', 'KbActive');
+    cy.getByCy('outdated-alliances-section').should('not.exist');
   });
 });

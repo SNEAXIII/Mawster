@@ -33,6 +33,11 @@ every Player bound to it, while an officer demotion affects a single Player.
 A group of up to 30 Players — three Battlegroups of ten — owned by one Player and
 administered by Officers.
 
+**Outdated Alliance**:
+An Alliance whose last ended War was opened more than three weeks ago, or that has ended
+none. An admin-side activity signal only.
+_Avoid_: inactive, stale, dead.
+
 **Owner**:
 The single Player an Alliance belongs to.
 

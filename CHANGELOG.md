@@ -3,6 +3,13 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.5.0](https://github.com/SNEAXIII/Mawster/compare/v3.4.1...v3.5.0) (2026-12-03)
+
+
+### Added
+
+* show each alliance's last war and fold outdated alliances in the admin knowledge base ([#883](https://github.com/SNEAXIII/Mawster/issues/883)) ([92f09d1](https://github.com/SNEAXIII/Mawster/commit/92f09d1504d37bb8207ec85191df39e16b23a9bd))
+
 ## [3.4.1](https://github.com/SNEAXIII/Mawster/compare/v3.4.0...v3.4.1) (2026-12-02)
 
 

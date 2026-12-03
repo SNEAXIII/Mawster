@@ -1,4 +1,4 @@
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlmodel import col, select
 
 from src.enums.WarStatus import WarStatus
@@ -32,19 +32,15 @@ class FightRecordAdminService:
             select(
                 col(Alliance.id).label("alliance_id"),
                 col(Alliance.name).label("alliance_name"),
-                func.count(col(War.id)).label("war_count"),
+                col(Alliance.created_at).label("created_at"),
+                func.count(col(War.snapshotted_at)).label("war_count"),
+                func.max(case((col(War.status) == WarStatus.ENDED, col(War.created_at)))).label(
+                    "last_war_at"
+                ),
             )
-            .join(War, col(War.alliance_id) == Alliance.id)
-            .where(col(War.snapshotted_at).isnot(None))
-            .group_by(col(Alliance.id), Alliance.name)
+            .outerjoin(War, col(War.alliance_id) == Alliance.id)
+            .where(col(Alliance.deleted_at).is_(None))
+            .group_by(col(Alliance.id), Alliance.name, Alliance.created_at)
         )
         result = await session.exec(stmt)
-        rows = result.all()
-        return [
-            {
-                "alliance_id": row.alliance_id,
-                "alliance_name": row.alliance_name,
-                "war_count": row.war_count,
-            }
-            for row in rows
-        ]
+        return [row._asdict() for row in result.all()]

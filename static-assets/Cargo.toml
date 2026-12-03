@@ -1,6 +1,6 @@
 [package]
 name = "mawster-static-files"
-version = "3.4.1"
+version = "3.5.0"
 edition = "2024"
 publish = false
 description = "Rust Web server for static asset, ngninx like"
@@ -68,5 +68,5 @@ module_name_repetitions = "allow"
 multiple_crate_versions = "allow"
 
 [dev-dependencies]
-rstest = "0.28.0"
+rstest = "0.29.1"
 tempfile = "3.27.0"
