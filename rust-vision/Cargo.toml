@@ -1,6 +1,6 @@
 [package]
 name = "mcoc-vision"
-version = "3.4.1"
+version = "3.5.0"
 edition = "2024"
 publish = false
 description = "Rust Worker for Ia pipelines to detect champion on screen"
