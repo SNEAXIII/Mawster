@@ -14,12 +14,6 @@ const DAY_MS = 86_400_000
 export const daysSince = (date: string): number =>
   Math.max(0, Math.floor((Date.now() - new Date(date).getTime()) / DAY_MS))
 
-const lastWarTime = (s: AllianceSnapshotStat): number =>
-  s.last_war_at ? new Date(s.last_war_at).getTime() : 0
-
-const byLastWarDesc = (a: AllianceSnapshotStat, b: AllianceSnapshotStat): number =>
-  lastWarTime(b) - lastWarTime(a)
-
 export function useSnapshotStatsViewModel() {
   const { t } = useI18n()
   const [stats, setStats] = useState<AllianceSnapshotStat[]>([])
@@ -60,7 +54,9 @@ export function useSnapshotStatsViewModel() {
   }
 
   const { active, outdated } = useMemo(() => {
-    const sorted = [...stats].sort(byLastWarDesc)
+    const sorted = stats.toSorted((a, b) =>
+      (b.last_war_at ?? '').localeCompare(a.last_war_at ?? '')
+    )
     const isActive = (s: AllianceSnapshotStat) =>
       s.last_war_at !== null && daysSince(s.last_war_at) <= OUTDATED_AFTER_DAYS
     return { active: sorted.filter(isActive), outdated: sorted.filter((s) => !isActive(s)) }
