@@ -15,6 +15,7 @@ function reportNoteAsMember(memberUserId: string) {
   cy.openWarAttackerPanel(memberUserId);
   cy.getByCy('node-actions-trigger-node-10').click();
   cy.getByCy('war-note-report').click();
+  cy.getByCy('confirmation-dialog-confirm').click();
   cy.getByCy('war-note-report').should('be.disabled');
 }
 
