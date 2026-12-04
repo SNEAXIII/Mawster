@@ -6,6 +6,7 @@ import { AlertTriangle } from 'lucide-react'
 import { useI18n } from '@/app/i18n'
 import { useWar } from '@/app/contexts/war-context'
 import { useMyModeration } from '@/app/contexts/moderation-context'
+import { ConfirmationDialog } from '@/components/confirmation-dialog'
 
 interface WarNoteEditorProps {
   nodeNumber: number
@@ -31,6 +32,7 @@ export default function WarNoteEditor({
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [reported, setReported] = useState(false)
+  const [confirmReportOpen, setConfirmReportOpen] = useState(false)
 
   const muteNotice = mute && (
     <div
@@ -55,15 +57,26 @@ export default function WarNoteEditor({
   }
 
   const reportButton = noteId && !noteBlocked && (
-    <button
-      className='flex items-center gap-1 text-[10px] text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
-      data-cy='war-note-report'
-      disabled={reported || !!mute}
-      onClick={onReport}
-    >
-      <FiFlag className='h-3 w-3' />
-      {reported ? t.moderation.reported : t.moderation.report}
-    </button>
+    <>
+      <button
+        className='flex items-center gap-1 text-[10px] text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
+        data-cy='war-note-report'
+        disabled={reported || !!mute}
+        onClick={() => setConfirmReportOpen(true)}
+      >
+        <FiFlag className='h-3 w-3' />
+        {reported ? t.moderation.reported : t.moderation.report}
+      </button>
+      <ConfirmationDialog
+        open={confirmReportOpen}
+        onOpenChange={setConfirmReportOpen}
+        title={t.moderation.reportConfirmTitle}
+        description={t.moderation.reportConfirmDesc}
+        onConfirm={() => void onReport()}
+        confirmText={t.moderation.report}
+        variant='destructive'
+      />
+    </>
   )
 
   const blockedPlaceholder = (
