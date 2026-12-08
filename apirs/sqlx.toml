@@ -1,0 +1,3 @@
+# The Postgres enum is `roles` (Alembic owns the schema): the macros type-check it without `as _`.
+[macros.type-overrides]
+'user_role' = "crate::enums::role::Role"
