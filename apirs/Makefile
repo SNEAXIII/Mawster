@@ -12,7 +12,7 @@ endif
 
 # No ANSI colours: Windows PowerShell 5.1 prints the escape codes verbatim.
 
-.PHONY: help tools db db-stop migrate migration migrate-info migrate-revert db-drop db-reset prepare sqlx-check dev dev-debug test coverage coverage-html lint fmt check ci
+.PHONY: help tools db db-stop migrate migration migrate-info migrate-revert db-drop db-reset prepare sqlx-check dev dev-debug test integ coverage coverage-html lint fmt check ci
 .DEFAULT_GOAL := help
 
 # The instances come from the repo's compose-dev.yaml; `mawster_rs` keeps apirs off Alembic's `mawster`.
@@ -89,6 +89,18 @@ test: ## Run unit and integration tests against the test instance (5403)
 		echo "cargo-nextest not installed (make tools) -- falling back to cargo test"; \
 		DATABASE_URL="$(TEST_DB_URL)" cargo test; \
 	fi
+
+INTEG_PORT ?= 8012
+TESTS ?= tests/integration
+integ: ## Run api/'s pytest integration suite against apirs (on the test instance)
+	@$(NEED_SQLX)
+	DATABASE_URL="$(TEST_DB_URL)" sqlx database reset -y --force
+	cargo build
+	ENV=dev DATABASE_URL="$(TEST_DB_URL)" BIND_ADDR=127.0.0.1:$(INTEG_PORT) target/debug/mawster-api & pid=$$!; \
+	trap "kill $$pid" EXIT; \
+	until curl -so /dev/null http://127.0.0.1:$(INTEG_PORT)/; do kill -0 $$pid || exit 1; sleep 0.2; done; \
+	cd ../api && RUST_API_URL=http://127.0.0.1:$(INTEG_PORT) RUST_DB_URL="$(TEST_DB_URL)" \
+		uv run pytest $(TESTS) -p no:xdist --tb=short $(ARGS)
 
 coverage: ## Per-file coverage table
 	@command -v cargo-llvm-cov >/dev/null 2>&1 || { echo "cargo-llvm-cov is missing -- run: make tools"; exit 1; }
