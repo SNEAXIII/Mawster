@@ -146,6 +146,7 @@ class WarPlacementResponse(WarCoords, ChampionRef, SagaRoles):
     assistor_image_url: str | None = None
     assistor_rarity: str | None = None
     assistor_ascension: int | None = None
+    assist_ko_count: int = 0
 
     @model_validator(mode="before")
     @classmethod
@@ -182,6 +183,7 @@ class WarPlacementResponse(WarCoords, ChampionRef, SagaRoles):
             "attacker_attack_preference": attacker.attack_preference if attacker else None,
             "is_assisted": data.assist_champion_user_id is not None,
             "assistor_champion_user_id": data.assist_champion_user_id,
+            "assist_ko_count": data.assist_ko_count,
             **_champion_user_fields(attacker, "attacker"),
             **_champion_user_fields(data.assist_champion_user, "assistor"),
         }

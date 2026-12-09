@@ -364,6 +364,12 @@ class TestFightRecordFiltersExcludeImported:
         assert response.json()["total"] == 2
 
     @pytest.mark.asyncio
+    async def test_imported_record_has_no_assist_ko(self, owner_with_mixed_records):
+        response = await execute_get_request("/fight-records?source=imported", HEADERS_USER1)
+        assert response.status_code == 200
+        assert [it["assist_ko_count"] for it in response.json()["items"]] == [0]
+
+    @pytest.mark.asyncio
     async def test_player_filter_excludes_imported(self, owner_with_mixed_records):
         # Imported records have no game account → must be excluded by a player-pseudo filter
         url = f"/fight-records?source=all&game_account_pseudo={GAME_PSEUDO}"

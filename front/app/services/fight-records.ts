@@ -64,6 +64,7 @@ export interface FightRecord {
   defender_ascension?: number | null
   defender_is_saga_defender?: boolean | null
   ko_count: number
+  assist_ko_count: number
   is_planning_error: boolean
   assisted: boolean
   war_boost: WarBoost | null

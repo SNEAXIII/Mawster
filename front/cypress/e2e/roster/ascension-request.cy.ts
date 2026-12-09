@@ -22,6 +22,7 @@ function requestAscension() {
   selectChampionInAddForm();
   requestButton().should('have.attr', 'data-requested', 'false');
   requestButton().click();
+  cy.getByCy('confirmation-dialog-confirm').click();
   requestButton().should('have.attr', 'data-requested', 'true');
 }
 

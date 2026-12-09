@@ -279,7 +279,81 @@ class TestGetPlayerStats:
             assert result.evolution[0].label == "S64"
 
     @pytest.mark.anyio
-    async def test_assist_only_counts_participation_not_kos(self):
+    async def test_assist_only_counts_its_own_kos_and_fights(self):
+        data = await _setup_with_ended_season_war()
+        await push_user2()
+        other_acc = await push_member(data["alliance"], user_id=USER2_ID, game_pseudo="Other")
+        other_cu = await push_champion_user(other_acc, data["champ"])
+        await load_objects(
+            [
+                WarDefensePlacement(
+                    war_id=data["war"].id,
+                    battlegroup=1,
+                    node_number=node,
+                    champion_id=data["champ"].id,
+                    stars=7,
+                    rank=3,
+                    attacker_champion_user_id=other_cu.id,
+                    assist_champion_user_id=data["cu"].id,
+                    ko_count=2,
+                    assist_ko_count=assist_kos,
+                )
+                for node, assist_kos in ((10, 1), (11, 0))
+            ]
+        )
+        owner_user = get_generic_user(is_base_id=True)
+
+        async for session in get_test_session():
+            result = await PlayerStatsService.get_player_stats(
+                session, owner_user, data["owner"].id, season_id=data["season"].id
+            )
+            assert result.card.wars_participated == 1
+            assert result.card.total_assists == 2
+            assert result.card.total_kos == 1
+            assert result.card.total_fights == 2.0
+            assert result.card.total_not_fought == 0
+            assert result.card.ratio == 50.0
+            assert [(p.label, p.ratio, p.fights) for p in result.evolution] == [
+                ("Enemy", 50.0, 2.0)
+            ]
+
+    @pytest.mark.anyio
+    async def test_not_fought_stays_attacker_only(self):
+        data = await _setup_with_ended_season_war()
+        await push_user2()
+        other_acc = await push_member(data["alliance"], user_id=USER2_ID, game_pseudo="Other")
+        other_cu = await push_champion_user(other_acc, data["champ"])
+        await load_objects(
+            [
+                WarDefensePlacement(
+                    war_id=data["war"].id,
+                    battlegroup=1,
+                    node_number=10,
+                    champion_id=data["champ"].id,
+                    stars=7,
+                    rank=3,
+                    attacker_champion_user_id=data["cu"].id,
+                    assist_champion_user_id=other_cu.id,
+                    is_fight_not_done=True,
+                )
+            ]
+        )
+        owner_user = get_generic_user(is_base_id=True)
+        other_user = get_generic_user(login="user2", email="user2@gmail.com")
+        other_user.id = USER2_ID
+
+        async for session in get_test_session():
+            attacker = await PlayerStatsService.get_player_stats(
+                session, owner_user, data["owner"].id, season_id=data["season"].id
+            )
+            assistor = await PlayerStatsService.get_player_stats(
+                session, other_user, other_acc.id, season_id=data["season"].id
+            )
+            assert attacker.card.total_not_fought == 1
+            assert (assistor.card.total_not_fought, assistor.card.total_fights) == (0, 0.0)
+
+    @pytest.mark.anyio
+    async def test_one_assist_ko_on_one_assisted_fight_is_zero_percent(self):
         data = await _setup_with_ended_season_war()
         await push_user2()
         other_acc = await push_member(data["alliance"], user_id=USER2_ID, game_pseudo="Other")
@@ -295,7 +369,7 @@ class TestGetPlayerStats:
                     rank=3,
                     attacker_champion_user_id=other_cu.id,
                     assist_champion_user_id=data["cu"].id,
-                    ko_count=2,
+                    assist_ko_count=1,
                 )
             ]
         )
@@ -305,10 +379,37 @@ class TestGetPlayerStats:
             result = await PlayerStatsService.get_player_stats(
                 session, owner_user, data["owner"].id, season_id=data["season"].id
             )
-            assert result.card.wars_participated == 1
-            assert result.card.total_assists == 1
-            assert result.card.total_kos == 0
-            assert result.evolution == []
+            assert (result.card.total_kos, result.card.total_fights) == (1, 1.0)
+            assert result.card.ratio == 0.0
+
+    @pytest.mark.anyio
+    async def test_attacker_ratio_ignores_the_assistor_kos(self):
+        data = await _setup_with_ended_season_war()
+        await push_user2()
+        other_acc = await push_member(data["alliance"], user_id=USER2_ID, game_pseudo="Other")
+        other_cu = await push_champion_user(other_acc, data["champ"])
+        await load_objects(
+            [
+                WarDefensePlacement(
+                    war_id=data["war"].id,
+                    battlegroup=1,
+                    node_number=10,
+                    champion_id=data["champ"].id,
+                    stars=7,
+                    rank=3,
+                    attacker_champion_user_id=data["cu"].id,
+                    assist_champion_user_id=other_cu.id,
+                    assist_ko_count=2,
+                )
+            ]
+        )
+        owner_user = get_generic_user(is_base_id=True)
+
+        async for session in get_test_session():
+            result = await PlayerStatsService.get_player_stats(
+                session, owner_user, data["owner"].id, season_id=data["season"].id
+            )
+            assert (result.card.total_kos, result.card.ratio) == (0, 100.0)
 
     @pytest.mark.anyio
     async def test_empty_when_no_participation(self):
@@ -445,6 +546,41 @@ class TestGetPlayerChampionUsage:
                 session, owner_user, data["owner"].id, season_id=None
             )
             assert {r.champion_name for r in all_seasons} == {"Spider-Man", "IronMan"}
+
+    @pytest.mark.anyio
+    async def test_assisted_fight_credits_each_side(self):
+        """Other attacks with IronMan (no KO), the owner assists with Spider-Man (1 KO)."""
+        data = await _setup_with_ended_season_war()
+        await push_user2()
+        other_acc = await push_member(data["alliance"], user_id=USER2_ID, game_pseudo="Other")
+        other_cu = await push_champion_user(
+            other_acc, await push_champion(name="IronMan", champion_class="Tech")
+        )
+        defender = await push_champion(name="Venom", champion_class="Cosmic")
+        await push_fight_record(
+            data["war"], other_cu, defender, assist_cu=data["cu"], assist_ko_count=1
+        )
+        owner_user = get_generic_user(is_base_id=True)
+        other_user = get_generic_user(login="user2", email="user2@gmail.com")
+        other_user.id = USER2_ID
+
+        async def usage(session, user, account_id, **kwargs):
+            rows = await PlayerStatsService.get_player_champion_usage(
+                session, user, account_id, season_id=data["season"].id, **kwargs
+            )
+            return {r.champion_name: (r.fight_count, r.total_kos) for r in rows}
+
+        async for session in get_test_session():
+            owner_id, other_id = data["owner"].id, other_acc.id
+            assert await usage(session, owner_user, owner_id) == {"Spider-Man": (1, 1)}
+            assert await usage(session, owner_user, owner_id, deathless=True) == {}
+            assert await usage(session, other_user, other_id, deathless=True) == {"IronMan": (1, 0)}
+            assert await usage(session, other_user, other_id, perspective="defender") == {
+                "Venom": (1, 1)
+            }
+            assert await usage(session, owner_user, owner_id, perspective="defender") == {
+                "Venom": (1, 1)
+            }
 
     @pytest.mark.anyio
     async def test_planning_error_fights_are_excluded(self):

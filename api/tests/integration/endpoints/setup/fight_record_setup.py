@@ -59,6 +59,8 @@ async def push_fight_record(
     node_number: int | None = None,
     ko_count: int = 0,
     is_planning_error: bool = False,
+    assist_cu: ChampionUser | None = None,
+    assist_ko_count: int = 0,
 ) -> WarFightRecord:
     """One fought node of `war` and its record; the node defaults to the next free one."""
     if node_number is None:
@@ -74,6 +76,8 @@ async def push_fight_record(
         attacker_champion_user_id=attacker_cu.id,
         ko_count=ko_count,
         is_planning_error=is_planning_error,
+        assist_champion_user_id=assist_cu.id if assist_cu else None,
+        assist_ko_count=assist_ko_count,
     )
     record = WarFightRecord(
         war_defense_placement_id=placement.id,

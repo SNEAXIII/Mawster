@@ -483,6 +483,35 @@ class TestListFightRecords:
         assert items_desc[0]["ko_count"] >= items_desc[1]["ko_count"]
 
     @pytest.mark.asyncio
+    async def test_list_fight_records_sorts_ko_on_attacker_plus_assistor(self):
+        data = await _setup_war_with_fight()
+        headers_owner = create_auth_headers(user_id=str(USER_ID))
+        assist_cu = ChampionUser(
+            game_account_id=data["owner"].id, champion_id=data["defender_champ"].id, stars=7
+        )
+        await load_objects([assist_cu])
+        alliance_id, owner_id = data["alliance"].id, data["owner"].id
+        solo_war = await push_ended_war(alliance_id, owner_id)
+        await push_fight_record(solo_war, data["attacker_cu"], data["defender_champ"], ko_count=2)
+        assisted_war = await push_ended_war(alliance_id, owner_id)
+        await push_fight_record(
+            assisted_war,
+            data["attacker_cu"],
+            data["defender_champ"],
+            ko_count=1,
+            assist_cu=assist_cu,
+            assist_ko_count=2,
+        )
+
+        resp = await execute_get_request(
+            "/fight-records?sort_by=ko_count&sort_order=desc", headers=headers_owner
+        )
+
+        assert resp.status_code == 200
+        kos = [(it["ko_count"], it["assist_ko_count"]) for it in resp.json()["items"]]
+        assert kos == [(1, 2), (2, 0)]
+
+    @pytest.mark.asyncio
     async def test_filter_by_defender_champion_id(self):
         """defender_champion_id filter must return only matching records (line 178)."""
         data = await _setup_war_with_fight()

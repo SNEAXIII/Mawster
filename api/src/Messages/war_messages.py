@@ -16,6 +16,7 @@ CHAMPION_BANNED_FOR_WAR = "This champion is banned for this war"
 CHAMPION_ALREADY_IN_ALLIANCE_DEFENSE = "This champion is already placed in the alliance defense"
 NO_ATTACKER_ASSIGNED_ON_NODE = "No attacker assigned to this node"
 KO_COUNT_NO_ATTACKER_ASSIGNED = "Cannot update KO count: no attacker assigned to this node"
+KO_COUNT_NO_ASSIST_ASSIGNED = "Cannot update assist KO count: no assistor on this node"
 BOOSTS_NO_ATTACKER_ASSIGNED = "Cannot set boosts: no attacker assigned to this node"
 ONLY_OWN_CHAMPIONS_SYNERGY = "You can only add your own champions as synergy providers"
 TARGET_NOT_ASSIGNED_AS_NODE_ATTACKER = (
@@ -74,3 +75,7 @@ def node_exceeds_map(max_node: int) -> str:  # pragma: no cover
 
 def ko_count_exceeds_format(max_ko: int) -> str:
     return f"KO count must be between 0 and {max_ko} for the current format"
+
+
+def ko_total_exceeds_format(max_ko: int) -> str:
+    return f"Attacker and assistor KOs together cannot exceed {max_ko}"
