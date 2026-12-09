@@ -40,6 +40,7 @@ import {
   assignWarAttacker,
   removeWarAttacker,
   updateWarKo,
+  updateWarAssistKo,
   updateWarBoosts,
   MAX_KO_COUNT,
   getWarSynergies,
@@ -144,11 +145,13 @@ interface WarContextValue {
   handleAssignAttacker: (attacker: AvailableAttacker) => Promise<void>
   handleRemoveAttacker: (node: number) => Promise<void>
   handleAdjustKo: (node: number, delta: number) => void
+  handleAdjustAssistKo: (node: number, delta: number) => void
   handleUpdateBoosts: (nodeNumber: number, boosts: WarBoosts) => Promise<void>
   loadAvailableAttackers: (
     gameAccountId?: string,
     nodeNumber?: number,
-    includeDefense?: boolean
+    includeDefense?: boolean,
+    assistNodeNumber?: number
   ) => Promise<AvailableAttacker[]>
   loadAvailablePrefightAttackers: (nodeNumber?: number) => Promise<AvailablePrefightAttacker[]>
 
@@ -190,7 +193,8 @@ export function useWar(): WarContextValue {
 // ─── Provider ─────────────────────────────────────────────────────────────────
 
 const KO_FLUSH_DELAY_MS = 400
-const koKey = (warId: string, nodeNumber: number) => `${warId}:${nodeNumber}`
+const koKey = (warId: string, nodeNumber: number, assist = false) =>
+  `${warId}:${nodeNumber}${assist ? ':assist' : ''}`
 
 export function WarProvider({
   children,
@@ -281,7 +285,7 @@ export function WarProvider({
     const live = placements.reduce(
       (acc, p) => ({
         completed: acc.completed + (p.is_combat_completed || p.is_fight_not_done ? 1 : 0),
-        ko_count: acc.ko_count + p.ko_count,
+        ko_count: acc.ko_count + p.ko_count + p.assist_ko_count,
       }),
       { completed: 0, ko_count: 0 }
     )
@@ -352,7 +356,12 @@ export function WarProvider({
           ...summary,
           placements: summary.placements.map((p) => {
             const koInFlight = pending[koKey(warId, p.node_number)]
-            return koInFlight ? { ...p, ko_count: koInFlight.value } : p
+            const assistInFlight = pending[koKey(warId, p.node_number, true)]
+            return {
+              ...p,
+              ko_count: koInFlight?.value ?? p.ko_count,
+              assist_ko_count: assistInFlight?.value ?? p.assist_ko_count,
+            }
           }),
         })
         setSynergies(synergyList)
@@ -409,14 +418,20 @@ export function WarProvider({
   }
 
   const loadAvailableAttackers = useCallback(
-    (gameAccountId?: string, nodeNumber?: number, includeDefense?: boolean) =>
+    (
+      gameAccountId?: string,
+      nodeNumber?: number,
+      includeDefense?: boolean,
+      assistNodeNumber?: number
+    ) =>
       getAvailableAttackers(
         selectedAllianceId,
         activeWarId,
         selectedBg,
         gameAccountId,
         nodeNumber,
-        includeDefense
+        includeDefense,
+        assistNodeNumber
       ),
     [selectedAllianceId, activeWarId, selectedBg]
   )
@@ -623,9 +638,8 @@ export function WarProvider({
 
   const handleRemoveAttacker = async (nodeNumber: number) => {
     if (!selectedAllianceId || !activeWarId) return
-    const key = koKey(activeWarId, nodeNumber)
-    clearTimeout(koPending.current[key]?.timer)
-    delete koPending.current[key]
+    dropKoPending(nodeNumber, false)
+    dropKoPending(nodeNumber, true)
     await withToast(
       () => write(() => removeWarAttacker(selectedAllianceId, activeWarId, selectedBg, nodeNumber)),
       {
@@ -664,25 +678,44 @@ export function WarProvider({
     )
   }
 
-  const handleAdjustKo = (nodeNumber: number, delta: number) => {
+  const dropKoPending = (nodeNumber: number, assist: boolean) => {
+    const key = koKey(activeWarId, nodeNumber, assist)
+    clearTimeout(koPending.current[key]?.timer)
+    delete koPending.current[key]
+  }
+
+  // Attacker and Assistor KOs share the node's cap, so each side counts the other's pending value.
+  const adjustKo = (nodeNumber: number, delta: number, assist: boolean) => {
     if (!selectedAllianceId || !activeWarId) return
 
     const pending = koPending.current
-    const key = koKey(activeWarId, nodeNumber)
-    const base =
-      pending[key]?.value ?? placements.find((p) => p.node_number === nodeNumber)?.ko_count ?? 0
-    const koCount = Math.min(Math.max(base + delta, 0), currentWar?.max_ko_count ?? MAX_KO_COUNT)
-    if (koCount === base) return
+    const key = koKey(activeWarId, nodeNumber, assist)
+    const otherKey = koKey(activeWarId, nodeNumber, !assist)
+    const field = assist ? 'assist_ko_count' : 'ko_count'
+    const otherField = assist ? 'ko_count' : 'assist_ko_count'
+    const placement = placements.find((p) => p.node_number === nodeNumber)
+    const base = pending[key]?.value ?? placement?.[field] ?? 0
+    const other = pending[otherKey]?.value ?? placement?.[otherField] ?? 0
+    const cap = (currentWar?.max_ko_count ?? MAX_KO_COUNT) - other
+    const koCount = Math.max(Math.min(base + delta, cap), 0)
+    if (delta > 0 ? koCount <= base : koCount >= base) return
 
-    patchPlacement(nodeNumber, { ko_count: koCount })
+    const update = assist ? updateWarAssistKo : updateWarKo
+    patchPlacement(nodeNumber, { [field]: koCount })
     if (pending[key]) clearTimeout(pending[key].timer)
     pending[key] = {
       value: koCount,
       timer: setTimeout(() => {
-        updateWarKo(selectedAllianceId, activeWarId, selectedBg, nodeNumber, koCount)
+        update(selectedAllianceId, activeWarId, selectedBg, nodeNumber, koCount)
           .then((updated) => {
             if (pending[key]?.value === koCount) delete pending[key]
-            patchPlacement(nodeNumber, updated)
+            // The other side's KO comes only from its own PATCH or a poll, never from this response.
+            const patch: Partial<WarPlacement> = {
+              ...updated,
+              [field]: pending[key]?.value ?? updated[field],
+            }
+            delete patch[otherField]
+            patchPlacement(nodeNumber, patch)
           })
           .catch((err: unknown) => {
             if (pending[key]?.value === koCount) delete pending[key]
@@ -692,6 +725,10 @@ export function WarProvider({
       }, KO_FLUSH_DELAY_MS),
     }
   }
+
+  const handleAdjustKo = (nodeNumber: number, delta: number) => adjustKo(nodeNumber, delta, false)
+  const handleAdjustAssistKo = (nodeNumber: number, delta: number) =>
+    adjustKo(nodeNumber, delta, true)
 
   // Per node, the boost writes queued so far and how many clicks were made.
   const boostChain = useRef<Record<string, Promise<unknown>>>({})
@@ -815,20 +852,24 @@ export function WarProvider({
       t.game.war.markCombatError
     )
 
-  const handleAssignAssist = (nodeNumber: number, championUserId: string) =>
-    applyPlacementWrite(
+  const handleAssignAssist = (nodeNumber: number, championUserId: string) => {
+    dropKoPending(nodeNumber, true)
+    return applyPlacementWrite(
       () =>
         assignWarAssist(selectedAllianceId, activeWarId, selectedBg, nodeNumber, championUserId),
       t.game.war.assist.addError,
       t.game.war.assist.addSuccess
     )
+  }
 
-  const handleRemoveAssist = (nodeNumber: number) =>
-    applyPlacementWrite(
+  const handleRemoveAssist = (nodeNumber: number) => {
+    dropKoPending(nodeNumber, true)
+    return applyPlacementWrite(
       () => removeWarAssist(selectedAllianceId, activeWarId, selectedBg, nodeNumber),
       t.game.war.assist.removeError,
       t.game.war.assist.removeSuccess
     )
+  }
 
   const handleSaveNote = async (nodeNumber: number, content: string) => {
     if (!selectedAllianceId || !activeWarId) return
@@ -936,6 +977,7 @@ export function WarProvider({
       handleAssignAttacker,
       handleRemoveAttacker,
       handleAdjustKo,
+      handleAdjustAssistKo,
       handleUpdateBoosts,
       loadAvailableAttackers,
       loadAvailablePrefightAttackers,

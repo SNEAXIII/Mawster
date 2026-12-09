@@ -47,6 +47,7 @@ from src.Messages.war_messages import (
     CHAMPION_USER_NOT_FOUND,
     COMBAT_COMPLETED_LOCKED,
     FIGHT_NOT_DONE_CONFLICT,
+    KO_COUNT_NO_ASSIST_ASSIGNED,
     KO_COUNT_NO_ATTACKER_ASSIGNED,
     NO_ACTIVE_WAR_FOR_ALLIANCE,
     NO_ATTACKER_ASSIGNED_FOR_FLAG,
@@ -64,7 +65,7 @@ from src.Messages.war_messages import (
     TARGET_NOT_ASSIGNED_AS_NODE_ATTACKER,
     WAR_NOT_FOUND,
     champion_with_id_not_found,
-    ko_count_exceeds_format,
+    ko_total_exceeds_format,
     member_max_attackers_reached,
     member_max_fights_reached,
     node_exceeds_map,
@@ -444,7 +445,13 @@ class WarService:
                 select(
                     col(WarDefensePlacement.battlegroup),
                     func.coalesce(func.sum(handled), 0),
-                    func.coalesce(func.sum(col(WarDefensePlacement.ko_count)), 0),
+                    func.coalesce(
+                        func.sum(
+                            col(WarDefensePlacement.ko_count)
+                            + col(WarDefensePlacement.assist_ko_count)
+                        ),
+                        0,
+                    ),
                 )
                 .where(col(WarDefensePlacement.war_id) == war_id)
                 .group_by(col(WarDefensePlacement.battlegroup))
@@ -716,6 +723,7 @@ class WarService:
             p.attacker_champion_user_id = None
             p.assist_champion_user_id = None
             p.ko_count = 0
+            p.assist_ko_count = 0
             p.war_boost = None
             p.has_defense_boost = False
             p.has_power_boost = False
@@ -890,13 +898,27 @@ class WarService:
         cls._assert_lanes_compatible(others, node_number)
 
     @classmethod
+    async def _provider_nodes_by_account(
+        cls, session: SessionDep, war_id: uuid.UUID, battlegroup: int
+    ) -> dict[uuid.UUID, set[int]]:
+        """Per account: the nodes where it attacks, pre-fights or assists in this battlegroup."""
+        merged: dict[uuid.UUID, set[int]] = defaultdict(set)
+        for by_account in (
+            await cls._attacker_nodes_by_account(session, war_id, battlegroup),
+            await cls._prefight_nodes_by_account(session, war_id, battlegroup),
+            await cls._assist_nodes_by_account(session, war_id, battlegroup),
+        ):
+            for account_id, nodes in by_account.items():
+                merged[account_id] |= nodes
+        return merged
+
+    @classmethod
     async def _provider_nodes(
         cls, session: SessionDep, war_id: uuid.UUID, battlegroup: int, game_account_id: uuid.UUID
     ) -> set[int]:
-        """Nodes where the account attacks or pre-fights in this battlegroup."""
-        attacked = await cls._attacker_nodes_by_account(session, war_id, battlegroup)
-        prefighted = await cls._prefight_nodes_by_account(session, war_id, battlegroup)
-        return attacked.get(game_account_id, set()) | prefighted.get(game_account_id, set())
+        """Nodes where the account attacks, pre-fights or assists in this battlegroup."""
+        by_account = await cls._provider_nodes_by_account(session, war_id, battlegroup)
+        return by_account.get(game_account_id, set())
 
     @staticmethod
     async def _prefight_nodes_by_account(
@@ -908,6 +930,19 @@ class WarService:
             ).where(
                 WarPrefightAttacker.war_id == war_id,
                 WarPrefightAttacker.battlegroup == battlegroup,
+            )
+        )
+        return _group_nodes(rows.all())
+
+    @staticmethod
+    async def _assist_nodes_by_account(
+        session: SessionDep, war_id: uuid.UUID, battlegroup: int
+    ) -> dict[uuid.UUID, set[int]]:
+        rows = await session.exec(
+            select(ChampionUser.game_account_id, WarDefensePlacement.node_number)
+            .join(ChampionUser, col(WarDefensePlacement.assist_champion_user_id) == ChampionUser.id)
+            .where(
+                WarDefensePlacement.war_id == war_id, WarDefensePlacement.battlegroup == battlegroup
             )
         )
         return _group_nodes(rows.all())
@@ -932,7 +967,7 @@ class WarService:
 
     @classmethod
     def _prefight_fits(cls, fmt: SeasonFormat, provider_nodes: set[int], node: int) -> bool:
-        """Same lane check as add_prefight_attacker, on the provider's attack and prefight nodes."""
+        """Same lane check as add_prefight_attacker, on the provider's attack, prefight and assist nodes."""
         return fmt is not SeasonFormat.REGULAR or cls._regular_lanes_compatible(
             provider_nodes | {node}
         )
@@ -1036,6 +1071,7 @@ class WarService:
         war: War | None = None,
         node_number: int | None = None,
         include_defense: bool = False,
+        assist_node_number: int | None = None,
     ) -> list[AvailableAttackerResponse]:
         fmt = await cls._war_format(session, war)
         max_attackers = for_format(fmt).max_attackers_per_member
@@ -1057,12 +1093,20 @@ class WarService:
         attacked = (
             await cls._attacker_nodes_by_account(session, war.id, battlegroup) if scoped else {}
         )
+        assisting = war is not None and assist_node_number is not None
+        providing = (
+            await cls._provider_nodes_by_account(session, war.id, battlegroup) if assisting else {}
+        )
         saga = await SagaService.resolve_current(session)
         result: list[AvailableAttackerResponse] = []
         for game_account in members:
             used = taken.get(game_account.id, set())
             full = len(used) >= max_attackers
             if scoped and not cls._attack_fits(fmt, attacked, game_account.id, node_number):
+                continue
+            if assisting and not cls._prefight_fits(
+                fmt, providing.get(game_account.id, set()), assist_node_number
+            ):
                 continue
             for cu in game_account.roster:
                 is_on_defense = cu.id in on_defense
@@ -1110,11 +1154,8 @@ class WarService:
     ) -> list[AvailablePrefightAttackerResponse]:
         fmt = await cls._war_format(session, war)
         scoped = war is not None and node_number is not None
-        attacked = (
-            await cls._attacker_nodes_by_account(session, war.id, battlegroup) if scoped else {}
-        )
-        prefighted = (
-            await cls._prefight_nodes_by_account(session, war.id, battlegroup) if scoped else {}
+        providing = (
+            await cls._provider_nodes_by_account(session, war.id, battlegroup) if scoped else {}
         )
         on_defense = await cls._defender_ids(session, alliance_id, fmt, battlegroup)
         stmt = (
@@ -1147,10 +1188,8 @@ class WarService:
         saga = await SagaService.resolve_current(session)
         result: list[AvailablePrefightAttackerResponse] = []
         for cu, ga, champ in best.values():
-            if scoped:
-                provider = attacked.get(ga.id, set()) | prefighted.get(ga.id, set())
-                if not cls._prefight_fits(fmt, provider, node_number):
-                    continue
+            if scoped and not cls._prefight_fits(fmt, providing.get(ga.id, set()), node_number):
+                continue
             att, dfn = saga.get(cu.champion_id, NO_SAGA)
             result.append(
                 AvailablePrefightAttackerResponse(
@@ -1228,12 +1267,15 @@ class WarService:
 
         removed_champion_user_id = placement.attacker_champion_user_id
         placement.attacker_champion_user_id = None
+        placement.assist_champion_user_id = None
         placement.ko_count = 0
+        placement.assist_ko_count = 0
         placement.war_boost = None
         placement.has_defense_boost = False
         placement.has_power_boost = False
         placement.has_specials_boost = False
         await session.commit()
+        session.expire(placement, ["assist_champion_user"])
         await FightRecordService.sync_node(session, placement.id)
         await cls._cleanup_attacker_associations(
             session, war_id, battlegroup, node_number, removed_champion_user_id
@@ -1287,16 +1329,41 @@ class WarService:
         placement = await cls._require_active_attacker(
             session, war_id, battlegroup, node_number, KO_COUNT_NO_ATTACKER_ASSIGNED
         )
-        max_ko = for_format(
-            await cls._war_format(session, await cls._load_war(session, war_id))
-        ).max_ko_count
-        if ko_count > max_ko:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, ko_count_exceeds_format(max_ko)
-            )
+        await cls._assert_ko_total_fits(session, war_id, ko_count + placement.assist_ko_count)
         placement.ko_count = ko_count
         await session.commit()
         return await cls._placement_response(session, placement.id)
+
+    @classmethod
+    async def update_assist_ko(
+        cls,
+        session: SessionDep,
+        war_id: uuid.UUID,
+        battlegroup: int,
+        node_number: int,
+        ko_count: KoCount,
+    ) -> WarPlacementResponse:
+        placement = await cls._require_active_attacker(
+            session, war_id, battlegroup, node_number, KO_COUNT_NO_ATTACKER_ASSIGNED
+        )
+        if placement.assist_champion_user_id is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, KO_COUNT_NO_ASSIST_ASSIGNED)
+        await cls._assert_ko_total_fits(session, war_id, placement.ko_count + ko_count)
+        placement.assist_ko_count = ko_count
+        await session.commit()
+        return await cls._placement_response(session, placement.id)
+
+    @classmethod
+    async def _assert_ko_total_fits(
+        cls, session: SessionDep, war_id: uuid.UUID, total: int
+    ) -> None:
+        max_ko = for_format(
+            await cls._war_format(session, await cls._load_war(session, war_id))
+        ).max_ko_count
+        if total > max_ko:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, ko_total_exceeds_format(max_ko)
+            )
 
     @classmethod
     async def toggle_combat_completed(
@@ -1355,7 +1422,15 @@ class WarService:
         attacker = await session.get(ChampionUser, placement.attacker_champion_user_id)
         if attacker and attacker.game_account_id == assistor.game_account_id:
             raise HTTPException(status.HTTP_409_CONFLICT, ASSIST_SAME_ACCOUNT)
+        war = await cls._load_war(session, war_id)
+        if await cls._war_format(session, war) is SeasonFormat.REGULAR:
+            provider_nodes = await cls._provider_nodes(
+                session, war_id, battlegroup, assistor.game_account_id
+            )
+            cls._assert_lanes_compatible(provider_nodes - {node_number}, node_number)
 
+        if placement.assist_champion_user_id != champion_user_id:
+            placement.assist_ko_count = 0
         placement.assist_champion_user_id = champion_user_id
         await session.commit()
         session.expire(placement, ["assist_champion_user"])
@@ -1369,6 +1444,7 @@ class WarService:
         if placement.assist_champion_user_id is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, ASSIST_NOT_FOUND)
         placement.assist_champion_user_id = None
+        placement.assist_ko_count = 0
         await session.commit()
         session.expire(placement, ["assist_champion_user"])
         return await cls._placement_response(session, placement.id)

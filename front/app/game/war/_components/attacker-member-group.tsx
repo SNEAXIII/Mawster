@@ -59,7 +59,9 @@ export default function AttackerMemberGroup({
   )
 
   const done = entries.filter((e) => e.is_combat_completed).length
-  const kos = entries.reduce((sum, e) => sum + e.ko_count, 0)
+  const kos =
+    entries.reduce((sum, e) => sum + e.ko_count, 0) +
+    assists.reduce((sum, a) => sum + a.assist_ko_count, 0)
   const finished = entries.length > 0 && done === entries.length && kos === 0
   const gameAccountId = entries[0]?.attacker_game_account_id
 
@@ -108,7 +110,8 @@ export default function AttackerMemberGroup({
             className={cn('w-9 text-right', kos > 0 ? 'text-destructive' : 'text-green-500')}
             data-cy={`war-member-kos-${pseudo}`}
           >
-            {entries.length > 0 && t.game.war.memberKos.replace('{count}', String(kos))}
+            {(entries.length > 0 || assists.length > 0) &&
+              t.game.war.memberKos.replace('{count}', String(kos))}
           </span>
           <span className='flex w-3.5 justify-center'>
             {!exporting && gameAccountId && (

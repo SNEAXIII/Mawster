@@ -63,6 +63,7 @@ class WarFightRecordResponse(ChampionRef):
     defender_ascension: int | None = None
     defender_is_saga_defender: bool | None = None
     ko_count: int
+    assist_ko_count: int = 0
     is_planning_error: bool = False
     assisted: bool = False
     war_boost: WarBoost | None = None

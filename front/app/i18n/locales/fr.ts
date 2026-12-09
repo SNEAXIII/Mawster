@@ -777,6 +777,9 @@ const fr: Translations = {
         removeSuccess: 'Assist retiré',
         removeError: "Échec du retrait de l'assist",
         noneAvailable: 'Aucun assistor disponible',
+        ko: "KO de l'assistor",
+        koDecrease: "Retirer un KO de l'assistor",
+        koIncrease: "Ajouter un KO de l'assistor",
       },
       bans: {
         label: 'Bannis',
@@ -870,6 +873,8 @@ const fr: Translations = {
       filterPlanningError: 'Erreurs de planning uniquement',
       planningErrorBadge: 'Erreur de planning',
       assistedBadge: 'Assisté',
+      koAttacker: 'Attaquant : {count} KO',
+      koAssist: 'Assist : {count} KO',
       player: 'Joueur',
       filterSeason: 'Saison',
       filterAlliance: 'Alliance',

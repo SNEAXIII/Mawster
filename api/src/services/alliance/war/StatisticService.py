@@ -23,6 +23,7 @@ from src.services.alliance.war._stat_expressions import (
     is_normal,
     miniboss_case,
     ratio_percent,
+    total_assist_kos,
     total_fights,
     total_kos,
     total_not_fought,
@@ -77,6 +78,8 @@ class StatisticService:
                 col(ChampionUser.game_account_id).label("game_account_id"),
                 func.count(col(WarDefensePlacement.id)).label("total_assists"),
                 cast(func.count(col(WarDefensePlacement.id)) * 0.5, Float).label("assist_fights"),
+                cast(total_assist_kos, Integer).label("assist_kos"),
+                cast(total_fights, Float).label("assist_normal_fights"),
             )
             .join(
                 WarDefensePlacement,
@@ -143,11 +146,13 @@ class StatisticService:
             .subquery()
         )
 
-        _combined_fights = func.coalesce(attacker_sq.c.attack_fights, 0)
+        _combined_fights = func.coalesce(attacker_sq.c.attack_fights, 0) + func.coalesce(
+            assist_sq.c.assist_normal_fights, 0
+        )
         _combined_weighted_fights = func.coalesce(
             attacker_sq.c.attack_weighted_fights, 0
         ) + func.coalesce(assist_sq.c.assist_fights, 0)
-        _kos = func.coalesce(attacker_sq.c.total_kos, 0)
+        _kos = func.coalesce(attacker_sq.c.total_kos, 0) + func.coalesce(assist_sq.c.assist_kos, 0)
         _not_fought = func.coalesce(attacker_sq.c.total_not_fought, 0)
         _wars = wars_sq.c.wars_participated
 
@@ -249,7 +254,7 @@ class StatisticService:
     ) -> list[SeasonWarStatsResponse]:
         """One row per ended war of the season, deaths split per battlegroup.
 
-        Deaths are the raw sum of ``ko_count``: planning errors are kept in, since
+        Deaths are the raw sum of both KOs: planning errors are kept in, since
         the point is the alliance's real death count, not anyone's ratio.
         """
         await cls._assert_alliance_visible(session, current_user, alliance_id)
@@ -266,9 +271,15 @@ class StatisticService:
                 War.opponent_deaths,
                 War.created_at,
                 WarDefensePlacement.battlegroup,
-                cast(func.coalesce(func.sum(WarDefensePlacement.ko_count), 0), Integer).label(
-                    "deaths"
-                ),
+                cast(
+                    func.coalesce(
+                        func.sum(
+                            WarDefensePlacement.ko_count + WarDefensePlacement.assist_ko_count
+                        ),
+                        0,
+                    ),
+                    Integer,
+                ).label("deaths"),
             )
             .select_from(War)
             .outerjoin(WarDefensePlacement, WarDefensePlacement.war_id == War.id)

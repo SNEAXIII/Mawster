@@ -26,10 +26,14 @@ weighted_fight_weight = case(
     (and_(is_normal, ~is_assisted), 1.0),
     else_=0,
 )
-total_kos = func.sum(case((is_normal, WarDefensePlacement.ko_count), else_=0))
+normal_kos = case((is_normal, WarDefensePlacement.ko_count), else_=0)
+normal_assist_kos = case((is_normal, WarDefensePlacement.assist_ko_count), else_=0)
+not_done_count = case((is_not_done, 1), else_=0)
+total_kos = func.sum(normal_kos)
+total_assist_kos = func.sum(normal_assist_kos)
 total_fights = func.sum(fight_weight)
 total_weighted_fights = func.sum(weighted_fight_weight)
-total_not_fought = func.sum(case((is_not_done, 1), else_=0))
+total_not_fought = func.sum(not_done_count)
 
 
 def ratio_percent(kos, fights, not_fought):

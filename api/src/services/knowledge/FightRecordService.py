@@ -267,6 +267,7 @@ class FightRecordService:
                         col(ChampionUser.champion_id).label("champion_id"),
                         col(WarDefensePlacement.champion_id).label("defender_champion_id"),
                         col(WarDefensePlacement.ko_count).label("ko_count"),
+                        col(WarDefensePlacement.assist_ko_count).label("assist_ko_count"),
                         col(WarFightRecord.created_at).label("created_at"),
                         col(War.id).label("war_id"),
                         col(WarDefensePlacement.battlegroup).label("battlegroup"),
@@ -335,6 +336,7 @@ class FightRecordService:
                     col(WarFightRecordImport.champion_id).label("champion_id"),
                     col(WarFightRecordImport.defender_champion_id).label("defender_champion_id"),
                     col(WarFightRecordImport.ko_count).label("ko_count"),
+                    literal(0).label("assist_ko_count"),
                     col(WarFightRecordImport.created_at).label("created_at"),
                     null().label("war_id"),
                     null().label("battlegroup"),
@@ -381,7 +383,7 @@ class FightRecordService:
 
         # SORT — all labeled columns are directly accessible on the subquery
         sort_col_map = {
-            "ko_count": base.c.ko_count,
+            "ko_count": base.c.ko_count + base.c.assist_ko_count,
             "tier": base.c.tier,
             "node_number": base.c.node_number,
             "battlegroup": base.c.battlegroup,

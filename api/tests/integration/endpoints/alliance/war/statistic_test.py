@@ -704,6 +704,7 @@ async def _add_assisted_placement(
     node_number,
     battlegroup=1,
     ko_count=0,
+    assist_ko_count=0,
 ):
     placement = WarDefensePlacement(
         war_id=war_id,
@@ -715,6 +716,7 @@ async def _add_assisted_placement(
         attacker_champion_user_id=attacker_cu_id,
         assist_champion_user_id=assistor_cu_id,
         ko_count=ko_count,
+        assist_ko_count=assist_ko_count,
     )
     await load_objects([placement])
     return placement
@@ -766,7 +768,7 @@ class TestAssistStatistics:
         assert attacker_row["total_times_helped"] == 1
 
     @pytest.mark.anyio
-    async def test_assisted_fight_counts_full_for_attacker_zero_for_assistor(self):
+    async def test_assisted_fight_counts_one_fight_for_each_side(self):
         data = await _setup_with_assist()
         await _add_assisted_placement(
             data["war"].id, data["cu"].id, data["assistor_cu"].id, data["champ"].id, node_number=10
@@ -774,7 +776,85 @@ class TestAssistStatistics:
         response = await execute_get_request(f"{STATS_URL}/{data['alliance'].id}", USER_HEADERS)
         rows = {r["game_pseudo"]: r for r in response.json()}
         assert rows[data["owner"].game_pseudo]["total_fights"] == 1.0
-        assert rows[data["member_acc"].game_pseudo]["total_fights"] == 0.0
+        assert rows[data["member_acc"].game_pseudo]["total_fights"] == 1.0
+
+    @pytest.mark.anyio
+    async def test_assist_kos_and_fights_move_the_assistor_ratio(self):
+        data = await _setup_with_assist()
+        await _add_assisted_placement(
+            data["war"].id,
+            data["cu"].id,
+            data["assistor_cu"].id,
+            data["champ"].id,
+            node_number=10,
+            ko_count=1,
+            assist_ko_count=1,
+        )
+        await _add_assisted_placement(
+            data["war"].id, data["cu"].id, data["assistor_cu"].id, data["champ"].id, node_number=11
+        )
+        response = await execute_get_request(f"{STATS_URL}/{data['alliance'].id}", USER_HEADERS)
+        rows = {r["game_pseudo"]: r for r in response.json()}
+        assistor = rows[data["member_acc"].game_pseudo]
+        attacker = rows[data["owner"].game_pseudo]
+        assert (assistor["total_kos"], assistor["total_fights"], assistor["ratio"]) == (
+            1,
+            2.0,
+            50.0,
+        )
+        assert (attacker["total_kos"], attacker["total_fights"], attacker["ratio"]) == (
+            1,
+            2.0,
+            50.0,
+        )
+
+    @pytest.mark.anyio
+    async def test_not_fought_stays_attacker_only(self):
+        data = await _setup_with_assist()
+        placement = await _add_assisted_placement(
+            data["war"].id, data["cu"].id, data["assistor_cu"].id, data["champ"].id, node_number=10
+        )
+        placement.is_fight_not_done = True
+        await load_objects([placement])
+        response = await execute_get_request(f"{STATS_URL}/{data['alliance'].id}", USER_HEADERS)
+        rows = {r["game_pseudo"]: r for r in response.json()}
+        assistor = rows[data["member_acc"].game_pseudo]
+        assert rows[data["owner"].game_pseudo]["total_not_fought"] == 1
+        assert (assistor["total_not_fought"], assistor["total_fights"]) == (0, 0.0)
+
+    @pytest.mark.anyio
+    async def test_one_assist_ko_on_one_assisted_fight_is_zero_percent(self):
+        data = await _setup_with_assist()
+        await _add_assisted_placement(
+            data["war"].id,
+            data["cu"].id,
+            data["assistor_cu"].id,
+            data["champ"].id,
+            node_number=10,
+            assist_ko_count=1,
+        )
+        response = await execute_get_request(f"{STATS_URL}/{data['alliance'].id}", USER_HEADERS)
+        rows = {r["game_pseudo"]: r for r in response.json()}
+        assert rows[data["member_acc"].game_pseudo]["ratio"] == 0.0
+        assert rows[data["owner"].game_pseudo]["ratio"] == 100.0
+
+    @pytest.mark.anyio
+    async def test_assist_kos_on_a_planning_error_are_ignored(self):
+        data = await _setup_with_assist()
+        placement = await _add_assisted_placement(
+            data["war"].id,
+            data["cu"].id,
+            data["assistor_cu"].id,
+            data["champ"].id,
+            node_number=10,
+            assist_ko_count=2,
+        )
+        placement.is_planning_error = True
+        await load_objects([placement])
+        response = await execute_get_request(f"{STATS_URL}/{data['alliance'].id}", USER_HEADERS)
+        rows = {r["game_pseudo"]: r for r in response.json()}
+        assistor = rows[data["member_acc"].game_pseudo]
+        assert (assistor["total_kos"], assistor["ratio"]) == (0, 100.0)
 
     @pytest.mark.anyio
     async def test_wars_participated_counts_assist_only_war(self):
@@ -796,6 +876,54 @@ class TestAssistStatistics:
         response = await execute_get_request(f"{STATS_URL}/{other_alliance.id}", USER_HEADERS)
         assert response.status_code == 200
         assert response.json() == []
+
+
+class TestAssistChampionUsage:
+    @staticmethod
+    async def _assisted_fight(data, ko_count=1, assist_ko_count=2):
+        defender = await push_champion(name="Venom", champion_class="Cosmic")
+        await push_fight_record(
+            data["war"],
+            data["cu"],
+            defender,
+            ko_count=ko_count,
+            assist_cu=data["assistor_cu"],
+            assist_ko_count=assist_ko_count,
+        )
+
+    @staticmethod
+    async def _usage(data, query: str = "") -> dict:
+        response = await execute_get_request(
+            f"{CHAMPION_USAGE_URL}/{data['alliance'].id}{query}", USER_HEADERS
+        )
+        assert response.status_code == 200
+        return {r["champion_name"]: (r["fight_count"], r["total_kos"]) for r in response.json()}
+
+    @pytest.mark.anyio
+    async def test_attacker_perspective_credits_the_assistor_champion(self):
+        data = await _setup_with_assist()
+        await self._assisted_fight(data)
+        assert await self._usage(data) == {"Spider-Man": (1, 1), "Wolverine": (1, 2)}
+
+    @pytest.mark.anyio
+    async def test_assistor_account_filter_keeps_its_own_champion(self):
+        data = await _setup_with_assist()
+        await self._assisted_fight(data)
+        query = f"?game_account_id={data['member_acc'].id}"
+        assert await self._usage(data, query) == {"Wolverine": (1, 2)}
+
+    @pytest.mark.anyio
+    async def test_defender_perspective_sums_both_kos(self):
+        data = await _setup_with_assist()
+        await self._assisted_fight(data)
+        assert await self._usage(data, "?perspective=defender") == {"Venom": (1, 3)}
+
+    @pytest.mark.anyio
+    async def test_deathless_checks_the_ko_of_each_champion(self):
+        data = await _setup_with_assist()
+        await self._assisted_fight(data, ko_count=0, assist_ko_count=1)
+        assert await self._usage(data, "?deathless=true") == {"Spider-Man": (1, 0)}
+        assert await self._usage(data, "?perspective=defender&deathless=true") == {}
 
 
 class TestGetSeasonWarStats:
@@ -844,6 +972,24 @@ class TestGetSeasonWarStats:
             f"{SEASON_WARS_URL}/{data['alliance'].id}", USER_HEADERS
         )
         assert response.json()[0]["total_deaths"] == 2
+
+    @pytest.mark.anyio
+    async def test_counts_assist_kos(self):
+        data = await _setup_with_assist()
+        await _add_assisted_placement(
+            data["war"].id,
+            data["cu"].id,
+            data["assistor_cu"].id,
+            data["champ"].id,
+            node_number=10,
+            ko_count=1,
+            assist_ko_count=2,
+        )
+
+        response = await execute_get_request(
+            f"{SEASON_WARS_URL}/{data['alliance'].id}", USER_HEADERS
+        )
+        assert response.json()[0]["total_deaths"] == 3
 
     @pytest.mark.anyio
     async def test_returns_opponent_deaths_and_result(self):

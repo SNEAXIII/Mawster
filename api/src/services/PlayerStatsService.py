@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import HTTPException
-from sqlalchemy import Float, Integer, cast, func, union
+from sqlalchemy import Float, Integer, cast, func, literal_column, union, union_all
 from sqlmodel import col, select
 from starlette import status
 
@@ -24,10 +24,11 @@ from src.models.war.War import War
 from src.models.war.WarDefensePlacement import WarDefensePlacement
 from src.services.alliance.war._champion_usage import champion_usage_statement
 from src.services.alliance.war._stat_expressions import (
+    fight_weight,
+    normal_assist_kos,
+    normal_kos,
+    not_done_count,
     ratio_percent,
-    total_fights,
-    total_kos,
-    total_not_fought,
 )
 from src.services.alliance.war._win_streak import StreakFight, current_win_streak
 from src.utils.db import SessionDep
@@ -98,8 +99,8 @@ class PlayerStatsService:
     ) -> PlayerStatsResponse:
         """Composite personal stats for one game account.
 
-        KOs / fights / not-fought / ratio and the evolution chart are
-        attacker-based (identical to how the alliance service computes ratio).
+        KOs, fights and ratio include the account's assists (its own KOs, each fight
+        at 1), as the alliance service computes them; not-fought is attacker-only.
         Participation (wars_participated, total_assists, alliances) is
         assist-inclusive: a war where the account only assisted still counts.
         Evolution is grouped by war when a season is given, else by season.
@@ -110,26 +111,48 @@ class PlayerStatsService:
         conds = [ChampionUser.game_account_id == game_account_id, War.status == WarStatus.ENDED]
         if season_id is not None:
             conds.append(War.season_id == season_id)
-        # Assists never move the ratio: it is attacker-only, as for the alliance.
-        ratio_expr = ratio_percent(total_kos, total_fights, total_not_fought)
+        fights_sq = union_all(
+            select(
+                col(War.id).label("war_id"),
+                normal_kos.label("kos"),
+                fight_weight.label("fights"),
+                not_done_count.label("not_fought"),
+            )
+            .select_from(WarDefensePlacement)
+            .join(War, col(WarDefensePlacement.war_id) == War.id)
+            .join(
+                ChampionUser,
+                col(ChampionUser.id) == WarDefensePlacement.attacker_champion_user_id,
+            )
+            .where(*conds),
+            select(
+                col(War.id).label("war_id"),
+                normal_assist_kos.label("kos"),
+                fight_weight.label("fights"),
+                literal_column("0").label("not_fought"),
+            )
+            .select_from(WarDefensePlacement)
+            .join(War, col(WarDefensePlacement.war_id) == War.id)
+            .join(
+                ChampionUser,
+                col(ChampionUser.id) == WarDefensePlacement.assist_champion_user_id,
+            )
+            .where(*conds),
+        ).subquery()
+        kos = func.sum(fights_sq.c.kos)
+        fights = func.sum(fights_sq.c.fights)
+        ratio_expr = ratio_percent(kos, fights, func.sum(fights_sq.c.not_fought))
 
-        # --- card: attacker aggregates ---
+        # --- card: attacker and assist aggregates ---
         card_row = (
             (
                 await session.exec(
                     select(
-                        cast(total_kos, Integer).label("total_kos"),
-                        cast(total_not_fought, Integer).label("total_not_fought"),
-                        cast(total_fights, Float).label("total_fights"),
+                        cast(kos, Integer).label("total_kos"),
+                        cast(func.sum(fights_sq.c.not_fought), Integer).label("total_not_fought"),
+                        cast(fights, Float).label("total_fights"),
                         ratio_expr.label("ratio"),
-                    )
-                    .select_from(WarDefensePlacement)
-                    .join(War, col(WarDefensePlacement.war_id) == War.id)
-                    .join(
-                        ChampionUser,
-                        col(ChampionUser.id) == WarDefensePlacement.attacker_champion_user_id,
-                    )
-                    .where(*conds)
+                    ).select_from(fights_sq)
                 )
             )
             .mappings()
@@ -181,7 +204,7 @@ class PlayerStatsService:
             win_streak=await cls._get_win_streak(session, game_account_id),
         )
 
-        # --- evolution: attacker-based, by war (season given) or by season (all) ---
+        # --- evolution: same rows as the card, by war (season given) or by season (all) ---
         # War mode orders chronologically (min created_at per war) so the timeline
         # reads left-to-right by when each war happened, not alphabetically by
         # opponent. Season mode is already chronological by ascending number.
@@ -200,16 +223,11 @@ class PlayerStatsService:
                     select(
                         label_col.label("label"),
                         ratio_expr.label("ratio"),
-                        cast(total_fights, Float).label("fights"),
+                        cast(fights, Float).label("fights"),
                     )
-                    .select_from(WarDefensePlacement)
-                    .join(War, col(WarDefensePlacement.war_id) == War.id)
-                    .join(
-                        ChampionUser,
-                        col(ChampionUser.id) == WarDefensePlacement.attacker_champion_user_id,
-                    )
+                    .select_from(fights_sq)
+                    .join(War, col(War.id) == fights_sq.c.war_id)
                     .join(Season, col(Season.id) == War.season_id)
-                    .where(*conds)
                     .group_by(*group_cols)
                     .order_by(order_col.asc())
                 )
@@ -246,24 +264,44 @@ class PlayerStatsService:
 
     @classmethod
     async def _get_win_streak(cls, session: SessionDep, game_account_id: uuid.UUID) -> int:
-        """Across all Seasons on purpose: the season filter never resets it."""
+        """Across all Seasons on purpose: the season filter never resets it.
+
+        An assist joins the sequence only when it took a KO, so it can break it, never extend it.
+        """
+        scope = [
+            ChampionUser.game_account_id == game_account_id,
+            War.status == WarStatus.ENDED,
+            col(War.season_id).is_not(None),
+            col(WarDefensePlacement.is_planning_error).is_(False),
+        ]
+
+        def leg(ko_column, fighter_column, *extra):
+            return (
+                select(
+                    ko_column.label("ko_count"),
+                    col(WarDefensePlacement.is_fight_not_done).label("is_fight_not_done"),
+                    col(War.created_at).label("war_created_at"),
+                    col(War.id).label("war_id"),
+                    col(WarDefensePlacement.node_number).label("node_number"),
+                )
+                .join(War, col(WarDefensePlacement.war_id) == War.id)
+                .join(ChampionUser, col(ChampionUser.id) == fighter_column)
+                .where(*scope, *extra)
+            )
+
+        fights = union_all(
+            leg(col(WarDefensePlacement.ko_count), WarDefensePlacement.attacker_champion_user_id),
+            leg(
+                col(WarDefensePlacement.assist_ko_count),
+                WarDefensePlacement.assist_champion_user_id,
+                col(WarDefensePlacement.assist_ko_count) > 0,
+            ),
+        ).subquery()
         rows = await session.exec(
-            select(WarDefensePlacement.ko_count, WarDefensePlacement.is_fight_not_done)
-            .join(War, col(WarDefensePlacement.war_id) == War.id)
-            .join(
-                ChampionUser,
-                col(ChampionUser.id) == WarDefensePlacement.attacker_champion_user_id,
-            )
-            .where(
-                ChampionUser.game_account_id == game_account_id,
-                War.status == WarStatus.ENDED,
-                col(War.season_id).is_not(None),
-                col(WarDefensePlacement.is_planning_error).is_(False),
-            )
-            .order_by(
-                col(War.created_at).desc(),
-                col(War.id).desc(),
-                col(WarDefensePlacement.node_number).desc(),
+            select(fights.c.ko_count, fights.c.is_fight_not_done).order_by(
+                fights.c.war_created_at.desc(),
+                fights.c.war_id.desc(),
+                fights.c.node_number.desc(),
             )
         )
         return current_win_streak(StreakFight(*row) for row in rows)
@@ -296,6 +334,8 @@ class PlayerStatsService:
         if season_id is not None:
             conditions.append(War.season_id == season_id)
 
-        stmt = champion_usage_statement(conditions, deathless, perspective)
+        stmt = champion_usage_statement(
+            conditions, deathless, perspective, defender_includes_assists=True
+        )
         rows = (await session.exec(stmt)).mappings().all()
         return [ChampionUsageResponse.model_validate(dict(r)) for r in rows]

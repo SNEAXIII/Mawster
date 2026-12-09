@@ -15,7 +15,7 @@ import {
   Ban,
   AlertTriangle,
 } from 'lucide-react'
-import { MAX_KO_COUNT, type WarPlacement } from '@/app/services/war'
+import { MAX_KO_COUNT, formatNodeKo, type WarPlacement } from '@/app/services/war'
 import { useWar } from '@/app/contexts/war-context'
 import NodeSlot from './node-slot'
 import { ConfirmationDialog } from '@/components/confirmation-dialog'
@@ -71,6 +71,7 @@ export default function AttackerEntryRow({
     currentWar,
   } = useWar()
   const maxKo = currentWar?.max_ko_count ?? MAX_KO_COUNT
+  const koAtCap = placement.ko_count + placement.assist_ko_count >= maxKo
   // When assisted, only the assistor (or an officer) can toggle combat complete
   const assistorCanManage =
     placement.is_assisted && isMine(placement.assistor_game_account_id ?? '')
@@ -195,6 +196,14 @@ export default function AttackerEntryRow({
               {t.game.war.assist.badge}
             </span>
           )}
+          {placement.is_assisted && showControls && (
+            <span
+              className='text-[9px] font-mono text-muted-foreground shrink-0'
+              data-cy={`ko-total-node-${placement.node_number}`}
+            >
+              {formatNodeKo(placement)} {t.game.war.progressKo}
+            </span>
+          )}
         </div>
       )}
 
@@ -208,8 +217,11 @@ export default function AttackerEntryRow({
           )}
         >
           {!showControls && (
-            <span className={cn('font-mono text-muted-foreground', isFull ? 'text-sm' : 'text-xs')}>
-              {placement.ko_count} KO
+            <span
+              className={cn('font-mono text-muted-foreground', isFull ? 'text-sm' : 'text-xs')}
+              data-cy={`ko-total-node-${placement.node_number}`}
+            >
+              {formatNodeKo(placement)} {t.game.war.progressKo}
             </span>
           )}
           {showControls && (
@@ -276,12 +288,10 @@ export default function AttackerEntryRow({
                       className={cn(
                         'rounded flex items-center justify-center text-xs bg-muted hover:bg-accent transition-colors',
                         btnSize,
-                        placement.ko_count >= maxKo && 'opacity-40 cursor-not-allowed'
+                        koAtCap && 'opacity-40 cursor-not-allowed'
                       )}
-                      onClick={() =>
-                        placement.ko_count < maxKo && handleAdjustKo(placement.node_number, 1)
-                      }
-                      disabled={placement.ko_count >= maxKo}
+                      onClick={() => !koAtCap && handleAdjustKo(placement.node_number, 1)}
+                      disabled={koAtCap}
                       data-cy={`ko-inc-node-${placement.node_number}`}
                     >
                       <Plus className={cn(iconSize)} />
