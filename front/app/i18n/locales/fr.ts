@@ -870,6 +870,8 @@ const fr: Translations = {
       filterPlanningError: 'Erreurs de planning uniquement',
       planningErrorBadge: 'Erreur de planning',
       assistedBadge: 'Assisté',
+      koAttacker: 'Attaquant : {count} KO',
+      koAssist: 'Assist : {count} KO',
       player: 'Joueur',
       filterSeason: 'Saison',
       filterAlliance: 'Alliance',

@@ -861,6 +861,8 @@ const en = {
       filterPlanningError: 'Planning errors only',
       planningErrorBadge: 'Planning error',
       assistedBadge: 'Assisted',
+      koAttacker: 'Attacker: {count} KO',
+      koAssist: 'Assistor: {count} KO',
       player: 'Player',
       filterSeason: 'Season',
       filterAlliance: 'Alliance',

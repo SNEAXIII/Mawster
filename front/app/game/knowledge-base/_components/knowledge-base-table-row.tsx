@@ -6,6 +6,7 @@ import { cn } from '@/app/lib/utils'
 import BoostMosaic from '@/components/boost-mosaic'
 import { ChampionCell, ChampionIconList, NoteCell } from './knowledge-base-cells'
 import { COMPACT_COL, PLAYER_COL } from './knowledge-base-columns'
+import KoCell from './knowledge-base-ko-cell'
 
 type KnowledgeBaseTableRowProps = Readonly<{
   record: FightRecord
@@ -96,12 +97,7 @@ export default function KnowledgeBaseTableRow({
           nodeNumber={r.node_number}
         />
       </td>
-      <td
-        className={cn(COMPACT_COL, 'py-2', r.ko_count ? 'text-red-500' : 'text-green-500')}
-        data-cy='fight-record-ko'
-      >
-        {r.ko_count}
-      </td>
+      <KoCell record={r} />
       {/* Tag over the full name — 5 chars max instead of a whole alliance name. */}
       <td
         className={cn(COMPACT_COL, 'py-2 whitespace-nowrap')}
