@@ -40,6 +40,7 @@ class WarDefensePlacement(
     attacker_champion_user_id: uuid.UUID | None = Field(default=None, foreign_key=FK_CHAMPION_USER)
     assist_champion_user_id: uuid.UUID | None = Field(default=None, foreign_key=FK_CHAMPION_USER)
     ko_count: KoCount = 0
+    assist_ko_count: KoCount = 0
     war_boost: WarBoost | None = Field(default=None)
     has_defense_boost: bool = Field(default=False)
     has_power_boost: bool = Field(default=False)

@@ -96,6 +96,7 @@ export interface WarPlacement {
   assistor_image_url: string | null
   assistor_rarity: string | null
   assistor_ascension: number | null
+  assist_ko_count: number
   note?: string | null
   note_id?: string | null
   note_blocked?: boolean
@@ -417,6 +418,20 @@ export async function updateWarKo(
   return api(
     `/alliances/${allianceId}/wars/${warId}/bg/${battlegroup}/node/${nodeNumber}/ko`,
     'Failed to update KO count',
+    jsonBody('PATCH', { ko_count: koCount })
+  )
+}
+
+export async function updateWarAssistKo(
+  allianceId: string,
+  warId: string,
+  battlegroup: number,
+  nodeNumber: number,
+  koCount: number
+): Promise<WarPlacement> {
+  return api(
+    `/alliances/${allianceId}/wars/${warId}/bg/${battlegroup}/node/${nodeNumber}/assist/ko`,
+    'Failed to update assist KO count',
     jsonBody('PATCH', { ko_count: koCount })
   )
 }
