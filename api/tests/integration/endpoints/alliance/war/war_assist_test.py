@@ -3,7 +3,7 @@
 import uuid
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.enums.Roles import Roles
@@ -611,3 +611,106 @@ class TestAvailableAttackersForAssist:
 
         assert str(data["acc3"].id) not in await providers(2)
         assert str(data["acc3"].id) in await providers(1)
+
+
+async def _assisted_placements(war_id) -> list[WarDefensePlacement]:
+    async with AsyncSession(sqlite_async_engine) as session:
+        return list(
+            (
+                await session.exec(
+                    select(WarDefensePlacement).where(
+                        WarDefensePlacement.war_id == war_id,
+                        col(WarDefensePlacement.assist_champion_user_id).is_not(None),
+                    )
+                )
+            ).all()
+        )
+
+
+async def _place(data, champion_id, rank: int = 3):
+    return await execute_post_request(
+        f"/alliances/{data['alliance'].id}/wars/{data['war'].id}/bg/1/place",
+        payload={
+            "node_number": 10,
+            "champion_id": str(champion_id),
+            "stars": 7,
+            "rank": rank,
+            "ascension": 0,
+        },
+        headers=data["headers_owner"],
+    )
+
+
+class TestDefenderChangeDropsAssist:
+    @pytest.mark.asyncio
+    async def test_removing_defender_removes_assistor(self):
+        data = await _setup_assist_scenario()
+        await _assign(data, data["assist_cu"].id)
+        await _set_assist_ko(data["war"].id, 2)
+
+        response = await execute_delete_request(
+            _war_url(data, "").rstrip("/"), headers=data["headers_owner"]
+        )
+
+        assert response.status_code == 204
+        assert await _assisted_placements(data["war"].id) == []
+        async with AsyncSession(sqlite_async_engine) as session:
+            remaining = (
+                await session.exec(
+                    select(WarDefensePlacement).where(
+                        WarDefensePlacement.war_id == data["war"].id,
+                        WarDefensePlacement.node_number == 10,
+                    )
+                )
+            ).all()
+        assert remaining == []
+
+    @pytest.mark.asyncio
+    async def test_clearing_battlegroup_removes_assistors(self):
+        data = await _setup_assist_scenario()
+        await _assign(data, data["assist_cu"].id)
+
+        response = await execute_delete_request(
+            f"/alliances/{data['alliance'].id}/wars/{data['war'].id}/bg/1/clear",
+            headers=data["headers_owner"],
+        )
+
+        assert response.status_code == 200
+        assert await _assisted_placements(data["war"].id) == []
+
+    @pytest.mark.asyncio
+    async def test_replacing_defender_with_another_champion_drops_assist(self):
+        data = await _setup_assist_scenario()
+        await _assign(data, data["assist_cu"].id)
+        await _set_assist_ko(data["war"].id, 2)
+        other = await push_champion(name="Magneto", champion_class="Mutant")
+
+        response = await _place(data, other.id)
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["assistor_champion_user_id"] is None
+        assert body["is_assisted"] is False
+        assert body["assist_ko_count"] == 0
+        placement = await _node10(data["war"].id)
+        assert placement.champion_id == other.id
+        assert placement.assist_champion_user_id is None
+        assert placement.assist_ko_count == 0
+
+    @pytest.mark.asyncio
+    async def test_replacing_same_defender_with_another_rank_keeps_assist(self):
+        data = await _setup_assist_scenario()
+        await _assign(data, data["assist_cu"].id)
+        await _set_assist_ko(data["war"].id, 2)
+        before = await _node10(data["war"].id)
+
+        response = await _place(data, before.champion_id, rank=4)
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["assistor_champion_user_id"] == str(data["assist_cu"].id)
+        assert body["assist_ko_count"] == 2
+        placement = await _node10(data["war"].id)
+        assert placement.rank == 4
+        assert placement.assist_champion_user_id == data["assist_cu"].id
+        assert placement.assist_ko_count == 2
