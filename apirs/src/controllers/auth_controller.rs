@@ -92,7 +92,8 @@ fn secure_cookies(state: &AppState) -> bool {
 /// Both tokens as `HttpOnly` cookies, the profile as the body: a body carrying the tokens would
 /// let a script read a fresh pair by calling `/auth/refresh`.
 fn session_response(state: &AppState, user: User, status: StatusCode) -> ApiResult<Response> {
-    let [access, refresh] = cookie::issue(&state.jwt, user.id, user.role, secure_cookies(state))?;
+    let [access, refresh] =
+        cookie::issue(&state.jwt_codec, user.id, user.role, secure_cookies(state))?;
     let cookies = AppendHeaders([(SET_COOKIE, access), (SET_COOKIE, refresh)]);
     Ok((status, cookies, Json(UserProfile::from(user))).into_response())
 }
@@ -150,7 +151,7 @@ async fn post_refresh_token(
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     let token = cookie::read(&headers, REFRESH_COOKIE).ok_or(AuthError::MissingToken)?;
-    let claims = state.jwt.decode_refresh(token)?;
+    let claims = state.jwt_codec.decode_refresh(token)?;
     let user = user_service::load_active(&state.pool, claims.sub).await?;
 
     session_response(&state, user, StatusCode::OK)

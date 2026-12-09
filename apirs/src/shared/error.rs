@@ -38,7 +38,7 @@ pub enum ApiError {
         retry_after_ms: u64,
     },
 
-    /// The payload did not pass field validation.
+    /// The token_payload did not pass field validation.
     #[error("validation failed")]
     Validation(#[from] ValidationErrors),
 

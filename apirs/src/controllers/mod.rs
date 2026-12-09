@@ -2,8 +2,8 @@
 //!
 //! Paths are written in full in each `#[utoipa::path]`, which is what mounts them: nothing is nested.
 
-pub mod user_controller;
 pub mod auth_controller;
+pub mod user_controller;
 
 use utoipa_axum::router::OpenApiRouter;
 

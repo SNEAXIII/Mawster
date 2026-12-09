@@ -18,14 +18,14 @@ const PROVIDER_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
-    pub jwt: JwtCodec,
+    pub jwt_codec: JwtCodec,
     pub config: Arc<Config>,
     pub http: reqwest::Client,
 }
 
 impl AppState {
     pub fn new(pool: PgPool, config: Config) -> Result<Self> {
-        let jwt = JwtCodec::new(
+        let jwt_codec = JwtCodec::new(
             config.jwt_secret.expose(),
             config.access_token_ttl,
             config.refresh_token_ttl,
@@ -37,7 +37,7 @@ impl AppState {
 
         Ok(Self {
             pool,
-            jwt,
+            jwt_codec,
             config: Arc::new(config),
             http,
         })
