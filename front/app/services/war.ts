@@ -155,6 +155,12 @@ export const providerOf = (a: AvailablePrefightAttacker): Provider =>
 export const slotKey = (e: { champion_user_id: string | null; champion_id: string }) =>
   e.champion_user_id ?? e.champion_id
 
+/** `2+1` (Attacker+Assistor) when the node has an Assistor, the Attacker's KOs alone otherwise. */
+export const formatNodeKo = (
+  p: Pick<WarPlacement, 'ko_count' | 'assist_ko_count' | 'is_assisted'>
+) =>
+  p.is_assisted ? `${p.ko_count}+${p.assist_ko_count}` : String(p.ko_count)
+
 export interface AvailableAttacker extends AvailablePrefightAttacker {
   champion_class: string
   rarity: string
@@ -354,12 +360,14 @@ export async function getAvailableAttackers(
   battlegroup: number,
   targetGameAccountId?: string,
   nodeNumber?: number,
-  includeDefense = false
+  includeDefense = false,
+  assistNodeNumber?: number
 ): Promise<AvailableAttacker[]> {
   const params = new URLSearchParams()
   if (targetGameAccountId) params.set('attacker_id', targetGameAccountId)
   if (nodeNumber !== undefined) params.set('node_number', String(nodeNumber))
   if (includeDefense) params.set('include_defense', 'true')
+  if (assistNodeNumber !== undefined) params.set('assist_node_number', String(assistNodeNumber))
   const suffix = params.toString() ? `?${params}` : ''
   return api(
     `/alliances/${allianceId}/wars/${warId}/bg/${battlegroup}/available-attackers${suffix}`,

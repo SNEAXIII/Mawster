@@ -7,6 +7,7 @@ import { X, Swords, CheckCircle } from 'lucide-react'
 import type { WarPlacement } from '@/app/services/war'
 import { useWar } from '@/app/contexts/war-context'
 import NodeSlot from './node-slot'
+import AssistKoCounter from './assist-ko-counter'
 
 interface AssistAssignmentRowProps {
   placement: WarPlacement
@@ -81,6 +82,12 @@ export default function AssistAssignmentRow({
         <div className='text-[10px] text-muted-foreground'>{t.game.war.assist.label}</div>
         <div className='text-[10px] font-medium truncate'>{placement.attacker_pseudo}</div>
       </div>
+
+      <AssistKoCounter
+        placement={placement}
+        isFull={isFull}
+        readonly={readonly || isMapReadOnly}
+      />
 
       {!readonly && !isMapReadOnly && (
         <>

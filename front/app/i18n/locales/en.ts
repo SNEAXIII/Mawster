@@ -770,6 +770,9 @@ const en = {
         removeSuccess: 'Assist removed',
         removeError: 'Failed to remove assist',
         noneAvailable: 'No available assistors',
+        ko: 'Assistor KOs',
+        koDecrease: 'Remove an assistor KO',
+        koIncrease: 'Add an assistor KO',
       },
       bans: {
         label: 'Bans',

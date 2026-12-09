@@ -777,6 +777,9 @@ const fr: Translations = {
         removeSuccess: 'Assist retiré',
         removeError: "Échec du retrait de l'assist",
         noneAvailable: 'Aucun assistor disponible',
+        ko: "KO de l'assistor",
+        koDecrease: "Retirer un KO de l'assistor",
+        koIncrease: "Ajouter un KO de l'assistor",
       },
       bans: {
         label: 'Bannis',
