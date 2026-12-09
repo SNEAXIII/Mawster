@@ -3,6 +3,14 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.7.0](https://github.com/SNEAXIII/Mawster/compare/v3.6.0...v3.7.0) (2026-12-09)
+
+
+### Added
+
+* an assistor records their own KOs and must reach the node ([4494516](https://github.com/SNEAXIII/Mawster/commit/44945162d33314a85e229994ab31ece9df21c4fa))
+* confirm before requesting an ascension or reporting a note ([#889](https://github.com/SNEAXIII/Mawster/issues/889)) ([1be52e1](https://github.com/SNEAXIII/Mawster/commit/1be52e13b536c8bc7d53a66e22377e99eeb6b6c6))
+
 ## [3.6.0](https://github.com/SNEAXIII/Mawster/compare/v3.5.0...v3.6.0) (2026-12-03)
 
 
