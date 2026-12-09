@@ -6,7 +6,7 @@ use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use uuid::Uuid;
 
-use crate::auth::Identity;
+use crate::auth::TokenPayload;
 use crate::models::user_model::User;
 use crate::services::user_service;
 use crate::shared::error::ApiError;
@@ -23,8 +23,8 @@ impl FromRequestParts<AppState> for CurrentUser {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let identity = Identity::from_request_parts(parts, state).await?;
-        Self::of(state, identity.user_id).await
+        let token_payload = TokenPayload::from_request_parts(parts, state).await?;
+        Self::of(state, token_payload.user_id).await
     }
 }
 

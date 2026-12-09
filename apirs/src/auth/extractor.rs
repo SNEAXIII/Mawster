@@ -4,28 +4,27 @@
 //! Database-free on purpose: whether the account still exists is the user domain's business.
 
 use axum::extract::FromRequestParts;
-use axum::http::HeaderValue;
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
+use http::HeaderValue;
 use uuid::Uuid;
 
 use crate::auth::cookie::{self, ACCESS_COOKIE};
 use crate::auth::error::AuthError;
-use crate::auth::jwt::JwtCodec;
 use crate::enums::role::Role;
 use crate::shared::error::ApiError;
 use crate::state::AppState;
 
 /// A verified access token, reduced to what authorization needs.
 #[derive(Debug, Clone, Copy)]
-pub struct Identity {
+pub struct TokenPayload {
     pub user_id: Uuid,
     pub role: Role,
     /// The token's `exp`, in seconds since the epoch: a socket closes on it.
     pub expires_at: i64,
 }
 
-impl FromRequestParts<AppState> for Identity {
+impl FromRequestParts<AppState> for TokenPayload {
     type Rejection = ApiError;
 
     #[expect(
@@ -36,33 +35,26 @@ impl FromRequestParts<AppState> for Identity {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        identity(parts, &state.jwt).map_err(ApiError::from)
+        let token = if let Some(header_value) = parts.headers.get(AUTHORIZATION) {
+            parse_authorisation_header(header_value)?
+        } else {
+            cookie::read(&parts.headers, ACCESS_COOKIE).ok_or(AuthError::MissingToken)?
+        };
+        let claims = &state.jwt_codec.decode_access(token)?;
+        Ok(Self {
+            user_id: claims.sub,
+            role: claims.role,
+            expires_at: claims.exp,
+        })
     }
 }
-
-fn identity(parts: &Parts, codec: &JwtCodec) -> Result<Identity, AuthError> {
-    let claims = codec.decode_access(access_token(parts)?)?;
-    Ok(Identity {
-        user_id: claims.sub,
-        role: claims.role,
-        expires_at: claims.exp,
-    })
-}
-
-/// A header that is there but malformed is refused rather than skipped for the cookie.
-fn access_token(parts: &Parts) -> Result<&str, AuthError> {
-    parts.headers.get(AUTHORIZATION).map_or_else(
-        || cookie::read(&parts.headers, ACCESS_COOKIE).ok_or(AuthError::MissingToken),
-        bearer_token,
-    )
-}
-
-fn bearer_token(header: &HeaderValue) -> Result<&str, AuthError> {
-    header
-        .to_str()
-        .map_err(|_| AuthError::InvalidToken)?
-        .strip_prefix("Bearer ")
-        .map(str::trim)
-        .filter(|token| !token.is_empty())
-        .ok_or(AuthError::InvalidToken)
+fn parse_authorisation_header(header_value: &HeaderValue) -> Result<&str, AuthError> {
+    let string_value = header_value.to_str().map_err(|_| AuthError::InvalidToken)?;
+    let Some((scheme, token)) = string_value.split_once(' ') else {
+        return Err(AuthError::InvalidToken);
+    };
+    if !"bearer".eq_ignore_ascii_case(scheme) {
+        return Err(AuthError::InvalidToken);
+    }
+    Ok(token.trim())
 }

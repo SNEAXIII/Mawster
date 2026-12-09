@@ -118,12 +118,7 @@ impl Config {
                 MAX_ACCESS_TOKEN_MINUTES,
             )?),
             refresh_token_ttl: Duration::from_hours(
-                24 * parse_ttl(
-                    &get,
-                    "REFRESH_TOKEN_EXPIRE_DAYS",
-                    7,
-                    MAX_REFRESH_TOKEN_DAYS,
-                )?,
+                24 * parse_ttl(&get, "REFRESH_TOKEN_EXPIRE_DAYS", 7, MAX_REFRESH_TOKEN_DAYS)?,
             ),
             bind_addr: get("BIND_ADDR")
                 .unwrap_or_else(|| "0.0.0.0:8002".to_owned())

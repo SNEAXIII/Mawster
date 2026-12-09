@@ -16,7 +16,7 @@ pub struct AccessClaims {
     pub exp: i64,
 }
 
-/// Carries identity but no privilege.
+/// Carries token_payload but no privilege.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RefreshClaims {
     pub sub: Uuid,
@@ -72,12 +72,12 @@ impl JwtCodec {
     }
 
     pub fn access_token(&self, sub: Uuid, role: Role) -> Result<String, AuthError> {
-        let exp = expires_in(self.access_ttl)?;
+        let exp = expires_at(self.access_ttl);
         self.encode_claims(&Claims::Access(AccessClaims { sub, role, exp }))
     }
 
     pub fn refresh_token(&self, sub: Uuid) -> Result<String, AuthError> {
-        let exp = expires_in(self.refresh_ttl)?;
+        let exp = expires_at(self.refresh_ttl);
         self.encode_claims(&Claims::Refresh(RefreshClaims { sub, exp }))
     }
 
@@ -110,12 +110,11 @@ impl JwtCodec {
     }
 }
 
-/// Refuses to mint rather than fall back on a token that never expires; the config bounds the TTL.
-fn expires_in(ttl: Duration) -> Result<i64, AuthError> {
-    i64::try_from(ttl.as_secs())
-        .ok()
-        .and_then(|seconds| Utc::now().timestamp().checked_add(seconds))
-        .ok_or(AuthError::InvalidToken)
+/// Saturates instead of overflowing: unreachable anyway, the config bounds the TTL.
+fn expires_at(ttl: Duration) -> i64 {
+    Utc::now()
+        .timestamp()
+        .saturating_add_unsigned(ttl.as_secs())
 }
 
 #[cfg(test)]

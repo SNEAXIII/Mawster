@@ -1,4 +1,4 @@
-//! Extractors that parse *and* validate, so a handler never sees a payload it would have to check.
+//! Extractors that parse *and* validate, so a handler never sees a token_payload it would have to check.
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRequest, Request};
