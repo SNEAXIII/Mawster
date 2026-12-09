@@ -290,9 +290,7 @@ export default function AttackerEntryRow({
                         btnSize,
                         koAtCap && 'opacity-40 cursor-not-allowed'
                       )}
-                      onClick={() =>
-                        !koAtCap && handleAdjustKo(placement.node_number, 1)
-                      }
+                      onClick={() => !koAtCap && handleAdjustKo(placement.node_number, 1)}
                       disabled={koAtCap}
                       data-cy={`ko-inc-node-${placement.node_number}`}
                     >

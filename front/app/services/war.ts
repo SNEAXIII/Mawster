@@ -158,8 +158,7 @@ export const slotKey = (e: { champion_user_id: string | null; champion_id: strin
 /** `2+1` (Attacker+Assistor) when the node has an Assistor, the Attacker's KOs alone otherwise. */
 export const formatNodeKo = (
   p: Pick<WarPlacement, 'ko_count' | 'assist_ko_count' | 'is_assisted'>
-) =>
-  p.is_assisted ? `${p.ko_count}+${p.assist_ko_count}` : String(p.ko_count)
+) => (p.is_assisted ? `${p.ko_count}+${p.assist_ko_count}` : String(p.ko_count))
 
 export interface AvailableAttacker extends AvailablePrefightAttacker {
   champion_class: string
