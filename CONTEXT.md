@@ -244,13 +244,14 @@ _Avoid_: fight, combat log.
 A Player's latest fights in a row without a KO, as an Attacker, across every Season —
 the season filter never resets it. Only closed Wars inside a Season count. Fights run
 in War date order, then by ascending node number. A KO or a fight flagged not done
-breaks it; a planning error is skipped; the done flag plays no part. Assists never count.
+breaks it; a planning error is skipped; the done flag plays no part. A KO taken as Assistor
+breaks it too; an assist without a KO never extends it.
 Computed on the fly, never stored.
 _Avoid_: series, combo.
 
 ### War assignments
 
-Three distinct roles, each bringing one Roster Entry into a War:
+Four distinct roles, each bringing one Roster Entry into a War:
 
 **Attacker**:
 The Roster Entry that fights an enemy defender on a node.
@@ -263,6 +264,12 @@ _Avoid_: attacker, support.
 A Roster Entry — or an Unrecorded Copy — brought only to buff another of your own Roster Entries. Targets a
 champion, never a node — that is what separates it from a Prefight.
 _Avoid_: synergy, support.
+
+**Assistor**:
+The Roster Entry of a second Player who fights the same War Node alongside its Attacker, and must
+reach that node like a Prefight. Each side counts it as a fight of their own (half a fight in the
+weighted count); their KOs share the node's KO cap.
+_Avoid_: helper, second attacker.
 
 **Unrecorded Copy**:
 A copy of a Champion the Player owns but never entered on the site — typically a lower
