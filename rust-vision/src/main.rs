@@ -6,14 +6,11 @@ mod gt;
 use args::Args;
 use draw::{Overlay, draw_overlays};
 use mcoc_vision::{
-    config::{GalleryConfig, ModelPaths, get_digits_config, get_yolo_config},
+    config::{GalleryConfig, ModelPaths, Models},
     gallery,
     pipeline::{Laps, Matrix},
 };
-use ultralytics_inference::{
-    YOLOModel,
-    annotate::{annotate_image, load_image},
-};
+use ultralytics_inference::annotate::{annotate_image, load_image};
 
 use crate::{
     debug::{get_and_create_debug_path, stem, write_rust_cards},
@@ -33,11 +30,12 @@ fn main() -> anyhow::Result<()> {
     if is_validate {
         return paths.iter().try_for_each(|path| validate(stem(path)));
     }
-    let models = ModelPaths::from_env();
     let gallery_config = GalleryConfig::default();
-    let gallery = gallery::load(&models.gallery)?;
-    let mut yolo_area = YOLOModel::load_with_config(&models.detector, get_yolo_config(0.7, 0.1))?;
-    let mut yolo_digits = YOLOModel::load_with_config(&models.digits, get_digits_config(0.7, 0.1))?;
+    let Models {
+        gallery,
+        area: mut yolo_area,
+        digits: mut yolo_digits,
+    } = ModelPaths::from_env()?.load()?;
     let mut score = Score::default();
     // One image at a time: decoding the whole set up front cost ~15 MB per shot.
     let mut samples: Vec<(&str, Vec<f64>)> = Vec::new();

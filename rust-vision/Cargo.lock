@@ -1796,6 +1796,7 @@ dependencies = [
  "imageproc",
  "lapin",
  "ndarray",
+ "rayon",
  "reqwest",
  "rstest",
  "rusty-s3",
