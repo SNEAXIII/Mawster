@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
     sqlx::Type,
     utoipa::ToSchema,
 )]
-#[sqlx(type_name = "user_role", rename_all = "snake_case")]
+#[sqlx(type_name = "role", rename_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
     /// Ordered from least to most privileged.
