@@ -1,4 +1,4 @@
-//! What every handler is handed: the pool, the signing keys, the config, the games' WebSocket hub,
+//! What every handler is handed: the pool, the signing keys, the config,
 //! and the HTTP client that talks to the sign-in providers.
 //!
 //! Cloned per request, so each field is cheap to clone.

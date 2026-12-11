@@ -2,6 +2,8 @@
 //!
 //! `query_as!` checks each one against a live schema at compile time.
 
+// ponytail: every UPDATE here RETURNING a full User was AI-written by default; review each caller,
+// switch to `query!` + `execute` -> bool (like `soft_delete`) wherever the row is thrown away.
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -200,4 +202,19 @@ pub async fn set_login(pool: &PgPool, user_id: Uuid, login: &str) -> sqlx::Resul
     )
     .fetch_optional(pool)
     .await
+}
+
+/// `false`: no such account, or already deleted.
+// ponytail: nothing in Postgres stops an UPDATE on a deleted account, only the app guards it;
+// add a BEFORE UPDATE trigger raising on OLD.deleted_at once admin routes target accounts by id.
+pub async fn soft_delete(pool: &PgPool, user_id: Uuid) -> sqlx::Result<bool> {
+    let result = sqlx::query!(
+        r#"UPDATE "user"
+           SET deleted_at = now()
+           WHERE id = $1 AND deleted_at IS NULL"#,
+        user_id,
+    )
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() == 1)
 }
