@@ -4,7 +4,6 @@
 
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
-use uuid::Uuid;
 
 use crate::auth::TokenPayload;
 use crate::models::user_model::User;
@@ -24,13 +23,8 @@ impl FromRequestParts<AppState> for CurrentUser {
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
         let token_payload = TokenPayload::from_request_parts(parts, state).await?;
-        Self::of(state, token_payload.user_id).await
-    }
-}
-
-impl CurrentUser {
-    /// The account behind a token read outside the headers, as a WebSocket's first message.
-    pub async fn of(state: &AppState, user_id: Uuid) -> Result<Self, ApiError> {
-        Ok(Self(user_service::load_active(&state.pool, user_id).await?))
+        Ok(Self(
+            user_service::load_active(&state.pool, token_payload.user_id).await?,
+        ))
     }
 }

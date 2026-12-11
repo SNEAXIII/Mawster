@@ -10,5 +10,7 @@ use utoipa_axum::router::OpenApiRouter;
 use crate::state::AppState;
 
 pub fn router(dev_login_enabled: bool) -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().merge(auth_controller::router(dev_login_enabled))
+    OpenApiRouter::new()
+        .merge(auth_controller::router(dev_login_enabled))
+        .merge(user_controller::router())
 }

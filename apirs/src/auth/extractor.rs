@@ -20,7 +20,7 @@ use crate::state::AppState;
 pub struct TokenPayload {
     pub user_id: Uuid,
     pub role: Role,
-    /// The token's `exp`, in seconds since the epoch: a socket closes on it.
+    /// The token's `exp`, in seconds since the epoch.
     pub expires_at: i64,
 }
 

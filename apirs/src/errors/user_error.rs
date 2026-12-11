@@ -10,10 +10,8 @@ pub enum UserError {
     #[error("Ce pseudo est déjà pris")]
     LoginAlreadyTaken,
 
-    #[error(
-        "Le nom d'utilisateur doit faire entre 3 et 30 caractères et ne contenir que des chiffres et des lettres"
-    )]
-    InvalidLogin,
+    #[error("Le compte cible est déjà supprimé")]
+    AlreadyDeleted,
 
     #[error("Ce fournisseur de connexion n'est pas activé")]
     ProviderDisabled,
@@ -73,7 +71,7 @@ impl From<UserError> for ApiError {
             // The caller's own account cannot be used: an authentication answer.
             UserError::DoesNotExist | UserError::ProviderRefused => Self::Unauthorized(message),
             UserError::LoginAlreadyTaken | UserError::AlreadyLinked => Self::Conflict(message),
-            UserError::InvalidLogin => Self::BadRequest(message),
+            UserError::AlreadyDeleted => Self::BadRequest(message),
             UserError::ProviderDisabled => Self::NotFound(message),
             UserError::Internal(cause) => Self::Internal(cause),
         }
