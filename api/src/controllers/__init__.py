@@ -4,6 +4,7 @@ from src.controllers.account.game.game_account_controller import game_account_co
 from src.controllers.account.game.upgrade_request_controller import upgrade_request_controller
 from src.controllers.account.game.vision_controller import vision_controller
 from src.controllers.account.me_dashboard_controller import me_dashboard_controller
+from src.controllers.account.me_feedback_controller import me_feedback_controller
 from src.controllers.account.me_moderation_controller import me_moderation_controller
 from src.controllers.account.user_controller import user_controller
 from src.controllers.admin.admin_audit_controller import admin_audit_controller
@@ -77,6 +78,7 @@ routers = [
     moderation_controller,
     me_moderation_controller,
     me_dashboard_controller,
+    me_feedback_controller,
     war_attacker_controller,
     war_synergy_controller,
     war_prefight_controller,
