@@ -22,6 +22,7 @@ from src.models.user.User import User
 from src.models.war.Season import Season
 from src.models.war.War import War
 from src.models.war.WarDefensePlacement import WarDefensePlacement
+from src.services._fought_seasons import fought_season_ids
 from src.services.alliance.war._champion_usage import champion_usage_statement
 from src.services.alliance.war._stat_expressions import (
     fight_weight,
@@ -51,28 +52,7 @@ class PlayerStatsService:
     ) -> list[PlayerSeasonOption]:
         await cls.assert_can_view_account(session, current_user, game_account_id)
 
-        # A season counts if the account was the attacker OR the assister in any
-        # ended war of that season. UNION deduplicates seasons reached by both legs.
-        _season_ids = union(
-            select(Season.id)
-            .join(War, col(War.season_id) == Season.id)
-            .join(WarDefensePlacement, col(WarDefensePlacement.war_id) == War.id)
-            .join(
-                ChampionUser,
-                col(ChampionUser.id) == WarDefensePlacement.attacker_champion_user_id,
-            )
-            .where(ChampionUser.game_account_id == game_account_id)
-            .where(War.status == WarStatus.ENDED),
-            select(Season.id)
-            .join(War, col(War.season_id) == Season.id)
-            .join(WarDefensePlacement, col(WarDefensePlacement.war_id) == War.id)
-            .join(
-                ChampionUser,
-                col(ChampionUser.id) == WarDefensePlacement.assist_champion_user_id,
-            )
-            .where(ChampionUser.game_account_id == game_account_id)
-            .where(War.status == WarStatus.ENDED),
-        ).subquery()
+        _season_ids = fought_season_ids([game_account_id])
 
         stmt = (
             select(Season.id, Season.number, Season.status)
