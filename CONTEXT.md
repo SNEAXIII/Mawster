@@ -19,6 +19,11 @@ Counted per Account, never per Player.
 _Table_: `login_log`.
 _Avoid_: connexion, session, visit.
 
+**Feedback**:
+What an Account wrote about Mawster itself, addressed to the Admins. Belongs to the Account,
+never to a Player: it judges the app, not the game. Shown as "Avis" in the interface.
+_Avoid_: comment, review, note (taken by Fight Note).
+
 **Player**:
 One in-game MCOC identity bound to an Account. Everything in the game domain —
 alliance membership, roster, war actions, authorship — refers to a Player, never to
