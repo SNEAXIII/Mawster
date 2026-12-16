@@ -948,6 +948,27 @@ const en = {
   },
 
   admin: {
+    feedback: {
+      tab: 'Feedback',
+      title: 'Feedback',
+      subtitle: 'What players wrote about the app. Opening a new message marks it read.',
+      empty: 'No feedback matches these filters.',
+      allTopics: 'All topics',
+      allAreas: 'All areas',
+      allSeasons: 'All seasons',
+      allStatuses: 'All statuses',
+      topic: 'Topic',
+      area: 'Area',
+      season: 'Season',
+      status: 'Status',
+      date: 'Date',
+      author: 'Author',
+      rating: 'Rating',
+      message: 'Message',
+      visionImport: 'AI import {id}',
+      loadError: 'Failed to load feedback.',
+      updateError: 'Failed to update the feedback.',
+    },
     knowledgeBase: {
       tab: 'Knowledge Base',
       refreshButton: 'Refresh Wars',
@@ -1125,7 +1146,7 @@ const en = {
       alliance: 'Alliance',
       war: 'War',
       defense: 'Defense plans',
-      tools: 'Tools / Tier lists',
+      tools: 'Tools',
       other: 'Other',
     },
     errors: {

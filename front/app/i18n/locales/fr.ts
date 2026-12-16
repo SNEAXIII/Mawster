@@ -958,6 +958,28 @@ const fr: Translations = {
   },
 
   admin: {
+    feedback: {
+      tab: 'Avis',
+      title: 'Avis',
+      subtitle:
+        "Ce que les joueurs ont écrit sur l'application. Ouvrir un nouveau message le marque comme lu.",
+      empty: 'Aucun avis ne correspond à ces filtres.',
+      allTopics: 'Tous les motifs',
+      allAreas: 'Toutes les parties',
+      allSeasons: 'Toutes les saisons',
+      allStatuses: 'Tous les états',
+      topic: 'Motif',
+      area: 'Partie',
+      season: 'Saison',
+      status: 'État',
+      date: 'Date',
+      author: 'Auteur',
+      rating: 'Note',
+      message: 'Message',
+      visionImport: 'Import IA {id}',
+      loadError: 'Impossible de charger les avis.',
+      updateError: "Impossible de mettre à jour l'avis.",
+    },
     knowledgeBase: {
       tab: 'Base de connaissances',
       refreshButton: 'Synchroniser les guerres',
@@ -1135,7 +1157,7 @@ const fr: Translations = {
       alliance: 'Alliance',
       war: 'Guerre',
       defense: 'Plans de défense',
-      tools: 'Outils / Tier lists',
+      tools: 'Outils',
       other: 'Autre',
     },
     errors: {
