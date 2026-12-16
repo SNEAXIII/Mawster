@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from main import app
+from src.enums.FightStatus import FightStatus
 from src.enums.SeasonStatus import SeasonStatus
 from src.enums.WarStatus import WarStatus
 from src.models.champion.ChampionUser import ChampionUser
@@ -246,7 +247,7 @@ class TestGetPlayerStats:
                     stars=7,
                     rank=3,
                     attacker_champion_user_id=data["cu"].id,
-                    is_fight_not_done=True,
+                    fight_status=FightStatus.NOT_DONE,
                 ),
             ]
         )
@@ -334,7 +335,7 @@ class TestGetPlayerStats:
                     rank=3,
                     attacker_champion_user_id=data["cu"].id,
                     assist_champion_user_id=other_cu.id,
-                    is_fight_not_done=True,
+                    fight_status=FightStatus.NOT_DONE,
                 )
             ]
         )

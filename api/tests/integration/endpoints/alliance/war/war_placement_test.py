@@ -471,7 +471,7 @@ class TestToggleCombatCompleted:
             headers=headers,
         )
         assert response.status_code == 200
-        assert response.json()["is_combat_completed"] is True
+        assert response.json()["fight_status"] == "completed"
 
     @pytest.mark.asyncio
     async def test_toggle_twice_marks_combat_not_completed(self):
@@ -494,7 +494,7 @@ class TestToggleCombatCompleted:
             headers=headers,
         )
         assert response.status_code == 200
-        assert response.json()["is_combat_completed"] is False
+        assert response.json()["fight_status"] == "pending"
 
     @pytest.mark.asyncio
     async def test_toggle_no_defender_returns_404(self):
@@ -613,7 +613,7 @@ class TestWarFightFlags:
             headers=headers_officer,
         )
         assert resp.status_code == 200
-        assert resp.json()["is_fight_not_done"] is True
+        assert resp.json()["fight_status"] == "not_done"
 
     @pytest.mark.asyncio
     async def test_toggle_fight_not_done_forbidden_for_member(self):
@@ -651,7 +651,7 @@ class TestWarFightFlags:
             headers=headers_strategist,
         )
         assert resp.status_code == 200
-        assert resp.json()["is_fight_not_done"] is True
+        assert resp.json()["fight_status"] == "not_done"
 
     @pytest.mark.asyncio
     async def test_toggle_fight_not_done_no_attacker_returns_422(self):
@@ -686,6 +686,27 @@ class TestWarFightFlags:
             f"/alliances/{data['alliance'].id}/wars/{data['war'].id}/bg/1/node/10/fight-not-done",
             payload={},
             headers=headers_officer,
+        )
+        assert resp.status_code == 409
+
+    @pytest.mark.asyncio
+    async def test_toggle_combat_completed_blocked_when_fight_not_done(self):
+        data = await _setup_attacker_scenario()
+        headers_member = create_auth_headers(user_id=str(USER2_ID))
+        headers_officer = create_auth_headers(user_id=str(USER_ID))
+        node_url = f"/alliances/{data['alliance'].id}/wars/{data['war'].id}/bg/1/node/10"
+
+        await execute_post_request(
+            f"{node_url}/attacker",
+            payload={"champion_user_id": str(data["champion_user"].id)},
+            headers=headers_member,
+        )
+        await execute_patch_request(
+            f"{node_url}/fight-not-done", payload={}, headers=headers_officer
+        )
+
+        resp = await execute_patch_request(
+            f"{node_url}/complete", payload={}, headers=headers_member
         )
         assert resp.status_code == 409
 
@@ -736,7 +757,7 @@ class TestWarFightFlags:
             headers=headers_officer,
         )
         assert resp.status_code == 200
-        assert resp.json()["is_fight_not_done"] is False
+        assert resp.json()["fight_status"] == "pending"
 
     @pytest.mark.asyncio
     async def test_toggle_planning_error_officer_ok(self):

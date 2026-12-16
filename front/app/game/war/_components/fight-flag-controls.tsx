@@ -75,18 +75,19 @@ export default function FightFlagControls({
 
   return (
     <>
-      {canPlaceWar && !placement.is_combat_completed && (
+      {canPlaceWar && placement.fight_status !== 'completed' && (
         <button
           type='button'
           className={flagButtonClass(
-            placement.is_fight_not_done,
+            placement.fight_status === 'not_done',
             placement.is_planning_error,
             btnSize
           )}
           onClick={() =>
-            !placement.is_planning_error && request('notDone', placement.is_fight_not_done)
+            !placement.is_planning_error &&
+            request('notDone', placement.fight_status === 'not_done')
           }
-          title={placement.is_fight_not_done ? w.unmarkFightNotDone : w.markFightNotDone}
+          title={placement.fight_status === 'not_done' ? w.unmarkFightNotDone : w.markFightNotDone}
           data-cy={`fight-not-done-node-${node}`}
         >
           <Ban className={iconSize} />
@@ -98,11 +99,12 @@ export default function FightFlagControls({
           type='button'
           className={flagButtonClass(
             placement.is_planning_error,
-            placement.is_fight_not_done,
+            placement.fight_status === 'not_done',
             btnSize
           )}
           onClick={() =>
-            !placement.is_fight_not_done && request('planningError', placement.is_planning_error)
+            placement.fight_status !== 'not_done' &&
+            request('planningError', placement.is_planning_error)
           }
           title={placement.is_planning_error ? w.unmarkPlanningError : w.markPlanningError}
           data-cy={`planning-error-node-${node}`}

@@ -65,6 +65,8 @@ export default function AttackerEntryRow({
   const assistorCanManage =
     placement.is_assisted && isMine(placement.assistor_game_account_id ?? '')
   const canToggleComplete = !placement.is_assisted || canManageWar || assistorCanManage
+  const completeTitle =
+    placement.fight_status === 'completed' ? t.game.war.markCombatUndone : t.game.war.markCombatDone
   const [confirmOpen, setConfirmOpen] = useState(false)
   const nodePrefights = prefights.filter((p) => p.target_node_number === placement.node_number)
 
@@ -85,7 +87,7 @@ export default function AttackerEntryRow({
     <div
       className={cn(
         'flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md',
-        placement.is_combat_completed ? 'bg-green-950/40 border-green-800/40' : 'bg-card',
+        placement.fight_status === 'completed' ? 'bg-green-950/40 border-green-800/40' : 'bg-card',
         boxPaddingSize,
         !isFull && 'border'
       )}
@@ -140,7 +142,7 @@ export default function AttackerEntryRow({
         {placement.attacker_champion_user_id && (
           <BoostPopover
             placement={placement}
-            canManage={!readonly && !isMapReadOnly && !placement.is_combat_completed}
+            canManage={!readonly && !isMapReadOnly && placement.fight_status !== 'completed'}
           />
         )}
         <Swords className={cn('text-muted-foreground shrink-0', swordsSize)} />
@@ -221,20 +223,22 @@ export default function AttackerEntryRow({
                     type='button'
                     className={cn(
                       'rounded-full flex items-center justify-center shrink-0 transition-colors',
-                      placement.is_combat_completed
+                      placement.fight_status === 'completed'
                         ? 'bg-red-700/80 hover:bg-red-700 text-white'
                         : 'bg-green-700 text-muted-foreground hover:text-white',
-                      btnSize
+                      btnSize,
+                      'disabled:opacity-40 disabled:cursor-not-allowed'
                     )}
+                    disabled={placement.fight_status === 'not_done'}
                     onClick={() => handleToggleCombatCompleted(placement.node_number)}
                     title={
-                      placement.is_combat_completed
-                        ? t.game.war.markCombatUndone
-                        : t.game.war.markCombatDone
+                      placement.fight_status === 'not_done'
+                        ? t.game.war.markCombatDoneBlockedNotDone
+                        : completeTitle
                     }
                     data-cy={`combat-complete-node-${placement.node_number}`}
                   >
-                    {placement.is_combat_completed ? (
+                    {placement.fight_status === 'completed' ? (
                       <X className={cn(iconSize)} />
                     ) : (
                       <CheckCircle className={cn(iconSize)} />
@@ -242,7 +246,7 @@ export default function AttackerEntryRow({
                   </button>
                 )}
 
-                {!placement.is_combat_completed && (
+                {placement.fight_status !== 'completed' && (
                   <div
                     className='flex items-center gap-1'
                     data-cy={`ko-counter-node-${placement.node_number}`}
@@ -288,7 +292,7 @@ export default function AttackerEntryRow({
                   </div>
                 )}
 
-                {placement.is_combat_completed && (
+                {placement.fight_status === 'completed' && (
                   <span
                     className={cn(
                       'font-mono text-center text-green-400',
@@ -314,7 +318,7 @@ export default function AttackerEntryRow({
                   }
                 />
 
-                {!placement.is_combat_completed && !placement.is_attacker_locked && (
+                {placement.fight_status !== 'completed' && !placement.is_attacker_locked && (
                   <>
                     <span
                       aria-hidden

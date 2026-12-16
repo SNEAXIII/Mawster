@@ -5,14 +5,15 @@ from sqlalchemy import Float, and_, case, cast, func
 from sqlmodel import col
 
 from src.dto.alliance.war.dto_statistic import NOT_FOUGHT_KOS
+from src.enums.FightStatus import FightStatus
 from src.models.war.WarDefensePlacement import WarDefensePlacement
 
 is_normal = and_(
-    col(WarDefensePlacement.is_fight_not_done).is_(False),
+    col(WarDefensePlacement.fight_status) != FightStatus.NOT_DONE,
     col(WarDefensePlacement.is_planning_error).is_(False),
 )
 is_not_done = and_(
-    col(WarDefensePlacement.is_fight_not_done).is_(True),
+    col(WarDefensePlacement.fight_status) == FightStatus.NOT_DONE,
     col(WarDefensePlacement.is_planning_error).is_(False),
 )
 miniboss_case = case(
