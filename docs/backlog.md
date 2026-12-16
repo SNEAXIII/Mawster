@@ -4,6 +4,8 @@ technique:
         supprimer max_fights_per_member dans la même pr : la règle le remplace, en regular les lanes bornent déjà
     mesurer la portabilité des 25 migrations alembic sur postgres (conteneur jetable, upgrade head à vide)
         prérequis à toute décision de bascule — voir adr 0009, tant qu'il n'y a pas de chiffre c'est un avis
+    discord oauth : refuser de lier par email un compte dont le champ `verified` est faux
+        sinon une adresse non vérifiée sur discord se fait rattacher à l'account de son vrai propriétaire
     auditer la chaîne jwt : aucune révocation, aucun logout serveur, refresh de 7 jours en prod
         access 60min mais un refresh volé = 7 jours d'accès sans moyen de couper. choix assumé, jamais audité
     résorber les 16 warnings sonarjs du front puis passer la ci en --deny-warnings
