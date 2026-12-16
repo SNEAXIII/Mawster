@@ -18,6 +18,7 @@ from src.dto.alliance.war.dto_war import (
     WarUpdateRequest,
 )
 from src.enums.AttackPreference import AttackPreference
+from src.enums.FightStatus import FightStatus
 from src.models.Base import utcnow
 
 
@@ -72,8 +73,7 @@ def _make_placement(champion=None, attacker=None, **overrides):
         "placed_by": _ns(game_pseudo="OfficerPlayer"),
         "created_at": datetime(2025, 1, 1, 12, 0, 0, tzinfo=UTC),
         "ko_count": 0,
-        "is_combat_completed": False,
-        "is_fight_not_done": False,
+        "fight_status": FightStatus.PENDING,
         "is_planning_error": False,
         "war_boost": None,
         "has_defense_boost": False,

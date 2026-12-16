@@ -42,7 +42,7 @@ export default function WarActions({
   const canClearAttackers =
     canPlaceWar &&
     !isWarClosed &&
-    placements.some((p) => p.attacker_champion_user_id && !p.is_combat_completed)
+    placements.some((p) => p.attacker_champion_user_id && p.fight_status !== 'completed')
 
   const iconButtons = [
     canPlaceWar && {

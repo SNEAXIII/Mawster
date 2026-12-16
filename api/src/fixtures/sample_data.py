@@ -26,6 +26,7 @@ from faker import Faker
 from sqlmodel import Session, select
 
 from src.enums.AttackPreference import AttackPreference
+from src.enums.FightStatus import FightStatus
 from src.enums.InvitationStatus import InvitationStatus
 from src.enums.Roles import Roles
 from src.enums.SeasonFormat import SeasonFormat
@@ -619,7 +620,9 @@ def load_sample_data(engine=sync_engine):  # noqa: C901, PLR0912, PLR0915
                             placed_by_id=super_admin_game.id,
                             attacker_champion_user_id=attacker.id if attacker else None,
                             ko_count=ko,
-                            is_combat_completed=combat_done,
+                            fight_status=FightStatus.COMPLETED
+                            if combat_done
+                            else FightStatus.PENDING,
                         )
                     )
 

@@ -3,16 +3,18 @@
 from collections.abc import Iterable
 from typing import NamedTuple
 
+from src.enums.FightStatus import FightStatus
+
 
 class StreakFight(NamedTuple):
     ko_count: int
-    is_fight_not_done: bool
+    fight_status: FightStatus
 
 
 def current_win_streak(fights_newest_first: Iterable[StreakFight]) -> int:
     streak = 0
     for fight in fights_newest_first:
-        if fight.ko_count > 0 or fight.is_fight_not_done:
+        if fight.ko_count > 0 or fight.fight_status == FightStatus.NOT_DONE:
             break
         streak += 1
     return streak

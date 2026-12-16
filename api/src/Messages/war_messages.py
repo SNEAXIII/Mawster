@@ -36,6 +36,9 @@ COMBAT_COMPLETED_LOCKED = "Combat is locked — mark it as not done first to mod
 FIGHT_NOT_DONE_CONFLICT = (
     "Cannot mark as planning error: fight is already marked as not done — untoggle it first"
 )
+FIGHT_NOT_DONE_BLOCKS_COMPLETION = (
+    "Cannot mark as completed: fight is marked as not done — untoggle it first"
+)
 PLANNING_ERROR_CONFLICT = (
     "Cannot mark as fight not done: fight is already marked as planning error — untoggle it first"
 )

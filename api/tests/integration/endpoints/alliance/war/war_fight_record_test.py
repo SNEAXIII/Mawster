@@ -8,6 +8,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.dto.alliance.war.dto_war_note import WarFightNoteUpsertRequest
+from src.enums.FightStatus import FightStatus
 from src.enums.SeasonFormat import SeasonFormat
 from src.enums.SeasonStatus import SeasonStatus
 from src.enums.WarBoost import WarBoost
@@ -114,7 +115,7 @@ async def _setup_war_with_fight():
         ascension=0,
         attacker_champion_user_id=attacker_cu.id,
         ko_count=1,
-        is_combat_completed=False,
+        fight_status=FightStatus.PENDING,
     )
     await load_objects([war, placement])
 
@@ -203,7 +204,7 @@ async def _push_extra_ended_war(data, *, headers, ko_count=1, node_number=10, el
         ascension=0,
         attacker_champion_user_id=data["attacker_cu"].id,
         ko_count=ko_count,
-        is_combat_completed=False,
+        fight_status=FightStatus.PENDING,
     )
     await load_objects([war, placement])
     await _end_war(data["alliance"].id, war.id, headers=headers, elo_change=elo_change)
@@ -884,7 +885,7 @@ class TestFightRecordReadsTheWar:
         await _end_war(data["alliance"].id, data["war"].id, headers=headers)
 
         placement = await session.get(WarDefensePlacement, data["placement"].id)
-        placement.is_fight_not_done = True
+        placement.fight_status = FightStatus.NOT_DONE
         session.add(placement)
         await session.commit()
 

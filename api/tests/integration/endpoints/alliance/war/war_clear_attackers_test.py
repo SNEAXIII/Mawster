@@ -4,6 +4,7 @@ import pytest
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from src.enums.FightStatus import FightStatus
 from src.enums.WarBoost import WarBoost
 from src.models.war.WarDefensePlacement import WarDefensePlacement
 from src.models.war.WarPrefightAttacker import WarPrefightAttacker
@@ -54,7 +55,7 @@ async def _seed(data) -> dict:
         node10.assist_champion_user_id = assist.id
         node10.ko_count = 2
         node10.assist_ko_count = 1
-        node10.is_combat_completed = True
+        node10.fight_status = FightStatus.COMPLETED
         session.add(node10)
         await session.commit()
 

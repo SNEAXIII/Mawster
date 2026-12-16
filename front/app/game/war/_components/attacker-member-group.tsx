@@ -58,7 +58,7 @@ export default function AttackerMemberGroup({
       arr.findIndex((q) => q.attacker_champion_user_id === p.attacker_champion_user_id) === i
   )
 
-  const done = entries.filter((e) => e.is_combat_completed).length
+  const done = entries.filter((e) => e.fight_status === 'completed').length
   const kos =
     entries.reduce((sum, e) => sum + e.ko_count, 0) +
     assists.reduce((sum, a) => sum + a.assist_ko_count, 0)
@@ -141,8 +141,8 @@ export default function AttackerMemberGroup({
             <div
               key={placement.id}
               className={cn(
-                combatFilter === 'todo' && placement.is_combat_completed && 'opacity-60',
-                combatFilter === 'done' && !placement.is_combat_completed && 'opacity-60'
+                combatFilter === 'todo' && placement.fight_status === 'completed' && 'opacity-60',
+                combatFilter === 'done' && placement.fight_status !== 'completed' && 'opacity-60'
               )}
             >
               <AttackerEntryRow

@@ -8,6 +8,7 @@ type ToggleViaApi = (token: string, allianceId: string, warId: string, battlegro
 // test list stays readable in the file it belongs to.
 export function nodeFlagButtonBehaviour(flag: string, prefix: string, toggleViaApi: ToggleViaApi) {
   const button = `${flag}-node-10`;
+  const dialog = 'fight-flag-dialog-10';
 
   return {
     hiddenWithoutAttacker: () => {
@@ -44,15 +45,29 @@ export function nodeFlagButtonBehaviour(flag: string, prefix: string, toggleViaA
       setupAssignedAttacker(`${prefix}-toggle-on`).then(({ ownerData }) => {
         cy.goToWarMode(ownerData.user_id, 'attackers');
         cy.getByCy(button).click();
+        cy.getByCy(dialog).should('be.visible');
+        cy.getByCy('confirmation-dialog-confirm').click();
         cy.getByCy(button).should('have.class', 'bg-amber-500');
       });
     },
 
+    cancelKeepsNode: () => {
+      setupAssignedAttacker(`${prefix}-cancel`).then(({ ownerData }) => {
+        cy.goToWarMode(ownerData.user_id, 'attackers');
+        cy.getByCy(button).click();
+        cy.getByCy('confirmation-dialog-cancel').click();
+        cy.getByCy(dialog).should('not.exist');
+        cy.getByCy(button).should('not.have.class', 'bg-amber-500');
+      });
+    },
+
+    // Clearing a flag gives the ratio back: it goes through without a dialog.
     unmarksNode: () => {
       setupAssignedAttacker(`${prefix}-toggle-off`).then(({ ownerData, allianceId, warId }) => {
         toggleViaApi(ownerData.access_token, allianceId, warId, 1, 10);
         cy.goToWarMode(ownerData.user_id, 'attackers');
         cy.getByCy(button).click();
+        cy.getByCy(dialog).should('not.exist');
         cy.getByCy(button).should('not.have.class', 'bg-amber-500');
       });
     },

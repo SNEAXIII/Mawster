@@ -38,7 +38,7 @@ export default function AssistKoCounter({
     </span>
   )
 
-  if (readonly || placement.is_combat_completed) {
+  if (readonly || placement.fight_status === 'completed') {
     return (
       <span
         className='flex items-center text-muted-foreground shrink-0'

@@ -284,7 +284,7 @@ export function WarProvider({
     if (!served) return null
     const live = placements.reduce(
       (acc, p) => ({
-        completed: acc.completed + (p.is_combat_completed || p.is_fight_not_done ? 1 : 0),
+        completed: acc.completed + (p.fight_status !== 'pending' ? 1 : 0),
         ko_count: acc.ko_count + p.ko_count + p.assist_ko_count,
       }),
       { completed: 0, ko_count: 0 }

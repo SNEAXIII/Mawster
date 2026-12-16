@@ -3,6 +3,7 @@
 from sqlalchemy import or_
 from sqlmodel import col
 
+from src.enums.FightStatus import FightStatus
 from src.models.champion.ChampionUser import ChampionUser
 from src.models.war.War import War
 from src.models.war.WarDefensePlacement import WarDefensePlacement
@@ -26,5 +27,5 @@ def join_fight_context[S](stmt: S, *, with_assistor: bool = False) -> S:
         )
         .join(War, WarDefensePlacement.war_id == War.id)
         .join(ChampionUser, fighter)
-        .where(col(WarDefensePlacement.is_fight_not_done).is_(False))
+        .where(col(WarDefensePlacement.fight_status) != FightStatus.NOT_DONE)
     )

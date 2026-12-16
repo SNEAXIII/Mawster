@@ -19,5 +19,6 @@ describe('War – Planning Error', () => {
   // ── Planning Error: toggle ───────────────────────────────────────────────
 
   it('clicking planning-error button marks node as planning error', behaviour.marksNode);
+  it('cancelling the planning-error dialog leaves the node unmarked', behaviour.cancelKeepsNode);
   it('clicking planning-error button again unmarks the node', behaviour.unmarksNode);
 });

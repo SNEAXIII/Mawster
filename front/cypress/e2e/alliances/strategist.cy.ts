@@ -74,9 +74,9 @@ describe('Alliance strategist rank', () => {
         openMemberMenu('StratAlliance', 'StratMember');
         expectStrategistEntries('StratMember', { promote: true, demote: false });
 
-        // The entry acts immediately — there is deliberately no confirmation
-        // dialog on this rank, unlike promotion to officer.
-        actAndAwaitRefresh('promote-strategist-StratMember');
+        cy.getByCy('promote-strategist-StratMember').click();
+        cy.getByCy('member-role-dialog').should('contain', 'StratMember');
+        actAndAwaitRefresh('confirmation-dialog-confirm');
 
         // The menu flips. Both entries are driven by `member.is_strategist`,
         // and the component refetches the alliance after acting, so this
@@ -85,7 +85,8 @@ describe('Alliance strategist rank', () => {
         openMemberMenu('StratAlliance', 'StratMember');
         expectStrategistEntries('StratMember', { promote: false, demote: true });
 
-        actAndAwaitRefresh('demote-strategist-StratMember');
+        cy.getByCy('demote-strategist-StratMember').click();
+        actAndAwaitRefresh('confirmation-dialog-confirm');
 
         openMemberMenu('StratAlliance', 'StratMember');
         expectStrategistEntries('StratMember', { promote: true, demote: false });

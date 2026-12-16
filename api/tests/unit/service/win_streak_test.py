@@ -2,11 +2,12 @@
 
 import pytest
 
+from src.enums.FightStatus import FightStatus
 from src.services.alliance.war._win_streak import StreakFight, current_win_streak
 
-CLEAN = StreakFight(ko_count=0, is_fight_not_done=False)
-KO = StreakFight(ko_count=1, is_fight_not_done=False)
-NOT_DONE = StreakFight(ko_count=0, is_fight_not_done=True)
+CLEAN = StreakFight(ko_count=0, fight_status=FightStatus.PENDING)
+KO = StreakFight(ko_count=1, fight_status=FightStatus.PENDING)
+NOT_DONE = StreakFight(ko_count=0, fight_status=FightStatus.NOT_DONE)
 
 
 def test_no_fight_is_zero():
@@ -40,12 +41,12 @@ def test_not_done_on_latest_fight_is_zero():
 
 @pytest.mark.parametrize("ko_count", [1, 2, 5])
 def test_any_ko_count_breaks(ko_count):
-    fights = [CLEAN, StreakFight(ko_count=ko_count, is_fight_not_done=False), CLEAN]
+    fights = [CLEAN, StreakFight(ko_count=ko_count, fight_status=FightStatus.PENDING), CLEAN]
     assert current_win_streak(fights) == 1
 
 
 def test_not_done_with_ko_breaks_once():
-    both = StreakFight(ko_count=2, is_fight_not_done=True)
+    both = StreakFight(ko_count=2, fight_status=FightStatus.NOT_DONE)
     assert current_win_streak([CLEAN, CLEAN, both, CLEAN]) == 2
 
 

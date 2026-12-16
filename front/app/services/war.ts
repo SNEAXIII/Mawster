@@ -42,6 +42,7 @@ export interface War {
 // The three are mutually exclusive in-game, hence one slot rather than three flags.
 export const WAR_STATUSES = ['active', 'ended'] as const
 export type WarStatus = (typeof WAR_STATUSES)[number]
+export type FightStatus = 'pending' | 'completed' | 'not_done'
 export const WAR_BOOSTS = ['power_start', 'invulnerability', 'regeneration'] as const
 export type WarBoost = (typeof WAR_BOOSTS)[number]
 
@@ -66,8 +67,7 @@ export interface WarPlacement {
   placed_by_pseudo: string | null
   created_at: string
   ko_count: number
-  is_combat_completed: boolean
-  is_fight_not_done: boolean
+  fight_status: FightStatus
   is_planning_error: boolean
   war_boost: WarBoost | null
   has_defense_boost: boolean

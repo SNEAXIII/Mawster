@@ -279,7 +279,7 @@ class PlayerStatsService:
             return (
                 select(
                     ko_column.label("ko_count"),
-                    col(WarDefensePlacement.is_fight_not_done).label("is_fight_not_done"),
+                    col(WarDefensePlacement.fight_status).label("fight_status"),
                     col(War.created_at).label("war_created_at"),
                     col(War.id).label("war_id"),
                     col(WarDefensePlacement.node_number).label("node_number"),
@@ -298,7 +298,7 @@ class PlayerStatsService:
             ),
         ).subquery()
         rows = await session.exec(
-            select(fights.c.ko_count, fights.c.is_fight_not_done).order_by(
+            select(fights.c.ko_count, fights.c.fight_status).order_by(
                 fights.c.war_created_at.desc(),
                 fights.c.war_id.desc(),
                 fights.c.node_number.desc(),
