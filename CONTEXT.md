@@ -26,9 +26,9 @@ _Avoid_: comment, review, note (taken by Fight Note).
 
 **Feedback Prompt**:
 Mawster asking an Account for Feedback at a set moment: once a Season it took part in has
-ended — at least one of its Players holds a Fight Record in that Season — or once on arrival,
-when its first Player is in an Alliance or still is not a week after sign-up. Ignored, it asks
-again; Season ones declined three Seasons running never ask again.
+ended — at least one of its Players holds a Fight Record in that Season — or once on arrival:
+in the Account's first week once one of its Players is in an Alliance, in its second week if
+none is yet. Ignored, it asks again; Season ones declined three Seasons running never ask again.
 _Avoid_: survey, popup (in prose), notification.
 
 **Player**:

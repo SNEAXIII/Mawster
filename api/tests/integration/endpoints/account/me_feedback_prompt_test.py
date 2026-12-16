@@ -1,6 +1,6 @@
 """Integration tests for /me/feedback-prompt — which Feedback Prompt is due, and when."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
@@ -8,7 +8,7 @@ from src.enums.SeasonStatus import SeasonStatus
 from src.models.Base import utcnow
 from src.models.user.FeedbackPrompt import FeedbackPrompt
 from tests.integration.endpoints.setup.feedback_setup import (  # noqa: F401
-    ONBOARDING_SINCE_PATH,
+    ONBOARDING_WEEK_PATH,
     no_onboarding_prompt,
     push_fight_in,
     push_fighter,
@@ -40,7 +40,7 @@ async def _act(action: str, due: dict):
 
 @pytest.fixture
 def onboarding_open(monkeypatch):
-    monkeypatch.setattr(ONBOARDING_SINCE_PATH, datetime(2000, 1, 1, tzinfo=UTC))
+    monkeypatch.setattr(ONBOARDING_WEEK_PATH, timedelta(days=7))
 
 
 class TestSeasonEndPrompt:
@@ -185,13 +185,6 @@ class TestSeasonEndPrompt:
 
 class TestOnboardingPrompt:
     @pytest.mark.asyncio
-    async def test_never_for_an_account_older_than_the_release(self):
-        await push_one_user()
-        await push_fighter()
-
-        assert await _due() is None
-
-    @pytest.mark.asyncio
     async def test_arrived_once_a_player_is_in_an_alliance(self, onboarding_open):
         await push_one_user()
         await push_fighter()
@@ -199,7 +192,20 @@ class TestOnboardingPrompt:
         assert (await _due())["kind"] == "onboarding_arrived"
 
     @pytest.mark.asyncio
-    async def test_stuck_after_a_week_without_alliance(self, onboarding_open, use_time_machine):
+    async def test_arrival_is_not_asked_after_the_first_week(
+        self, onboarding_open, use_time_machine
+    ):
+        await push_one_user()
+        await push_fighter()
+
+        use_time_machine.shift(timedelta(days=8))
+
+        assert await _due() is None
+
+    @pytest.mark.asyncio
+    async def test_stuck_in_the_second_week_without_alliance(
+        self, onboarding_open, use_time_machine
+    ):
         await push_one_user()
         await push_game_account()
         assert await _due() is None
@@ -209,14 +215,15 @@ class TestOnboardingPrompt:
         assert (await _due())["kind"] == "onboarding_stuck"
 
     @pytest.mark.asyncio
-    async def test_arrived_still_fires_after_stuck(self, onboarding_open, use_time_machine):
+    async def test_never_for_an_account_older_than_two_weeks(
+        self, onboarding_open, use_time_machine
+    ):
         await push_one_user()
-        use_time_machine.shift(timedelta(days=8))
-        await _act("decline", await _due())
+        await push_game_account()
 
-        await push_fighter()
+        use_time_machine.shift(timedelta(days=15))
 
-        assert (await _due())["kind"] == "onboarding_arrived"
+        assert await _due() is None
 
     @pytest.mark.asyncio
     async def test_answering_closes_it(self, onboarding_open):
@@ -224,7 +231,9 @@ class TestOnboardingPrompt:
         await push_fighter()
 
         response = await execute_post_request(
-            "/me/feedback", {"topic": "onboarding", "body": "smooth"}, headers=create_auth_headers()
+            "/me/feedback",
+            {"topic": "onboarding", "body": "smooth"},
+            headers=create_auth_headers(),
         )
 
         assert response.status_code == 201

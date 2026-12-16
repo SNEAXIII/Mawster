@@ -1,7 +1,7 @@
 """Seasons an Account fought in, for the Feedback Prompt tests."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import timedelta
 
 import pytest
 
@@ -17,13 +17,13 @@ from tests.integration.endpoints.setup.game_setup import (
 from tests.utils.utils_constant import USER_ID
 from tests.utils.utils_db import load_objects
 
-ONBOARDING_SINCE_PATH = "src.services.account.FeedbackPromptService.ONBOARDING_PROMPT_SINCE"
+ONBOARDING_WEEK_PATH = "src.services.account.FeedbackPromptService.ONBOARDING_WEEK"
 
 
 @pytest.fixture(autouse=True)
 def no_onboarding_prompt(monkeypatch):
-    """Accounts created by the tests predate the onboarding prompts unless a test says otherwise."""
-    monkeypatch.setattr(ONBOARDING_SINCE_PATH, datetime.max.replace(tzinfo=UTC))
+    """Onboarding prompts stay out of the way unless a test opens them."""
+    monkeypatch.setattr(ONBOARDING_WEEK_PATH, timedelta(0))
 
 
 async def push_season(number: int, status: SeasonStatus = SeasonStatus.ENDED) -> Season:

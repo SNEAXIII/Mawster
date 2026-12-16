@@ -1,6 +1,6 @@
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from sqlmodel import col, func, select
 
@@ -17,10 +17,10 @@ from src.utils.db import SessionDep
 
 MAX_SHOWS = 3
 SHOW_GAP = timedelta(hours=24)
-STUCK_AFTER = timedelta(days=7)
+# Arrival is asked about in the Account's first week, being stuck in its second: an older
+# Account has nothing left to say about getting started.
+ONBOARDING_WEEK = timedelta(days=7)
 SEASON_STOP_STREAK = 3
-# Release day of the onboarding prompts: Accounts created before it are never asked.
-ONBOARDING_PROMPT_SINCE = datetime(2026, 12, 17, tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -162,8 +162,8 @@ class FeedbackPromptService:
     async def _onboarding_candidate(
         cls, session: SessionDep, user: User, rows: list[FeedbackPrompt], now: datetime
     ) -> DuePrompt | None:
-        created_at = as_utc(user.created_at)
-        if created_at < ONBOARDING_PROMPT_SINCE:
+        age = now - as_utc(user.created_at)
+        if age >= 2 * ONBOARDING_WEEK:
             return None
         in_alliance = (
             await session.exec(
@@ -176,9 +176,9 @@ class FeedbackPromptService:
                 )
             )
         ).one() > 0
-        if in_alliance:
+        if age < ONBOARDING_WEEK and in_alliance:
             kind = FeedbackPromptKind.ONBOARDING_ARRIVED
-        elif now - created_at >= STUCK_AFTER:
+        elif age >= ONBOARDING_WEEK and not in_alliance:
             kind = FeedbackPromptKind.ONBOARDING_STUCK
         else:
             return None
