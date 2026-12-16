@@ -25,9 +25,10 @@ never to a Player: it judges the app, not the game. Shown as "Avis" in the inter
 _Avoid_: comment, review, note (taken by Fight Note).
 
 **Feedback Prompt**:
-Mawster asking an Account for Feedback once a Season it took part in has ended — at least one
-of its Players holds a Fight Record in that Season. Ignored, it asks again; declined three
-Seasons running, it never asks again.
+Mawster asking an Account for Feedback at a set moment: once a Season it took part in has
+ended — at least one of its Players holds a Fight Record in that Season — or once on arrival,
+when its first Player is in an Alliance or still is not a week after sign-up. Ignored, it asks
+again; Season ones declined three Seasons running never ask again.
 _Avoid_: survey, popup (in prose), notification.
 
 **Player**:
