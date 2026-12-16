@@ -12,6 +12,7 @@ from src.controllers.admin.ascension_request_admin_controller import (
     ascension_request_admin_controller,
 )
 from src.controllers.admin.champion_controller import champion_controller, champion_read_controller
+from src.controllers.admin.feedback_admin_controller import feedback_admin_controller
 from src.controllers.admin.fight_record_controller import fight_record_controller
 from src.controllers.admin.login_stats_controller import login_stats_controller
 from src.controllers.admin.moderation_controller import moderation_controller
@@ -79,6 +80,7 @@ routers = [
     me_moderation_controller,
     me_dashboard_controller,
     me_feedback_controller,
+    feedback_admin_controller,
     war_attacker_controller,
     war_synergy_controller,
     war_prefight_controller,
