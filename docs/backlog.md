@@ -22,6 +22,7 @@ low:
 
 medium:
     système de notifications in-app (invitations, upgrade requests, avis…) — à cadrer à part
+    retravailler le mute : un seul mute qui couvre notes, commentaires et avis, ou des mutes par type
     fixer les multi appel api auth me
     fixer la nav bar qui met 3 ans a render
     bloquer les lignes si le boug peut pas aller a un endroit
