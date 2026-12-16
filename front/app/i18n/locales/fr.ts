@@ -309,6 +309,11 @@ const fr: Translations = {
       inviteSuccess: 'Invitation envoyée avec succès !',
       inviteError: "Erreur lors de l'envoi de l'invitation",
       cancelInvitation: 'Annuler',
+      cancelInvitationConfirm: "Retirer l'invitation",
+      cancelInvitationConfirmTitle: "Retirer l'invitation de {pseudo} ?",
+      cancelInvitationConfirmDesc:
+        "{pseudo} ne pourra plus rejoindre l'alliance en tant que {role}. Une nouvelle invitation reste possible.",
+      cancelInvitationConfirmInvitedBy: 'Invitation envoyée par {pseudo}.',
       cancelInvitationSuccess: 'Invitation annulée !',
       cancelInvitationError: "Erreur lors de l'annulation de l'invitation",
       pendingInvitations: 'Invitations en attente',
@@ -342,7 +347,23 @@ const fr: Translations = {
       officers: 'Officiers',
       addOfficer: 'Ajouter un officier',
       removeOfficer: "Retirer l'officier",
-      promoteOfficerConfirm: 'Êtes-vous sûr de vouloir promouvoir {pseudo} en officier ?',
+      roleConfirm: {
+        desc: 'Ce qui change pour {pseudo} :',
+        promoteTitle: 'Promouvoir {pseudo} officier ?',
+        promoteGrant:
+          "{pseudo} obtient les droits d'administration : placer la défense, mener les guerres, inviter et exclure des membres.",
+        promoteReplacesStrategist: 'Son rang de stratège est remplacé : les deux sont exclusifs.',
+        demoteTitle: 'Rétrograder {pseudo} ?',
+        demoteRevoke: "{pseudo} perd ses droits d'administration sur l'alliance.",
+        demoteFallback: 'Retour au rang de simple membre, pas de stratège.',
+        promoteStrategistTitle: 'Promouvoir {pseudo} stratège ?',
+        promoteStrategistGrant:
+          '{pseudo} peut établir les plans de défense, saisir les défenseurs ennemis et marquer des combats comme non combattus ou erreur de planning, sur les trois battlegroups.',
+        promoteStrategistLimit: "Aucun droit d'inviter, d'exclure ni de promouvoir.",
+        demoteStrategistTitle: 'Retirer le rang de stratège de {pseudo} ?',
+        demoteStrategistRevoke:
+          '{pseudo} ne peut plus établir les plans de défense, saisir les défenseurs ennemis ni marquer des combats : retour au rang de simple membre.',
+      },
       officerAddSuccess: 'Officier ajouté avec succès !',
       officerAddError: "Erreur lors de l'ajout de l'officier",
       officerRemoveSuccess: 'Officier retiré avec succès !',
@@ -429,6 +450,8 @@ const fr: Translations = {
           avgFights: 'Moy. Combats',
           avgBossMiniboss: 'AVG MB/B',
         },
+        ratioHint:
+          'Ratio = 1 − (KO + {kos} × non combattus) / (combats + non combattus).\nUn combat non combattu compte comme {kos} KO.\nUn combat assisté compte pour 1 combat par joueur dans le ratio, mais 0,5 dans la colonne Combats.',
         memberFilter: {
           all: 'Tous les membres',
           current: 'Membres actuels',
@@ -696,6 +719,17 @@ const fr: Translations = {
       unmarkFightNotDone: 'Annuler non combattu',
       markPlanningError: 'Marquer comme erreur de planning',
       unmarkPlanningError: 'Annuler erreur de planning',
+      fightNotDoneConfirmTitle: 'Marquer le nœud #{node} comme non combattu ?',
+      planningErrorConfirmTitle: 'Marquer le nœud #{node} comme erreur de planning ?',
+      fightFlagConfirmDesc: 'Cela modifie les statistiques de guerre :',
+      fightNotDoneEffectKos: 'Le combat compte comme {kos} KO dans le ratio de {pseudo}.',
+      fightNotDoneEffectKoIgnored: 'Les KO déjà saisis sur ce nœud ne sont plus comptés.',
+      planningErrorEffectRatio:
+        'Le combat sort du ratio de {pseudo} : ni le combat ni ses KO ne comptent.',
+      planningErrorEffectAssist: "Idem pour l'assist de {pseudo}.",
+      planningErrorEffectDeaths: "Ses KO restent comptés dans les morts de l'alliance.",
+      fightFlagEffectNoAttacker: "Aucun attaquant assigné : le ratio d'aucun joueur ne change.",
+      fightFlagEffectUndo: 'Recliquer sur le bouton pour annuler.',
       combatFilterAll: 'Tous',
       combatFilterDone: 'Faits',
       combatFilterTodo: 'À faire',
@@ -726,6 +760,9 @@ const fr: Translations = {
       noteSave: 'Enregistrer la note',
       noteSaved: 'Note enregistrée',
       noteDelete: 'Supprimer la note',
+      noteDeleteConfirmTitle: 'Supprimer la note du nœud #{node} ?',
+      noteDeleteConfirmDesc:
+        "La note est supprimée pour toute l'alliance. Elle ne pourra pas être récupérée :",
       noteDeleted: 'Note supprimée',
       noteDeleteError: 'Échec de la suppression de la note',
       unrecorded: {

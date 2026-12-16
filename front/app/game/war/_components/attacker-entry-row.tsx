@@ -5,22 +5,14 @@ import { useI18n } from '@/app/i18n'
 import ChampionPortrait from '@/components/champion-portrait'
 import SupportPortrait from './support-portrait'
 import { cn } from '@/app/lib/utils'
-import {
-  X,
-  Minus,
-  Plus,
-  Swords,
-  CircleQuestionMark,
-  CheckCircle,
-  Ban,
-  AlertTriangle,
-} from 'lucide-react'
+import { X, Minus, Plus, Swords, CircleQuestionMark, CheckCircle } from 'lucide-react'
 import { MAX_KO_COUNT, formatNodeKo, type WarPlacement } from '@/app/services/war'
 import { useWar } from '@/app/contexts/war-context'
 import NodeSlot from './node-slot'
 import { ConfirmationDialog } from '@/components/confirmation-dialog'
 import NodeActionsPopover from './node-actions-popover'
 import BoostPopover from './boost-popover'
+import FightFlagControls from './fight-flag-controls'
 
 interface AttackerEntryRowProps {
   placement: WarPlacement
@@ -61,10 +53,7 @@ export default function AttackerEntryRow({
     handleRemoveAttacker,
     handleAdjustKo,
     handleToggleCombatCompleted,
-    handleToggleFightNotDone,
-    handleTogglePlanningError,
     canManageWar,
-    canPlaceWar,
     isMapReadOnly,
     isMine,
     prefights,
@@ -312,57 +301,18 @@ export default function AttackerEntryRow({
                 )}
               </div>
               <div className='flex items-center gap-1.5'>
-                {canPlaceWar && !placement.is_combat_completed && (
-                  <button
-                    type='button'
-                    className={cn(
-                      'rounded-full flex items-center justify-center shrink-0 transition-colors',
-                      placement.is_fight_not_done
-                        ? 'bg-amber-500 text-white hover:bg-amber-600'
-                        : 'bg-muted text-muted-foreground hover:text-amber-400',
-                      btnSize,
-                      placement.is_planning_error && 'opacity-40 cursor-not-allowed'
-                    )}
-                    onClick={() =>
-                      !placement.is_planning_error &&
-                      handleToggleFightNotDone(placement.node_number)
-                    }
-                    title={
-                      placement.is_fight_not_done
-                        ? t.game.war.unmarkFightNotDone
-                        : t.game.war.markFightNotDone
-                    }
-                    data-cy={`fight-not-done-node-${placement.node_number}`}
-                  >
-                    <Ban className={cn(iconSize)} />
-                  </button>
-                )}
-
-                {canPlaceWar && (
-                  <button
-                    type='button'
-                    className={cn(
-                      'rounded-full flex items-center justify-center flex-shrink-0 transition-colors',
-                      placement.is_planning_error
-                        ? 'bg-amber-500 text-white hover:bg-amber-600'
-                        : 'bg-muted text-muted-foreground hover:text-amber-400',
-                      btnSize,
-                      placement.is_fight_not_done && 'opacity-40 cursor-not-allowed'
-                    )}
-                    onClick={() =>
-                      !placement.is_fight_not_done &&
-                      handleTogglePlanningError(placement.node_number)
-                    }
-                    title={
-                      placement.is_planning_error
-                        ? t.game.war.unmarkPlanningError
-                        : t.game.war.markPlanningError
-                    }
-                    data-cy={`planning-error-node-${placement.node_number}`}
-                  >
-                    <AlertTriangle className={cn(iconSize)} />
-                  </button>
-                )}
+                <FightFlagControls
+                  placement={placement}
+                  btnSize={btnSize}
+                  iconSize={iconSize}
+                  preview={
+                    <AttackerEntryRow
+                      placement={placement}
+                      mode='full'
+                      readonly
+                    />
+                  }
+                />
 
                 {!placement.is_combat_completed && !placement.is_attacker_locked && (
                   <>

@@ -32,6 +32,26 @@ describe('Alliances – Invitations', () => {
     });
   });
 
+  it('withdraws a pending invitation after confirming', () => {
+    setupAllianceOwner('alliance-withdraw', 'WdOwner', 'WithdrawAlliance', 'WA').then(
+      ({ userData: ownerData, allianceId }) => {
+        setupUser('alliance-withdraw-invitee-token').then((invitee) => {
+          return cy.apiCreateGameAccount(invitee.access_token, 'WdInvitee', true).then((inviteeAccount) => {
+            cy.apiInviteMember(ownerData.access_token, allianceId, inviteeAccount.id);
+            cy.apiLogin(ownerData.user_id, 'alliances');
+
+            cy.getByCy('cancel-invitation-0').click();
+            cy.getByCy('cancel-invitation-dialog').should('contain', 'WdInvitee').and('contain', 'WdOwner');
+            cy.getByCy('confirmation-dialog-confirm').click();
+
+            cy.contains('Invitation cancelled!').should('be.visible');
+            cy.getByCy('pending-invitation-0').should('not.exist');
+          });
+        });
+      },
+    );
+  });
+
   describe('Invite member combobox', () => {
     it('opens and shows eligible members', () => {
       setupAllianceOwner('combo-open', 'OwnerAcc', 'ComboAlliance', 'CA').then(({ userData: ownerData }) => {

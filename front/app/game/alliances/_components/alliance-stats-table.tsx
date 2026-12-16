@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo } from 'react'
-import { ChevronUp, ChevronDown, ChevronsUpDown, LogOut } from 'lucide-react'
+import { LogOut } from 'lucide-react'
 import { useI18n } from '@/app/i18n'
-import type { PlayerSeasonStats } from '@/app/services/statistics'
+import { NOT_FOUGHT_KOS, type PlayerSeasonStats } from '@/app/services/statistics'
 import {
   Table,
   TableBody,
@@ -12,6 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { SortableHead } from './stats-sortable-head'
 
 export type SortField =
   | 'total_fights_weighted'
@@ -26,14 +27,6 @@ export type SortField =
   | 'total_assists'
 
 export type SortDir = 'asc' | 'desc'
-
-interface SortableHeadProps {
-  label: string
-  field: SortField
-  sortField: SortField
-  sortDir: SortDir
-  onSort: (f: SortField) => void
-}
 
 function StatCell({
   value,
@@ -56,24 +49,6 @@ function StatCell({
       {decimals !== undefined ? value.toFixed(decimals) : value}
       {suffix}
     </TableCell>
-  )
-}
-
-function SortableHead({ label, field, sortField, sortDir, onSort }: Readonly<SortableHeadProps>) {
-  const active = sortField === field
-  const DirectionIcon = sortDir === 'asc' ? ChevronUp : ChevronDown
-  const Icon = active ? DirectionIcon : ChevronsUpDown
-  return (
-    <TableHead className='text-right'>
-      <button
-        type='button'
-        onClick={() => onSort(field)}
-        className='inline-flex items-center justify-end gap-1 w-full hover:text-foreground transition-colors'
-      >
-        {label}
-        <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-foreground' : 'opacity-40'}`} />
-      </button>
-    </TableHead>
   )
 }
 
@@ -164,6 +139,7 @@ export function AllianceStatsTable({
           <TableHead className='text-right'>{stat.columns.group}</TableHead>
           <SortableHead
             label={stat.columns.ratio}
+            hint={stat.ratioHint.replaceAll('{kos}', String(NOT_FOUGHT_KOS))}
             field='ratio'
             sortField={sortField}
             sortDir={sortDir}
