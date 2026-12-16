@@ -21,6 +21,7 @@ low:
     mettre un champ texte pour les notes
 
 medium:
+    système de notifications in-app (invitations, upgrade requests, avis…) — à cadrer à part
     fixer les multi appel api auth me
     fixer la nav bar qui met 3 ans a render
     bloquer les lignes si le boug peut pas aller a un endroit
