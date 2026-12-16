@@ -450,8 +450,8 @@ const fr: Translations = {
           avgFights: 'Moy. Combats',
           avgBossMiniboss: 'AVG MB/B',
         },
-        ratioHint:
-          'Ratio = 1 − (KO + {kos} × non combattus) / (combats + non combattus).\nUn combat non combattu compte comme {kos} KO.\nUn combat assisté compte pour 1 combat par joueur dans le ratio, mais 0,5 dans la colonne Combats.',
+        ratioNotFoughtHint:
+          '{count} combat(s) non combattu(s), compté(s) chacun comme {kos} KO dans le ratio.\nSans eux : {ratio} %.',
         memberFilter: {
           all: 'Tous les membres',
           current: 'Membres actuels',

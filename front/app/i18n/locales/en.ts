@@ -447,8 +447,8 @@ const en = {
           avgFights: 'Avg Fights',
           avgBossMiniboss: 'AVG MB/B',
         },
-        ratioHint:
-          'Ratio = 1 − (KOs + {kos} × not fought) / (fights + not fought).\nA not-fought fight counts as {kos} KOs.\nAn assisted fight counts as 1 fight for each player in the ratio, but 0.5 in the Fights column.',
+        ratioNotFoughtHint:
+          '{count} not-fought fight(s), each counted as {kos} KOs in the ratio.\nWithout them: {ratio}%.',
         memberFilter: {
           all: 'All members',
           current: 'Current members',
