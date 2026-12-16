@@ -1130,6 +1130,9 @@ const en = {
     ratingLabel: 'Your rating (optional)',
     submit: 'Send',
     sent: 'Thanks, your feedback was sent',
+    ascensionHint:
+      'Champion missing its ascension? Click "Request ascension" where the slider should be, in your roster or anywhere else.',
+    ascensionHintLink: 'Open my roster',
     reportLink: 'Report this problem',
     aiWrong: 'Did the AI get it wrong? Tell us',
     topics: {

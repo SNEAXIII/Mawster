@@ -20,6 +20,7 @@ import {
   type FeedbackTopic,
 } from '@/app/services/feedback'
 import FeedbackRating from './feedback-rating'
+import FeedbackAscensionHint from './feedback-ascension-hint'
 import { useFeedbackForm, type FeedbackPrefill } from './use-feedback-form'
 
 interface FeedbackFormProps {
@@ -29,6 +30,8 @@ interface FeedbackFormProps {
   onSent: () => void
   /** Extra buttons beside "Send", e.g. a Feedback Prompt's decline. */
   actions?: ReactNode
+  /** Called when a link inside the form leaves the dialog. */
+  onLeave?: () => void
 }
 
 export default function FeedbackForm({
@@ -36,6 +39,7 @@ export default function FeedbackForm({
   lockedTopic = false,
   onSent,
   actions,
+  onLeave,
 }: Readonly<FeedbackFormProps>) {
   const { t } = useI18n()
   const form = useFeedbackForm(prefill, onSent)
@@ -91,6 +95,7 @@ export default function FeedbackForm({
           </Select>
         </div>
       )}
+      {form.needsArea && form.area === 'roster' && <FeedbackAscensionHint onLeave={onLeave} />}
       <div className='flex flex-col gap-2'>
         <Label htmlFor='feedback-body'>{f.bodyLabel}</Label>
         <textarea

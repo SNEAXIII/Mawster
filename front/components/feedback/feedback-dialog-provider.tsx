@@ -48,6 +48,7 @@ export function FeedbackDialogProvider({ children }: Readonly<{ children: React.
               key={openings}
               prefill={prefill}
               onSent={() => setPrefill(null)}
+              onLeave={() => setPrefill(null)}
             />
           )}
         </DialogContent>

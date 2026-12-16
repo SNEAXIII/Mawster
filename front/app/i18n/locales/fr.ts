@@ -1141,6 +1141,9 @@ const fr: Translations = {
     ratingLabel: 'Ta note (facultative)',
     submit: 'Envoyer',
     sent: 'Merci, ton avis a été envoyé',
+    ascensionHint:
+      "Champion sans ascension ? Clique sur « Demander l'ascension » à la place du curseur, dans ton roster comme partout ailleurs.",
+    ascensionHintLink: 'Ouvrir mon roster',
     reportLink: 'Signaler ce problème',
     aiWrong: "L'IA s'est trompée ? Dis-le-nous",
     topics: {
