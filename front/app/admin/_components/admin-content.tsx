@@ -13,6 +13,8 @@ import LoginStatsPanel from './login-stats-panel'
 import AuditPanel from './audit-panel'
 import { useAdminViewModel, AdminTab } from '../_viewmodels/use-admin-viewmodel'
 import { useAdminAscensionRequests } from '../_viewmodels/use-admin-ascension-requests'
+import { useUnreadFeedbackCount } from '../_viewmodels/use-admin-feedback'
+import FeedbackPanel from './feedback/feedback-panel'
 
 interface AdminContentProps {
   defaultTab?: AdminTab
@@ -24,6 +26,7 @@ export default function AdminContent({ defaultTab = AdminTab.Users }: Readonly<A
   const { t } = useI18n()
   const isSuperAdmin = vm.session?.user?.role === 'super_admin'
   const pendingRequests = ascensionRequests.requests.length
+  const unreadFeedback = useUnreadFeedbackCount()
 
   const tabs: TabItem<AdminTab>[] = [
     { value: AdminTab.Users, label: t.nav.users },
@@ -36,6 +39,14 @@ export default function AdminContent({ defaultTab = AdminTab.Users }: Readonly<A
     { value: AdminTab.VisionImports, label: t.admin.visionStats.tab },
     { value: AdminTab.Logins, label: t.admin.loginStats.tab },
     { value: AdminTab.Moderation, label: t.moderation.tab },
+    {
+      value: AdminTab.Feedback,
+      label:
+        unreadFeedback.count > 0
+          ? `${t.admin.feedback.tab} (${unreadFeedback.count})`
+          : t.admin.feedback.tab,
+      cy: 'admin-tab-feedback',
+    },
     ...(isSuperAdmin ? [{ value: AdminTab.Audit, label: t.admin.audit.tab }] : []),
   ]
 
@@ -61,6 +72,9 @@ export default function AdminContent({ defaultTab = AdminTab.Users }: Readonly<A
       {vm.activeTab === AdminTab.VisionImports && <VisionStatsPanel />}
       {vm.activeTab === AdminTab.Logins && <LoginStatsPanel />}
       {vm.activeTab === AdminTab.Moderation && <ModerationPanel />}
+      {vm.activeTab === AdminTab.Feedback && (
+        <FeedbackPanel onStatusChange={unreadFeedback.refresh} />
+      )}
       {isSuperAdmin && vm.activeTab === AdminTab.Audit && <AuditPanel />}
     </PageContainer>
   )
