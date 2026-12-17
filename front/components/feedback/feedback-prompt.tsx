@@ -24,15 +24,15 @@ import { checkedToday, markCheckedToday } from './feedback-prompt-check'
 export default function FeedbackPrompt() {
   const { t } = useI18n()
   const { data: session } = useSession()
-  const userId = session?.user && !session.error ? session.user.id : null
+  const signedIn = Boolean(session?.user && !session.error)
   const [prompt, setPrompt] = useState<Prompt | null>(null)
 
   useEffect(() => {
-    if (userId === null || checkedToday(userId)) return
+    if (!signedIn || checkedToday()) return
     let cancelled = false
     getFeedbackPrompt()
       .then(async (due) => {
-        markCheckedToday(userId)
+        markCheckedToday()
         if (cancelled || due === null) return
         await markFeedbackPromptShown(due)
         if (!cancelled) setPrompt(due)
@@ -42,7 +42,7 @@ export default function FeedbackPrompt() {
     return () => {
       cancelled = true
     }
-  }, [userId])
+  }, [signedIn])
 
   if (prompt === null) return null
   const p = t.feedback.prompt

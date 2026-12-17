@@ -1,22 +1,22 @@
-const KEY_PREFIX = 'mawster.feedbackPrompt.checked.'
+const KEY = 'mawster.feedbackPrompt.checkedOn'
 
 /** Local calendar day, so a check holds until midnight. */
 function today(): string {
   return new Date().toLocaleDateString('en-CA')
 }
 
-/** True once this Account's Feedback Prompt was already checked today in this browser. */
-export function checkedToday(userId: string): boolean {
+/** True once the Feedback Prompt was already checked today in this browser. */
+export function checkedToday(): boolean {
   try {
-    return localStorage.getItem(KEY_PREFIX + userId) === today()
+    return localStorage.getItem(KEY) === today()
   } catch {
     return false
   }
 }
 
-export function markCheckedToday(userId: string): void {
+export function markCheckedToday(): void {
   try {
-    localStorage.setItem(KEY_PREFIX + userId, today())
+    localStorage.setItem(KEY, today())
   } catch {
     // Storage unavailable (private browsing): the API is simply asked again next load.
   }
