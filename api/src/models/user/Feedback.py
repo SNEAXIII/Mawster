@@ -23,8 +23,11 @@ class Feedback(UUIDBase, TimestampMixin, table=True):
     user_id: uuid.UUID = Field(foreign_key=FK_USER, ondelete="CASCADE")
     topic: FeedbackTopic
     area: FeedbackArea | None = Field(default=None)
-    body: str = Field(sa_column=sa.Column(sa.Text, nullable=False))
-    rating: int | None = Field(default=None, ge=1, le=5)
+    # Optional only on a Feedback Prompt, where the criteria ratings can stand alone.
+    body: str | None = Field(default=None, sa_column=sa.Column(sa.Text, nullable=True))
+    rating_ergonomics: int | None = Field(default=None, ge=1, le=5)
+    rating_speed: int | None = Field(default=None, ge=1, le=5)
+    rating_usefulness: int | None = Field(default=None, ge=1, le=5)
     status: FeedbackStatus = Field(default=FeedbackStatus.SENT)
     season_id: uuid.UUID | None = Field(default=None, foreign_key=FK_SEASON, ondelete="SET NULL")
     vision_import_id: uuid.UUID | None = Field(

@@ -41,7 +41,7 @@ class TestSendFeedback:
     async def test_send_and_list(self):
         await push_one_user()
 
-        response = await _send({**BUG, "rating": 4})
+        response = await _send(BUG)
 
         assert response.status_code == 201
         assert response.json()["status"] == "sent"
@@ -64,7 +64,8 @@ class TestSendFeedback:
             {"topic": "confused", "area": "war", "body": "area on confused"},
             {"topic": "other", "body": "   "},
             {"topic": "other", "body": "x" * 2001},
-            {"topic": "other", "body": "bad rating", "rating": 6},
+            {"topic": "other", "body": "rated", "rating_speed": 4},
+            {"topic": "other"},
             {"topic": "other", "body": "season on other", "season_id": str(uuid.uuid4())},
             {"topic": "season_end", "body": "no season"},
         ],
@@ -73,7 +74,8 @@ class TestSendFeedback:
             "area_on_confused",
             "blank",
             "too_long",
-            "rating",
+            "rating_on_spontaneous",
+            "no_body",
             "season_on_other",
             "season_end_no_season",
         ],
@@ -138,6 +140,26 @@ class TestSendFeedback:
         response = await _send({"topic": "season_end", "body": "hi", "season_id": str(season.id)})
 
         assert response.status_code == 409
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("extra", "expected_status"),
+        [
+            ({"rating_speed": 4}, 201),
+            ({"body": "fine"}, 201),
+            ({}, 422),
+            ({"rating_speed": 6}, 422),
+        ],
+        ids=["ratings_alone", "body_alone", "neither", "rating_out_of_range"],
+    )
+    async def test_prompt_takes_ratings_or_a_message(self, extra, expected_status):
+        await push_one_user()
+        season = await push_season(1)
+        await push_fight_in(season, await push_fighter())
+
+        response = await _send({"topic": "season_end", "season_id": str(season.id), **extra})
+
+        assert response.status_code == expected_status
 
     @pytest.mark.asyncio
     async def test_season_end_answers_the_prompt(self, session):

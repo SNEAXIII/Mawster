@@ -1,8 +1,8 @@
 """add_feedback_and_feedback_prompt
 
-Revision ID: 3bb1938462ee
+Revision ID: e15b784a145f
 Revises: 9a0b58f266a5
-Create Date: 2026-12-16 23:31:51.807796
+Create Date: 2026-12-17 00:00:15.844775
 
 """
 
@@ -14,7 +14,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = "3bb1938462ee"
+revision: str = "e15b784a145f"
 down_revision: str | None = "9a0b58f266a5"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -108,8 +108,10 @@ def upgrade() -> None:
             ),
             nullable=True,
         ),
-        sa.Column("body", sa.Text(), nullable=False),
-        sa.Column("rating", sa.Integer(), nullable=True),
+        sa.Column("body", sa.Text(), nullable=True),
+        sa.Column("rating_ergonomics", sa.Integer(), nullable=True),
+        sa.Column("rating_speed", sa.Integer(), nullable=True),
+        sa.Column("rating_usefulness", sa.Integer(), nullable=True),
         sa.Column(
             "status",
             postgresql.ENUM("SENT", "READ", "HANDLED", name="feedbackstatus", create_type=False),

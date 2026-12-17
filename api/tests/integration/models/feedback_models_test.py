@@ -18,7 +18,7 @@ def test_feedback_defaults():
     feedback = Feedback(user_id=uuid.uuid4(), topic=FeedbackTopic.OTHER, body="hello")
     assert feedback.status == FeedbackStatus.SENT
     assert feedback.area is None
-    assert feedback.rating is None
+    assert feedback.rating_ergonomics is None
 
 
 def test_feedback_prompt_defaults():
@@ -30,12 +30,12 @@ def test_feedback_prompt_defaults():
 @pytest.mark.asyncio
 async def test_feedback_round_trips(session):
     await push_one_user()
-    feedback = Feedback(user_id=USER_ID, topic=FeedbackTopic.BUG, body="broken", rating=2)
+    feedback = Feedback(user_id=USER_ID, topic=FeedbackTopic.SEASON_END, body=None, rating_speed=2)
     await load_objects([feedback])
 
     stored = await session.get(Feedback, feedback.id)
-    assert stored.topic == FeedbackTopic.BUG
-    assert stored.rating == 2
+    assert stored.body is None
+    assert stored.rating_speed == 2
 
 
 @pytest.mark.asyncio

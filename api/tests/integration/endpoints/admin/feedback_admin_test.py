@@ -82,6 +82,24 @@ class TestListFeedback:
         assert [item["body"] for item in body["items"]] == ["s3"]
 
     @pytest.mark.asyncio
+    async def test_averages_each_criterion_over_the_filter(self, accounts):
+        season = await push_season(71)
+        for speed, usefulness in ((2, None), (5, 4)):
+            await _push_feedback(
+                topic=FeedbackTopic.SEASON_END,
+                season_id=season.id,
+                rating_speed=speed,
+                rating_usefulness=usefulness,
+            )
+        await _push_feedback(body="not rated")
+
+        body = (
+            await execute_get_request(f"{ROUTE}?season_id={season.id}", headers=ADMIN_HEADERS)
+        ).json()
+
+        assert body["averages"] == {"ergonomics": None, "speed": 3.5, "usefulness": 4.0}
+
+    @pytest.mark.asyncio
     async def test_paginates(self, accounts):
         for index in range(3):
             await _push_feedback(body=str(index))
