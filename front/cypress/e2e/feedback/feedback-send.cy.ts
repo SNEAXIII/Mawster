@@ -18,7 +18,7 @@ describe('Feedback — sending from the menu', () => {
     cy.getByCy('feedback-submit').should('be.disabled');
     cy.selectOption('feedback-area', 'War');
     cy.getByCy('feedback-body').type('The war map does not load');
-    cy.getByCy('feedback-rating-4').click();
+    cy.getByCy('feedback-rating_speed-4').should('not.exist');
     cy.getByCy('feedback-submit').click();
     cy.getByCy('feedback-dialog').should('not.exist');
 

@@ -19,13 +19,13 @@ import {
   type FeedbackArea,
   type FeedbackTopic,
 } from '@/app/services/feedback'
-import FeedbackRating from './feedback-rating'
+import FeedbackCriteria from './feedback-criteria'
 import FeedbackAscensionHint from './feedback-ascension-hint'
 import { useFeedbackForm, type FeedbackPrefill } from './use-feedback-form'
 
 interface FeedbackFormProps {
   prefill: FeedbackPrefill
-  /** A Feedback Prompt fixes the topic: the dropdown is hidden. */
+  /** A Feedback Prompt: the topic is fixed, the criteria are rated and the message is optional. */
   lockedTopic?: boolean
   onSent: () => void
   /** Extra buttons beside "Send", e.g. a Feedback Prompt's decline. */
@@ -42,7 +42,7 @@ export default function FeedbackForm({
   onLeave,
 }: Readonly<FeedbackFormProps>) {
   const { t } = useI18n()
-  const form = useFeedbackForm(prefill, onSent)
+  const form = useFeedbackForm(prefill, lockedTopic, onSent)
   const f = t.feedback
 
   return (
@@ -96,8 +96,14 @@ export default function FeedbackForm({
         </div>
       )}
       {form.needsArea && form.area === 'roster' && <FeedbackAscensionHint onLeave={onLeave} />}
+      {lockedTopic && (
+        <FeedbackCriteria
+          ratings={form.ratings}
+          onChange={form.setRatings}
+        />
+      )}
       <div className='flex flex-col gap-2'>
-        <Label htmlFor='feedback-body'>{f.bodyLabel}</Label>
+        <Label htmlFor='feedback-body'>{lockedTopic ? f.commentLabel : f.bodyLabel}</Label>
         <textarea
           id='feedback-body'
           value={form.body}
@@ -110,14 +116,6 @@ export default function FeedbackForm({
         <span className='self-end text-xs text-muted-foreground'>
           {form.body.length} / {FEEDBACK_BODY_MAX_LENGTH}
         </span>
-      </div>
-      <div className='flex flex-col gap-2'>
-        <Label>{f.ratingLabel}</Label>
-        <FeedbackRating
-          value={form.rating}
-          onChange={form.setRating}
-          label={f.ratingLabel}
-        />
       </div>
       <ErrorBanner
         message={form.error}

@@ -974,7 +974,8 @@ const fr: Translations = {
       status: 'État',
       date: 'Date',
       author: 'Auteur',
-      rating: 'Note',
+      rating: 'Notes',
+      averages: 'Moyennes sur ces filtres',
       message: 'Message',
       visionImport: 'Import IA {id}',
       loadError: 'Impossible de charger les avis.',
@@ -1138,7 +1139,12 @@ const fr: Translations = {
     areaPlaceholder: "Choisis une partie de l'application",
     bodyLabel: 'Ton message',
     bodyPlaceholder: "Décris ce qui s'est passé ou ce que tu aimerais…",
-    ratingLabel: 'Ta note (facultative)',
+    commentLabel: 'Un commentaire ? (facultatif)',
+    criteria: {
+      rating_ergonomics: 'Ergonomie',
+      rating_speed: 'Rapidité',
+      rating_usefulness: 'Utilité',
+    },
     submit: 'Envoyer',
     sent: 'Merci, ton avis a été envoyé',
     ascensionHint:

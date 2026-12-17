@@ -6,6 +6,7 @@ import { useI18n } from '@/app/i18n'
 import {
   sendFeedback,
   TOPICS_WITH_AREA,
+  type FeedbackRatings,
   type FeedbackArea,
   type FeedbackTopic,
 } from '@/app/services/feedback'
@@ -17,17 +18,20 @@ export interface FeedbackPrefill {
   visionImportId?: string
 }
 
-export function useFeedbackForm(prefill: FeedbackPrefill, onSent: () => void) {
+/** `rated`: a Feedback Prompt, where the criteria ratings can replace the message. */
+export function useFeedbackForm(prefill: FeedbackPrefill, rated: boolean, onSent: () => void) {
   const { t } = useI18n()
   const [topic, setTopic] = useState<FeedbackTopic | undefined>(prefill.topic)
   const [area, setArea] = useState<FeedbackArea | undefined>(prefill.area)
   const [body, setBody] = useState('')
-  const [rating, setRating] = useState<number | null>(null)
+  const [ratings, setRatings] = useState<FeedbackRatings>({})
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
 
   const needsArea = topic !== undefined && TOPICS_WITH_AREA.includes(topic)
-  const canSubmit = !sending && topic !== undefined && body.trim() !== '' && (!needsArea || !!area)
+  const hasRating = Object.values(ratings).some((value) => value != null)
+  const hasContent = body.trim() !== '' || (rated && hasRating)
+  const canSubmit = !sending && topic !== undefined && hasContent && (!needsArea || !!area)
 
   const changeTopic = (next: FeedbackTopic) => {
     setTopic(next)
@@ -42,8 +46,8 @@ export function useFeedbackForm(prefill: FeedbackPrefill, onSent: () => void) {
       await sendFeedback({
         topic,
         area: needsArea ? area : null,
-        body: body.trim(),
-        rating,
+        body: body.trim() || null,
+        ...(rated ? ratings : {}),
         season_id: prefill.seasonId ?? null,
         vision_import_id: prefill.visionImportId ?? null,
       })
@@ -63,14 +67,14 @@ export function useFeedbackForm(prefill: FeedbackPrefill, onSent: () => void) {
     topic,
     area,
     body,
-    rating,
+    ratings,
     error,
     needsArea,
     canSubmit,
     changeTopic,
     setArea,
     setBody,
-    setRating,
+    setRatings,
     submit,
   }
 }

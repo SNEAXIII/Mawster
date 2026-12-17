@@ -963,7 +963,8 @@ const en = {
       status: 'Status',
       date: 'Date',
       author: 'Author',
-      rating: 'Rating',
+      rating: 'Ratings',
+      averages: 'Averages over these filters',
       message: 'Message',
       visionImport: 'AI import {id}',
       loadError: 'Failed to load feedback.',
@@ -1127,7 +1128,12 @@ const en = {
     areaPlaceholder: 'Pick a part of the app',
     bodyLabel: 'Your message',
     bodyPlaceholder: 'Describe what happened or what you would like…',
-    ratingLabel: 'Your rating (optional)',
+    commentLabel: 'A comment? (optional)',
+    criteria: {
+      rating_ergonomics: 'Ease of use',
+      rating_speed: 'Speed',
+      rating_usefulness: 'Usefulness',
+    },
     submit: 'Send',
     sent: 'Thanks, your feedback was sent',
     ascensionHint:

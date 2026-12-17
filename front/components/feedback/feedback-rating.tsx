@@ -7,10 +7,16 @@ interface FeedbackRatingProps {
   value: number | null
   onChange: (value: number | null) => void
   label: string
+  dataCy: string
 }
 
 /** One to five stars; clicking the current value clears it. */
-export default function FeedbackRating({ value, onChange, label }: Readonly<FeedbackRatingProps>) {
+export default function FeedbackRating({
+  value,
+  onChange,
+  label,
+  dataCy,
+}: Readonly<FeedbackRatingProps>) {
   return (
     <div
       role='radiogroup'
@@ -24,7 +30,7 @@ export default function FeedbackRating({ value, onChange, label }: Readonly<Feed
           role='radio'
           aria-checked={value === star}
           aria-label={String(star)}
-          data-cy={`feedback-rating-${star}`}
+          data-cy={`${dataCy}-${star}`}
           onClick={() => onChange(value === star ? null : star)}
           className='rounded-sm p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
         >

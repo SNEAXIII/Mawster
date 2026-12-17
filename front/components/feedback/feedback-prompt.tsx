@@ -18,19 +18,21 @@ import {
   type FeedbackPrompt as Prompt,
 } from '@/app/services/feedback'
 import FeedbackForm from './feedback-form'
+import { checkedToday, markCheckedToday } from './feedback-prompt-check'
 
-/** Asks a signed-in Account for Feedback when a Feedback Prompt is due, once per page load. */
+/** Asks a signed-in Account for Feedback when a Feedback Prompt is due, checking once a day. */
 export default function FeedbackPrompt() {
   const { t } = useI18n()
   const { data: session } = useSession()
-  const signedIn = Boolean(session?.user && !session.error)
+  const userId = session?.user && !session.error ? session.user.id : null
   const [prompt, setPrompt] = useState<Prompt | null>(null)
 
   useEffect(() => {
-    if (!signedIn) return
+    if (userId === null || checkedToday(userId)) return
     let cancelled = false
     getFeedbackPrompt()
       .then(async (due) => {
+        markCheckedToday(userId)
         if (cancelled || due === null) return
         await markFeedbackPromptShown(due)
         if (!cancelled) setPrompt(due)
@@ -40,7 +42,7 @@ export default function FeedbackPrompt() {
     return () => {
       cancelled = true
     }
-  }, [signedIn])
+  }, [userId])
 
   if (prompt === null) return null
   const p = t.feedback.prompt

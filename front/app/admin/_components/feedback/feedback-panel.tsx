@@ -7,6 +7,7 @@ import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components
 import { useAdminFeedback } from '../../_viewmodels/use-admin-feedback'
 import FeedbackFilters from './feedback-filters'
 import FeedbackRow from './feedback-row'
+import FeedbackAverages from './feedback-averages'
 
 export default function FeedbackPanel({
   onStatusChange,
@@ -45,6 +46,7 @@ export default function FeedbackPanel({
         seasons={vm.seasons}
         onChange={vm.changeFilters}
       />
+      {vm.data && <FeedbackAverages averages={vm.data.averages} />}
       {vm.data?.items.length === 0 ? (
         <p
           className='text-sm text-muted-foreground'

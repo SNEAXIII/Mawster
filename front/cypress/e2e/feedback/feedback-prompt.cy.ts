@@ -25,12 +25,15 @@ describe('Feedback — the end-of-season prompt', () => {
       cy.apiLogin(user.user_id);
       cy.getByCy('feedback-prompt').should('be.visible').and('contain', 'Season 1');
       cy.getByCy('feedback-topic').should('not.exist');
-      cy.getByCy('feedback-body').type('Great season');
+      cy.getByCy('feedback-submit').should('be.disabled');
+      // The criteria alone are enough: the comment is optional.
+      cy.getByCy('feedback-rating_speed-4').click();
+      cy.getByCy('feedback-rating_usefulness-5').click();
       cy.getByCy('feedback-submit').click();
       cy.getByCy('feedback-prompt').should('not.exist');
 
       cy.navTo('/profile?tab=feedback');
-      cy.getByCy('my-feedback-item').should('contain', 'Great season');
+      cy.getByCy('my-feedback-item').should('contain', 'Speed 4').and('contain', 'Usefulness 5');
     });
   });
 
@@ -39,9 +42,25 @@ describe('Feedback — the end-of-season prompt', () => {
       cy.apiLogin(user.user_id);
       cy.getByCy('feedback-prompt-decline').click();
       cy.getByCy('feedback-prompt').should('not.exist');
+      // Forget today's local check so the reload asks the API again.
+      cy.window().then((win) => {
+        Object.keys(win.localStorage)
+          .filter((key) => key.startsWith('mawster.feedbackPrompt.'))
+          .forEach((key) => win.localStorage.removeItem(key));
+      });
       cy.reload();
       cy.wait('@realPrompt');
       cy.getByCy('feedback-prompt').should('not.exist');
+    });
+  });
+
+  it('asks the API once a day only', () => {
+    setupSeason('fb-daily', false).then((user) => {
+      cy.apiLogin(user.user_id);
+      cy.wait('@realPrompt');
+      cy.reload();
+      cy.getByCy('feedback-nav-entry').should('be.visible');
+      cy.get('@realPrompt.all').should('have.length', 1);
     });
   });
 

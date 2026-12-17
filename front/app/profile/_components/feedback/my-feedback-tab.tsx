@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { ErrorBanner } from '@/components/error-banner'
 import { FullPageSpinner } from '@/components/full-page-spinner'
 import FeedbackStatusBadge from '@/components/feedback/feedback-status-badge'
+import FeedbackRatingsSummary from '@/components/feedback/feedback-ratings-summary'
 import { getMyFeedback, type Feedback } from '@/app/services/feedback'
 
 /** The Account's own Feedback, newest first, with what became of each. */
@@ -54,9 +55,12 @@ export function MyFeedbackTab() {
               </span>
               <FeedbackStatusBadge status={item.status} />
             </div>
-            <p className='line-clamp-3 whitespace-pre-line text-sm text-muted-foreground'>
-              {item.body}
-            </p>
+            <FeedbackRatingsSummary ratings={item} />
+            {item.body && (
+              <p className='line-clamp-3 whitespace-pre-line text-sm text-muted-foreground'>
+                {item.body}
+              </p>
+            )}
           </CardContent>
         </Card>
       ))}

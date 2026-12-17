@@ -23,21 +23,23 @@ export const FEEDBACK_BODY_MAX_LENGTH = 2000
 
 export type FeedbackPromptKind = 'season_end' | 'onboarding_arrived' | 'onboarding_stuck'
 
-export interface FeedbackCreate {
+export const RATING_CRITERIA = ['rating_ergonomics', 'rating_speed', 'rating_usefulness'] as const
+export type RatingCriterion = (typeof RATING_CRITERIA)[number]
+export type FeedbackRatings = Partial<Record<RatingCriterion, number | null>>
+
+export interface FeedbackCreate extends FeedbackRatings {
   topic: FeedbackTopic
   area?: FeedbackArea | null
-  body: string
-  rating?: number | null
+  body?: string | null
   season_id?: string | null
   vision_import_id?: string | null
 }
 
-export interface Feedback {
+export interface Feedback extends FeedbackRatings {
   id: string
   topic: FeedbackTopic
   area: FeedbackArea | null
-  body: string
-  rating: number | null
+  body: string | null
   status: FeedbackStatus
   season_number: number | null
   vision_import_id: string | null
@@ -55,8 +57,15 @@ export interface AdminFeedback extends Feedback {
   author_login: string
 }
 
+export interface FeedbackRatingAverages {
+  ergonomics: number | null
+  speed: number | null
+  usefulness: number | null
+}
+
 export interface PaginatedFeedback {
   items: AdminFeedback[]
+  averages: FeedbackRatingAverages
   total: number
   page: number
   size: number

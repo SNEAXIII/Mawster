@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { FEEDBACK_STATUSES, type AdminFeedback, type FeedbackStatus } from '@/app/services/feedback'
+import FeedbackRatingsSummary from '@/components/feedback/feedback-ratings-summary'
 
 interface FeedbackRowProps {
   item: AdminFeedback
@@ -45,16 +46,20 @@ export default function FeedbackRow({ item, onOpen, onStatusChange }: Readonly<F
           <span className='text-muted-foreground'> · S{item.season_number}</span>
         )}
       </TableCell>
-      <TableCell className='text-xs'>{item.rating ?? '—'}</TableCell>
+      <TableCell>
+        <FeedbackRatingsSummary ratings={item} />
+      </TableCell>
       <TableCell className='max-w-md text-xs'>
-        <button
-          type='button'
-          onClick={toggle}
-          data-cy='admin-feedback-body'
-          className={cn('text-left whitespace-pre-line', !expanded && 'line-clamp-2')}
-        >
-          {item.body}
-        </button>
+        {item.body && (
+          <button
+            type='button'
+            onClick={toggle}
+            data-cy='admin-feedback-body'
+            className={cn('text-left whitespace-pre-line', !expanded && 'line-clamp-2')}
+          >
+            {item.body}
+          </button>
+        )}
         {item.vision_import_id && (
           <p className='mt-1 text-muted-foreground'>
             {t.admin.feedback.visionImport.replace('{id}', item.vision_import_id.slice(0, 8))}
