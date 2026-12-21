@@ -1,72 +1,26 @@
-from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
 
-from main import app
-from src.services.auth.DiscordAuthService import (
-    DISCORD_TOKEN_INVALID_EXCEPTION,
-    DiscordAuthService,
-)
-from src.utils.db import get_session
-from tests.utils import utils_client
-from tests.utils.utils_db import Session, get_test_session, reset_test_db
+from tests.utils.utils_db import Session, reset_test_db
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    # Discord is mocked by patching Python: nothing reaches the Rust process.
+    auth_dir = Path(__file__).parent / "endpoints" / "auth"
+    skip = pytest.mark.skip(reason="Discord mock is Python-only")
+    for item in items:
+        if auth_dir in item.path.parents:
+            item.add_marker(skip)
 
 
 @pytest.fixture(autouse=True)
-def reset_db() -> Iterator:
-    # Setup
+def reset_db() -> None:
     reset_test_db()
-    app.dependency_overrides[get_session] = get_test_session
-
-    # Test
-    yield
-
-    # Teardown
-    app.dependency_overrides.clear()
 
 
 @pytest_asyncio.fixture(scope="function")
 async def session():
     async with Session() as session:
         yield session
-
-
-@pytest_asyncio.fixture(scope="module", autouse=True)
-async def test_client_fixture():
-    """Provide a reusable `AsyncClient` to helpers via `tests.utils.utils_client._SHARED_CLIENT`.
-
-    This fixture is autouse so existing helpers keep working without changing tests.
-    """
-    async with AsyncClient(
-        transport=ASGITransport(app=app, raise_app_exceptions=False),
-        base_url="http://test",
-    ) as client:
-        # Import inside fixture to avoid import cycles at module import time
-
-        utils_client._SHARED_CLIENT = client
-
-        # Patch DiscordAuthService.verify_discord_token to avoid real network calls
-
-        original_verify = DiscordAuthService.verify_token
-
-        async def _fake_verify(cls, access_token: str):
-            # Fast deterministic behavior: empty token -> invalid, else return fake profile
-            if not access_token:
-                raise DISCORD_TOKEN_INVALID_EXCEPTION
-            return {
-                "id": 1,
-                "username": "testuser",
-                "email": "test@example.com",
-                "verified": True,
-            }
-
-        DiscordAuthService.verify_token = classmethod(_fake_verify)
-
-        try:
-            yield
-        finally:
-            # Restore original method and shared client
-            DiscordAuthService.verify_token = original_verify
-            utils_client._SHARED_CLIENT = None

@@ -7,6 +7,7 @@ import pytest
 # and nothing asserts on any of it. Silenced here rather than in `logging_config` because
 # the driver only ever runs under test — the app itself talks to PostgreSQL.
 logging.getLogger("aiosqlite").setLevel(logging.WARNING)
+logging.getLogger("faker").setLevel(logging.WARNING)
 
 from src.models.Base import utcnow  # noqa: E402 — must follow the logging setup above
 

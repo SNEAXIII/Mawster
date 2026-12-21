@@ -11,6 +11,8 @@ use crate::enums::role::Role;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccessClaims {
+    // ponytailtail CORRIGER CA C'est pas bon
+    #[serde(rename = "user_id")]
     pub sub: Uuid,
     pub role: Role,
     pub exp: i64,
@@ -19,6 +21,8 @@ pub struct AccessClaims {
 /// Carries token_payload but no privilege.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RefreshClaims {
+    // ponytailtail CORRIGER CA C'est pas bon
+    #[serde(rename = "user_id")]
     pub sub: Uuid,
     pub exp: i64,
 }
