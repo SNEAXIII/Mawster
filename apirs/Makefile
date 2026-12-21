@@ -12,6 +12,9 @@ endif
 
 # No ANSI colours: Windows PowerShell 5.1 prints the escape codes verbatim.
 
+# Cargo installs tooling binaries (sqlx-cli, cargo-nextest, cargo-llvm-cov) here.
+export PATH := $(HOME)/.cargo/bin:$(PATH)
+
 .PHONY: help tools db db-stop migrate migration migrate-info migrate-revert db-drop db-reset prepare sqlx-check dev dev-debug test integ coverage coverage-html lint fmt check ci
 .DEFAULT_GOAL := help
 
@@ -39,8 +42,8 @@ db: ## Start the dev (5402) and test (5403) PostgreSQL instances
 db-stop: ## Stop both instances, keep the data
 	$(COMPOSE) stop postgres-dev postgres-test
 
-SQLX := DATABASE_URL="$(DB_URL)" sqlx
-NEED_SQLX := command -v sqlx >/dev/null 2>&1 || { echo "sqlx-cli is missing -- run: make tools"; exit 1; }
+SQLX := DATABASE_URL="$(DB_URL)" cargo sqlx
+NEED_SQLX := command -v cargo sqlx >/dev/null 2>&1 || { echo "sqlx-cli is missing -- run: make tools"; exit 1; }
 
 migrate: ## Create mawster_rs if absent and apply apirs/migrations
 	@$(NEED_SQLX)
