@@ -9,6 +9,7 @@ import argparse
 import html
 import json
 import os
+import uuid
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -73,7 +74,7 @@ def index_page() -> str:
         confidences = [card["confidence"] for r in done for _, card in r["cells"]]
         stats = summary(confidences, sum(r["missing_cells"] for r in done), len(jobs) - len(done))
         rows.append(
-            f"<tr><td><a href='/i/{import_id}'>{min(o['LastModified'] for o in objs):%Y-%m-%d %H:%M} UTC</a></td>"
+            f"<tr><td><a href='/i/{html.escape(import_id)}'>{min(o['LastModified'] for o in objs):%Y-%m-%d %H:%M} UTC</a></td>"
             f"<td>{len(screens)} screen(s)</td><td style='padding:6px 0'>{stats}</td></tr>"
         )
     return f"{STYLE}<h2>Imports</h2><table>{''.join(rows)}</table>{'' if rows else 'Nothing left.'}"
@@ -81,7 +82,7 @@ def index_page() -> str:
 
 def screen_block(n: int, prefix: str) -> tuple[str, list[float], int, bool]:
     """One screen's HTML, plus its confidences, missing cells and whether it failed."""
-    img = f"<img style='max-width:100%;margin-top:8px' src='/{prefix}/screen.png'>"
+    img = f"<img style='max-width:100%;margin-top:8px' src='/{html.escape(prefix)}/screen.png'>"
     try:
         result = read_result(f"{prefix}/result.json")
     except s3.exceptions.NoSuchKey:
@@ -121,14 +122,33 @@ def import_page(import_id: str) -> str:
     )
 
 
+def parse_ids(parts: list[str]) -> list[str] | None:
+    """Each part as a canonical UUID, or None if one is not: keys are rebuilt, never echoed."""
+    try:
+        return [str(uuid.UUID(part)) for part in parts]
+    except ValueError:
+        return None
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        path = self.path.strip("/")
-        if path.startswith("imports/") and path.endswith("/screen.png"):
-            body, kind = s3.get_object(Bucket=BUCKET, Key=path)["Body"].read(), "image/png"
-        else:
-            page = import_page(path[2:]) if path.startswith("i/") else index_page()
-            body, kind = page.encode(), "text/html; charset=utf-8"
+        parts = self.path.strip("/").split("/")
+        body, kind = None, "text/html; charset=utf-8"
+        if parts == [""]:
+            body = index_page().encode()
+        elif len(parts) == 2 and parts[0] == "i" and (ids := parse_ids(parts[1:])):
+            body = import_page(ids[0]).encode()
+        elif (
+            len(parts) == 4
+            and parts[0] == "imports"
+            and parts[3] == "screen.png"
+            and (ids := parse_ids(parts[1:3]))
+        ):
+            key = f"imports/{ids[0]}/{ids[1]}/screen.png"
+            body, kind = s3.get_object(Bucket=BUCKET, Key=key)["Body"].read(), "image/png"
+        if body is None:
+            self.send_error(404)
+            return
         self.send_response(200)
         self.send_header("Content-Type", kind)
         self.end_headers()
