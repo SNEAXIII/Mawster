@@ -52,7 +52,7 @@ from src.models.war.WarPrefightAttacker import WarPrefightAttacker
 from src.models.war.WarSynergyAttacker import WarSynergyAttacker
 from src.utils.email_hash import hash_email
 
-fake = Faker(locale="en")
+fake = Faker(locale="en_US")
 NOW = utcnow()
 
 GAME_PSEUDOS = [

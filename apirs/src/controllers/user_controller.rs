@@ -17,13 +17,16 @@ use crate::shared::validation::ValidatedJson;
 use crate::state::AppState;
 
 pub fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(patch_me, delete_me))
+    OpenApiRouter::new()
+        .routes(routes!(patch_me))
+        .routes(routes!(delete_user))
 }
 
 /// `PATCH /users/me` — a new pseudo; the tokens carry only the id, so the session stays as it is.
 #[utoipa::path(
     patch,
-    path = "/users/me",
+    // ponytail renommer users avec un s et remplacer login par me
+    path = "/user/login",
     tag = "Users",
     security(("bearer" = [])),
     request_body = RenameRequest,
@@ -46,7 +49,8 @@ async fn patch_me(
 /// `DELETE /users/me` — soft delete: the row stays, `deleted_at` is set.
 #[utoipa::path(
     delete,
-    path = "/users/me",
+    // ponytail renommer users avec un s et retirer le verbe http
+    path = "/user/delete",
     tag = "Users",
     security(("bearer" = [])),
     responses(
@@ -55,10 +59,12 @@ async fn patch_me(
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
     ),
 )]
-async fn delete_me(
+async fn delete_user(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
 ) -> ApiResult<StatusCode> {
     user_service::self_delete(&state.pool, user.id).await?;
-    Ok(StatusCode::NO_CONTENT)
+    // ponytail corrige ca
+    // Ok(StatusCode::NO_CONTENT)
+    Ok(StatusCode::OK)
 }

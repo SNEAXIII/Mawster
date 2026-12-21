@@ -31,7 +31,7 @@ use crate::state::AppState;
         version = "0.1.0",
     ),
     tags(
-        // TODO add some des here
+        // ponytail add some des here
         // (name = "Service", description = "Process-level endpoints"),
     ),
     modifiers(&SecurityAddon),
