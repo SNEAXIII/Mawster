@@ -28,6 +28,7 @@ from src.dto.alliance.war.dto_war import (
 )
 from src.dto.mixins import ChampionIdentity, ChampionRef, RosterEntryInput, SagaRoles
 from src.enums.AttackPreference import AttackPreference
+from src.game_types import MAX_ASCENSION
 
 CHAMPION_IDENTITY_FIELDS = {"champion_name", "champion_class", "image_url"}
 SAGA_FIELDS = {"is_saga_attacker", "is_saga_defender"}
@@ -113,7 +114,7 @@ class TestRosterEntryInput:
     @pytest.mark.parametrize("dto", [ChampionUserCreateRequest, ChampionUserBulkEntry])
     def test_request_keeps_its_bounds(self, dto):
         """Unlike the response mixins, an input mixin must still reject bad values."""
-        payload = _roster_payload(dto, ascension=3)
+        payload = _roster_payload(dto, ascension=MAX_ASCENSION + 1)
         with pytest.raises(ValueError, match="ascension"):
             dto.model_validate(payload)
 
