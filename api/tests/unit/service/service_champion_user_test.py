@@ -5,6 +5,7 @@ import uuid
 import pytest
 from fastapi import HTTPException
 
+from src.game_types import MAX_ASCENSION
 from src.models.champion.Champion import Champion
 from src.models.champion.ChampionUser import ChampionUser
 from src.models.user.GameAccount import GameAccount
@@ -442,7 +443,7 @@ class TestValidateAscension:
         champion = _make_champion()
         champion.is_ascendable = True
         with pytest.raises(HTTPException) as exc:
-            ChampionUserService._validate_ascension(3, champion)
+            ChampionUserService._validate_ascension(MAX_ASCENSION + 1, champion)
         assert exc.value.status_code == 400
 
     def test_not_ascendable_forces_zero(self):
@@ -498,7 +499,7 @@ class TestAscendChampion:
         champion = _make_champion()
         champion.is_ascendable = True
         entry = _make_champion_user(rarity="7r5")
-        entry.ascension = 2
+        entry.ascension = MAX_ASCENSION
         session.get.return_value = champion
 
         with pytest.raises(HTTPException) as exc:

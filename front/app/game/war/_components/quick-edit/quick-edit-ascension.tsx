@@ -4,6 +4,7 @@ import { useI18n } from '@/app/i18n'
 import LabeledSlider from '@/components/labeled-slider'
 import AscensionRequestButton from '@/components/ascension-request-button'
 import type { Champion } from '@/app/services/champions'
+import { MAX_ASCENSION } from '@/app/services/roster'
 import { cn } from '@/app/lib/utils'
 import type { Draft } from './quick-edit-logic'
 
@@ -42,7 +43,7 @@ export default function QuickEditAscension({
   // Hidden, not removed, so the columns of every row stay aligned.
   return (
     <LabeledSlider
-      max={2}
+      max={MAX_ASCENSION}
       value={[ascension]}
       onChange={([next]) => value && onEdit({ ...value, ascension: next })}
       format={(a) => (a === 0 ? t.game.war.ascensionNone : `A${a}`)}

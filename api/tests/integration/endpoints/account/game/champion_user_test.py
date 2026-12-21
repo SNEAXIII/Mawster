@@ -7,6 +7,7 @@ import pytest
 from main import app
 from src.enums.AttackPreference import AttackPreference
 from src.enums.Roles import Roles
+from src.game_types import MAX_ASCENSION
 from src.models.alliance.AllianceVisitor import AllianceVisitor
 from src.models.champion.ChampionUser import ChampionUser
 from src.utils.db import get_session
@@ -1216,21 +1217,17 @@ class TestAscendChampion:
 
     @pytest.mark.asyncio
     async def test_ascend_max_returns_400(self):
-        """Ascension at 2 → 400."""
+        """Ascension at MAX_ASCENSION → 400."""
         await push_one_user()
         acc = await push_game_account(user_id=USER_ID, game_pseudo=GAME_PSEUDO)
         champ = await push_champion("Hercules", "Cosmic", is_ascendable=True)
         entry = await _push_champion_user(acc.id, champ.id, "7r5")
 
-        # Ascend to 2
-        await execute_patch_request(
-            f"{CHAMPION_USERS_ROUTE}/{entry.id}/ascend", {}, headers=HEADERS
-        )
-        await execute_patch_request(
-            f"{CHAMPION_USERS_ROUTE}/{entry.id}/ascend", {}, headers=HEADERS
-        )
+        for _ in range(MAX_ASCENSION):
+            await execute_patch_request(
+                f"{CHAMPION_USERS_ROUTE}/{entry.id}/ascend", {}, headers=HEADERS
+            )
 
-        # Third ascend should fail
         response = await execute_patch_request(
             f"{CHAMPION_USERS_ROUTE}/{entry.id}/ascend", {}, headers=HEADERS
         )

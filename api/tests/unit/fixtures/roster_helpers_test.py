@@ -39,8 +39,7 @@ def test_ascension_can_be_nonzero_for_ascendable_high_rank():
         for slot in range(60)
         for idx in range(10)
     }
-    assert values <= {0, 1, 2}
-    assert values & {1, 2}  # at least some ascension applied
+    assert values == {0, 1, 2, 3}
 
 
 def test_signature_in_catalogue_values():
