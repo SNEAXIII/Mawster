@@ -30,12 +30,12 @@
         "name": "role",
         "type_info": {
           "Custom": {
-            "name": "user_role",
+            "name": "role",
             "kind": {
               "Enum": [
-                "super_admin",
-                "admin",
-                "user"
+                "SUPER_ADMIN",
+                "ADMIN",
+                "USER"
               ]
             }
           }
