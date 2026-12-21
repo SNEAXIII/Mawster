@@ -1,3 +1,5 @@
+[common]
+"database-url-var" = "DATABASE_URL"
 # The Postgres enum is `roles` (Alembic owns the schema): the macros type-check it without `as _`.
 [macros.type-overrides]
 'role' = "crate::enums::role::Role"
