@@ -530,6 +530,15 @@ const en = {
       sagaDefenderFilter: 'Saga Defender',
       notPreferredFilter: 'Not Preferred',
       rankFilter: 'Rank',
+      diversity: {
+        button: 'Diversity',
+        title: 'Defense diversity',
+        modeAlliance: 'Alliance',
+        modeGroup: 'Group',
+        groupSubtitle: 'Battlegroup {bg}',
+        empty: 'No defender placed on the active plans.',
+        noActivePlan: 'No active plan for this Battlegroup.',
+      },
       rankThreshold: {
         rank: 'Rank threshold',
         ascension: 'Ascension threshold',
