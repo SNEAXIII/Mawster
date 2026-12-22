@@ -1,6 +1,7 @@
 'use client'
 
-import { useMemo, useState, useEffect } from 'react'
+import { useMemo, useState, useEffect, useRef } from 'react'
+import { toast } from 'sonner'
 import { useI18n } from '@/app/i18n'
 import AllianceRankingChart from './alliance-ranking-chart'
 import type { PlayerSeasonStats } from '@/app/services/statistics'
@@ -25,6 +26,12 @@ import { ChampionDetailModal } from '@/app/components/statistics/champion-detail
 import { useChampionStats } from '../_viewmodels/use-champion-stats'
 import { useAllianceSeasonHistory } from '../_viewmodels/use-alliance-season-history'
 import { isOneOf } from '@/app/lib/utils'
+import { useImageExport } from '@/hooks/use-image-export'
+import {
+  StatisticsExportButton,
+  StatisticsExportFrame,
+  statisticsExportFilename,
+} from './statistics-export'
 
 interface AllianceStatisticsTabProps {
   alliances: AllianceWithVisitorFlag[]
@@ -80,6 +87,8 @@ export default function AllianceStatisticsTab({
   const [memberFilter, setMemberFilter] = useState<MemberFilter>('current')
   const [sortField, setSortField] = useState<SortField>('ratio')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
+  const { exporting, exportImage } = useImageExport()
+  const exportRef = useRef<HTMLDivElement>(null)
 
   const {
     selectedGameAccountId,
@@ -146,6 +155,17 @@ export default function AllianceStatisticsTab({
     return seasons.find((season) => season.id === id)?.number ?? null
   }, [seasons, selectedSeasonId])
 
+  const handleExport = async () => {
+    try {
+      await exportImage(
+        exportRef,
+        statisticsExportFilename(selectedAlliance?.name ?? '', displayedSeasonNumber)
+      )
+    } catch (error) {
+      toast.error(stat.exportImageError.replace('{error}', (error as Error).message))
+    }
+  }
+
   const selectedPlayer = useMemo(
     () => seasonStats.find((s) => s.id === selectedGameAccountId) ?? null,
     [seasonStats, selectedGameAccountId]
@@ -172,6 +192,7 @@ export default function AllianceStatisticsTab({
     return 'ready'
   }
   const statsView = resolveStatsView()
+  const hasCurrentMember = filteredStats.some((r) => r.is_current_member)
 
   return (
     <div className='flex flex-col gap-4'>
@@ -226,6 +247,12 @@ export default function AllianceStatisticsTab({
         >
           {stat.seasonWars.open}
         </Button>
+
+        <StatisticsExportButton
+          onClick={handleExport}
+          disabled={exporting || statsView !== 'ready' || !hasCurrentMember}
+          exporting={exporting}
+        />
       </div>
 
       <CollapsibleSection
@@ -383,14 +410,30 @@ export default function AllianceStatisticsTab({
                   {stat.noFilteredResults}
                 </p>
               ) : (
-                <AllianceStatsTable
-                  rows={filteredStats}
-                  sortField={sortField}
-                  sortDir={sortDir}
-                  onSort={toggleSort}
-                  selectedId={selectedGameAccountId}
-                  onRowClick={handleRowClick}
-                />
+                <StatisticsExportFrame
+                  exporting={exporting}
+                  exportRef={exportRef}
+                  allianceTag={selectedAlliance?.tag ?? ''}
+                  allianceName={selectedAlliance?.name ?? ''}
+                  modeLabel={
+                    displayedSeasonNumber === null
+                      ? stat.tabLabel
+                      : stat.exportModeLabel.replace('{number}', String(displayedSeasonNumber))
+                  }
+                  opponentName={wars.find((w) => w.id === selectedWarId)?.opponent_name}
+                  bg={/^\d$/.test(selectedGroup) ? Number(selectedGroup) : undefined}
+                >
+                  <AllianceStatsTable
+                    rows={
+                      exporting ? filteredStats.filter((r) => r.is_current_member) : filteredStats
+                    }
+                    sortField={sortField}
+                    sortDir={sortDir}
+                    onSort={toggleSort}
+                    selectedId={selectedGameAccountId}
+                    onRowClick={handleRowClick}
+                  />
+                </StatisticsExportFrame>
               )}
             </div>
 
