@@ -1674,7 +1674,7 @@ export function setupVisitorScenario(prefix: string): Cypress.Chainable<{
 }
 
 // The owner invites the account as a Visitor, and the Visitor accepts.
-function joinAsVisitor(ownerToken: string, visitorToken: string, allianceId: string, visitorAccId: string) {
+export function joinAsVisitor(ownerToken: string, visitorToken: string, allianceId: string, visitorAccId: string) {
   return cy
     .request({
       method: 'POST',
