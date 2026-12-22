@@ -6,12 +6,18 @@ import pytest
 from sqlmodel import col, select
 
 from main import app
+from src.enums.SeasonFormat import SeasonFormat
+from src.Messages.alliance_messages import CANNOT_CLEAR_OWN_DEFENSE
 from src.models.alliance.DefensePlan import DefensePlan, DefensePlanNode
 from src.models.Base import utcnow
 from src.models.champion.RequestedUpgrade import RequestedUpgrade
 from src.models.user.GameAccount import GameAccount
 from src.utils.db import get_session
-from tests.integration.endpoints.setup.defense_setup import push_plan, push_plan_node
+from tests.integration.endpoints.setup.defense_setup import (
+    push_plan,
+    push_plan_node,
+    setup_defense_bg,
+)
 from tests.integration.endpoints.setup.game_setup import (
     push_alliance_with_owner,
     push_champion,
@@ -325,6 +331,93 @@ class TestRemoveMemberReleasesDefense:
         assert await _node_players(session, alliance.id) == {member_node.id: None}
         assert await _node_players(session, other_alliance.id) == {
             other_node.id: other_node.champion_user_id
+        }
+
+
+class TestRemoveMemberClearsDefense:
+    """A kick with `clear_defense` empties the member's nodes, Champion and all."""
+
+    @pytest.mark.asyncio
+    async def test_owner_kick_clears_member_nodes_in_every_battlegroup(self, session):
+        await _setup_2_users()
+        alliance, owner = await push_alliance_with_owner(user_id=USER_ID)
+        member = await push_member(alliance, user_id=USER2_ID, game_pseudo=GAME_PSEUDO_2)
+        owner_node = await _push_placement(alliance, owner, 1, "Spider-Man")
+        await _push_placement(alliance, member, 2, "Wolverine")
+        await _push_placement(alliance, member, 3, "Iron Man", battlegroup=2)
+
+        response = await execute_delete_request(
+            f"{ENDPOINT}/{alliance.id}/members/{member.id}?clear_defense=true",
+            headers=HEADERS_USER1,
+        )
+        assert response.status_code == 200
+        assert await _node_players(session, alliance.id) == {
+            owner_node.id: owner_node.champion_user_id,
+        }
+
+    @pytest.mark.asyncio
+    async def test_officer_kick_clears_member_nodes(self, session):
+        await _setup_2_users()
+        alliance, owner = await push_alliance_with_owner(user_id=USER_ID)
+        officer = await push_member(alliance, user_id=USER2_ID, game_pseudo=GAME_PSEUDO_2)
+        await push_officer(alliance, officer)
+        u3 = get_generic_user(login="user3", email=USER3_EMAIL)
+        u3.id = uuid.uuid4()
+        u3.discord_id = "discord_789"
+        await load_objects([u3])
+        regular = await push_member(alliance, user_id=u3.id, game_pseudo=GAME_PSEUDO_3)
+        owner_node = await _push_placement(alliance, owner, 1, "Spider-Man")
+        await _push_placement(alliance, regular, 2, "Wolverine")
+
+        response = await execute_delete_request(
+            f"{ENDPOINT}/{alliance.id}/members/{regular.id}?clear_defense=true",
+            headers=HEADERS_USER2,
+        )
+        assert response.status_code == 200
+        assert await _node_players(session, alliance.id) == {
+            owner_node.id: owner_node.champion_user_id,
+        }
+
+    @pytest.mark.asyncio
+    async def test_active_plan_with_every_remaining_member_at_cap_stays_active_and_validated(
+        self,
+    ):
+        bg = await setup_defense_bg()
+        plan = await push_plan(bg.alliance.id, fmt=SeasonFormat.BIG_THING, active=True)
+        await push_plan_node(plan, 1, bg.owner_spider)
+        await push_plan_node(plan, 2, bg.member_iron_man)
+        plan_route = f"{ENDPOINT}/{bg.alliance.id}/defense/plans/{plan.id}"
+        before = (await execute_get_request(plan_route, headers=HEADERS_USER1)).json()
+        assert before["state"] == "validated"
+
+        response = await execute_delete_request(
+            f"{ENDPOINT}/{bg.alliance.id}/members/{bg.member.id}?clear_defense=true",
+            headers=HEADERS_USER1,
+        )
+        assert response.status_code == 200
+        body = (await execute_get_request(plan_route, headers=HEADERS_USER1)).json()
+        assert [n["node_number"] for n in body["nodes"]] == [1]
+        assert (body["is_active"], body["state"]) == (True, "validated")
+
+    @pytest.mark.asyncio
+    async def test_member_leaving_cannot_clear_own_defense(self, session):
+        await _setup_2_users()
+        alliance, _owner = await push_alliance_with_owner(user_id=USER_ID)
+        member = await push_member(alliance, user_id=USER2_ID, game_pseudo=GAME_PSEUDO_2)
+        member_node = await _push_placement(alliance, member, 1, "Wolverine")
+
+        response = await execute_delete_request(
+            f"{ENDPOINT}/{alliance.id}/members/{member.id}?clear_defense=true",
+            headers=HEADERS_USER2,
+        )
+        assert response.status_code == 403
+        assert response.json()["message"] == CANNOT_CLEAR_OWN_DEFENSE
+        alliance_of_member = (
+            await session.exec(select(GameAccount.alliance_id).where(GameAccount.id == member.id))
+        ).one()
+        assert alliance_of_member == alliance.id
+        assert await _node_players(session, alliance.id) == {
+            member_node.id: member_node.champion_user_id,
         }
 
 

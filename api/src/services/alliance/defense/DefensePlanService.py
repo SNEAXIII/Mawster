@@ -50,6 +50,23 @@ async def _drop_players(session: SessionDep, nodes: Sequence[DefensePlanNode]) -
     await session.flush()
 
 
+async def _member_nodes(
+    session: SessionDep, alliance_id: uuid.UUID, game_account_id: uuid.UUID
+) -> Sequence[DefensePlanNode]:
+    """Every node of the Alliance's plans that holds one of the Player's Roster Entries."""
+    return (
+        await session.exec(
+            select(DefensePlanNode)
+            .join(DefensePlan, col(DefensePlan.id) == DefensePlanNode.plan_id)
+            .join(ChampionUser, col(ChampionUser.id) == DefensePlanNode.champion_user_id)
+            .where(
+                DefensePlan.alliance_id == alliance_id,
+                ChampionUser.game_account_id == game_account_id,
+            )
+        )
+    ).all()
+
+
 class DefensePlanService:
     @staticmethod
     async def get_plan(
@@ -132,18 +149,19 @@ class DefensePlanService:
         session: SessionDep, alliance_id: uuid.UUID, game_account_id: uuid.UUID
     ) -> int:
         """Drop the Player from every node they hold, keeping the Champion. Flushes, never commits."""
-        nodes = (
-            await session.exec(
-                select(DefensePlanNode)
-                .join(DefensePlan, col(DefensePlan.id) == DefensePlanNode.plan_id)
-                .join(ChampionUser, col(ChampionUser.id) == DefensePlanNode.champion_user_id)
-                .where(
-                    DefensePlan.alliance_id == alliance_id,
-                    ChampionUser.game_account_id == game_account_id,
-                )
-            )
-        ).all()
+        nodes = await _member_nodes(session, alliance_id, game_account_id)
         await _drop_players(session, nodes)
+        return len(nodes)
+
+    @staticmethod
+    async def clear_member(
+        session: SessionDep, alliance_id: uuid.UUID, game_account_id: uuid.UUID
+    ) -> int:
+        """Delete every node the Player holds, Champion and all. Flushes, never commits."""
+        nodes = await _member_nodes(session, alliance_id, game_account_id)
+        for node in nodes:
+            await session.delete(node)
+        await session.flush()
         return len(nodes)
 
     @staticmethod
