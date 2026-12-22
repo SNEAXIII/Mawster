@@ -3,6 +3,20 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.9.0](https://github.com/SNEAXIII/Mawster/compare/v3.8.0...v3.9.0) (2026-12-21)
+
+
+### Added
+
+* ascension up to A4, vision reads A3 ([0c2a013](https://github.com/SNEAXIII/Mawster/commit/0c2a013b99bacdb49edf898ed83f5de9dffe3bfd))
+
+## [3.8.0](https://github.com/SNEAXIII/Mawster/compare/v3.7.0...v3.8.0) (2026-12-16)
+
+
+### Added
+
+* confirm the fight flags that change ratios, and keep a fight's status consistent ([48e85ff](https://github.com/SNEAXIII/Mawster/commit/48e85ff6115f8096a2e5822dbfe33ab8b3d2e61d))
+
 ## [3.7.0](https://github.com/SNEAXIII/Mawster/compare/v3.6.0...v3.7.0) (2026-12-09)
 
 

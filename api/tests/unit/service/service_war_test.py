@@ -6,6 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from src.dto.alliance.war.dto_war import WarPlacementCreateRequest, WarSynergyCreateRequest
+from src.game_types import MAX_ASCENSION
 
 # ─── WarPlacementCreateRequest validation ─────────────────
 
@@ -135,7 +136,7 @@ class TestWarPlacementCreateRequest:
         )
         assert req.ascension == 2
 
-    def test_ascension_above_2_raises(self):
+    def test_ascension_above_max_raises(self):
         champion_id = uuid.uuid4()
 
         with pytest.raises(ValidationError):
@@ -144,7 +145,7 @@ class TestWarPlacementCreateRequest:
                 champion_id=champion_id,
                 stars=7,
                 rank=3,
-                ascension=3,
+                ascension=MAX_ASCENSION + 1,
             )
 
 

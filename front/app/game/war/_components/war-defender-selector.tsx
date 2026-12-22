@@ -7,7 +7,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { SearchInput } from '@/components/search-input'
 import ChampionPortrait from '@/components/champion-portrait'
 import { cn } from '@/app/lib/utils'
-import { RARITIES, RARITY_LABELS, rarityIndex, shortenChampionName } from '@/app/services/roster'
+import {
+  MAX_ASCENSION,
+  RARITIES,
+  RARITY_LABELS,
+  rarityIndex,
+  shortenChampionName,
+} from '@/app/services/roster'
 import { parseRarity } from '@/app/game/defense/_components/defense-utils'
 import { getClassColors } from '@/app/lib/champion-class'
 import type { Champion } from '@/app/services/champions'
@@ -267,7 +273,7 @@ export default function WarDefenderSelector({
                 title={<span className='text-sm font-medium'>{t.game.war.rarity}</span>}
               />
               <LabeledSlider
-                max={2}
+                max={MAX_ASCENSION}
                 value={[placedAscension]}
                 onChange={([a]) => setAscension(a)}
                 format={(a) => (a === 0 ? t.game.war.ascensionNone : `A${a}`)}

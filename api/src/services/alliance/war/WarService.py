@@ -23,6 +23,7 @@ from src.dto.alliance.war.dto_war import (
     WarResponse,
     WarSynergyResponse,
 )
+from src.enums.FightStatus import FightStatus
 from src.enums.SeasonFormat import SeasonFormat
 from src.enums.UnrecordedReason import UnrecordedReason
 from src.enums.WarStatus import WarStatus
@@ -46,6 +47,7 @@ from src.Messages.war_messages import (
     CHAMPION_NOT_IN_ALLIANCE_BG,
     CHAMPION_USER_NOT_FOUND,
     COMBAT_COMPLETED_LOCKED,
+    FIGHT_NOT_DONE_BLOCKS_COMPLETION,
     FIGHT_NOT_DONE_CONFLICT,
     KO_COUNT_NO_ASSIST_ASSIGNED,
     KO_COUNT_NO_ATTACKER_ASSIGNED,
@@ -429,13 +431,7 @@ class WarService:
         node_count = for_format(await cls._war_format(session, war)).node_count
         handled = cast(
             case(
-                (
-                    or_(
-                        col(WarDefensePlacement.is_combat_completed),
-                        col(WarDefensePlacement.is_fight_not_done),
-                    ),
-                    1,
-                ),
+                (col(WarDefensePlacement.fight_status) != FightStatus.PENDING, 1),
                 else_=0,
             ),
             Integer,
@@ -551,7 +547,7 @@ class WarService:
 
     @staticmethod
     def _assert_not_completed(placement: WarDefensePlacement) -> None:
-        if placement.is_combat_completed:
+        if placement.fight_status == FightStatus.COMPLETED:
             raise HTTPException(status.HTTP_409_CONFLICT, COMBAT_COMPLETED_LOCKED)
 
     @classmethod
@@ -712,7 +708,7 @@ class WarService:
                     WarDefensePlacement.war_id == war_id,
                     WarDefensePlacement.battlegroup == battlegroup,
                     col(WarDefensePlacement.attacker_champion_user_id).isnot(None),
-                    col(WarDefensePlacement.is_combat_completed).is_(False),
+                    col(WarDefensePlacement.fight_status) != FightStatus.COMPLETED,
                 )
             )
         ).all()
@@ -1372,7 +1368,13 @@ class WarService:
         placement = await cls._require_placement(session, war_id, battlegroup, node_number)
         if placement.attacker_champion_user_id is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, NO_ATTACKER_ASSIGNED_ON_NODE)
-        placement.is_combat_completed = not placement.is_combat_completed
+        if placement.fight_status == FightStatus.NOT_DONE:
+            raise HTTPException(status.HTTP_409_CONFLICT, FIGHT_NOT_DONE_BLOCKS_COMPLETION)
+        placement.fight_status = (
+            FightStatus.PENDING
+            if placement.fight_status == FightStatus.COMPLETED
+            else FightStatus.COMPLETED
+        )
         await session.commit()
         return await cls._placement_response(session, placement.id)
 
@@ -1386,9 +1388,10 @@ class WarService:
                 status.HTTP_422_UNPROCESSABLE_CONTENT, NO_ATTACKER_ASSIGNED_FOR_FLAG
             )
         cls._assert_not_completed(placement)
-        if not placement.is_fight_not_done and placement.is_planning_error:
+        not_done = placement.fight_status == FightStatus.NOT_DONE
+        if not not_done and placement.is_planning_error:
             raise HTTPException(status.HTTP_409_CONFLICT, PLANNING_ERROR_CONFLICT)
-        placement.is_fight_not_done = not placement.is_fight_not_done
+        placement.fight_status = FightStatus.PENDING if not_done else FightStatus.NOT_DONE
         await session.commit()
         await FightRecordService.sync_node(session, placement.id)
         return await cls._placement_response(session, placement.id)
@@ -1398,7 +1401,7 @@ class WarService:
         cls, session: SessionDep, war_id: uuid.UUID, battlegroup: int, node_number: int
     ) -> WarPlacementResponse:
         placement = await cls._require_placement(session, war_id, battlegroup, node_number)
-        if not placement.is_planning_error and placement.is_fight_not_done:
+        if not placement.is_planning_error and placement.fight_status == FightStatus.NOT_DONE:
             raise HTTPException(status.HTTP_409_CONFLICT, FIGHT_NOT_DONE_CONFLICT)
         placement.is_planning_error = not placement.is_planning_error
         await session.commit()

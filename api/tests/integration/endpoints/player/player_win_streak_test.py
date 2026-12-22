@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from main import app
+from src.enums.FightStatus import FightStatus
 from src.enums.SeasonStatus import SeasonStatus
 from src.enums.WarStatus import WarStatus
 from src.models.war.Season import Season
@@ -132,7 +133,7 @@ class TestWinStreakFlags:
         data = await _setup()
         war = await _war(data)
         await _fight(data, war, 1)
-        await _fight(data, war, 2, is_fight_not_done=True)
+        await _fight(data, war, 2, fight_status=FightStatus.NOT_DONE)
         await _fight(data, war, 3)
         assert await _streak(data) == 1
 
@@ -156,9 +157,9 @@ class TestWinStreakFlags:
     async def test_combat_completed_flag_changes_nothing(self):
         data = await _setup()
         war = await _war(data)
-        await _fight(data, war, 1, is_combat_completed=True)
-        await _fight(data, war, 2, ko_count=1, is_combat_completed=True)
-        await _fight(data, war, 3, is_combat_completed=False)
+        await _fight(data, war, 1, fight_status=FightStatus.COMPLETED)
+        await _fight(data, war, 2, ko_count=1, fight_status=FightStatus.COMPLETED)
+        await _fight(data, war, 3, fight_status=FightStatus.PENDING)
         assert await _streak(data) == 1
 
 

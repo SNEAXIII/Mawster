@@ -46,6 +46,20 @@ describe('Alliance Statistics – Players, members & perspective', () => {
     });
   });
 
+  it('underlines the ratio only of a player with a not-fought fight', () => {
+    withWarScenarioTwoPlayers('stat-nf', 'Enemy').then(
+      ({ ownerToken, ownerUserId, ownerAccId, allianceId, memberAccId, champId, cuOwnerId, cuMemberId, warId }) => {
+        addStatsForPlayer(ownerToken, allianceId, warId, champId, cuOwnerId, 10, 0);
+        addStatsForPlayer(ownerToken, allianceId, warId, champId, cuMemberId, 11, 0);
+        cy.apiToggleFightNotDone(ownerToken, allianceId, warId, 1, 10);
+        cy.apiEndWar(ownerToken, allianceId, warId, true, 10);
+        openStatsAs(ownerUserId);
+        cy.getByCy(`ratio-not-fought-${ownerAccId}`).should('have.class', 'decoration-dotted');
+        cy.getByCy(`ratio-not-fought-${memberAccId}`).should('not.exist');
+      },
+    );
+  });
+
   // ── Member filter ─────────────────────────────────────────────────────────
 
   it('hides former member by default and shows them with all-members filter', () => {

@@ -11,7 +11,7 @@ import LabeledSlider from '@/components/labeled-slider'
 import { SearchInput } from '@/components/search-input'
 import { CollapsibleSection } from '@/components/collapsible-section'
 import { getChampionImageUrl } from '@/app/services/champions'
-import { type RosterEntry, RARITIES, RARITY_LABELS } from '@/app/services/roster'
+import { type RosterEntry, MAX_ASCENSION, RARITIES, RARITY_LABELS } from '@/app/services/roster'
 import { MAX_SIGNATURE } from '@/components/roster/roster-filters'
 import { useAddChampionForm } from '@/hooks/use-add-champion-form'
 
@@ -220,7 +220,7 @@ export default function AddChampionForm({
               <LabeledSlider
                 title={<Label>Ascension</Label>}
                 className={FORM_SLIDER}
-                max={2}
+                max={MAX_ASCENSION}
                 value={[ascension]}
                 onChange={([level]) => setAscension(level)}
                 format={(level) => (level === 0 ? 'None' : `A${level}`)}

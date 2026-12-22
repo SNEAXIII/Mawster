@@ -13,6 +13,7 @@ from src.dto.mixins import (
     WarCoords,
 )
 from src.enums.AttackPreference import AttackPreference
+from src.enums.FightStatus import FightStatus
 from src.enums.SeasonFormat import SeasonFormat
 from src.enums.UnrecordedReason import UnrecordedReason
 from src.enums.WarBoost import WarBoost
@@ -117,8 +118,7 @@ class WarPlacementResponse(WarCoords, ChampionRef, SagaRoles):
     note_id: uuid.UUID | None = None
     note_blocked: bool = False
     ko_count: int = 0
-    is_combat_completed: bool = False
-    is_fight_not_done: bool = False
+    fight_status: FightStatus = FightStatus.PENDING
     is_planning_error: bool = False
     war_boost: WarBoost | None = None
     has_defense_boost: bool = False
@@ -171,8 +171,7 @@ class WarPlacementResponse(WarCoords, ChampionRef, SagaRoles):
             "note_id": getattr(data, "_note_id", None),
             "note_blocked": getattr(data, "_note_blocked", False),
             "ko_count": data.ko_count,
-            "is_combat_completed": data.is_combat_completed,
-            "is_fight_not_done": data.is_fight_not_done,
+            "fight_status": data.fight_status,
             "is_planning_error": data.is_planning_error,
             "war_boost": data.war_boost,
             "has_defense_boost": data.has_defense_boost,

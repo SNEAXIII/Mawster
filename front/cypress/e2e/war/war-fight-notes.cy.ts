@@ -35,6 +35,8 @@ describe('War Fight Notes', () => {
 
       writeNote('Delete me');
       cy.getByCy('war-note-delete').click();
+      cy.getByCy('war-note-delete-dialog').should('contain', 'Delete me');
+      cy.getByCy('confirmation-dialog-confirm').click();
 
       // Reopen — note is gone, delete button no longer shown
       reopenNotePopover();

@@ -12,6 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { StatsRatioCell } from './stats-ratio-cell'
 
 export type SortField =
   | 'total_fights_weighted'
@@ -260,10 +261,8 @@ export function AllianceStatsTable({
               <TableCell className='py-1.5 text-right text-muted-foreground'>
                 {row.alliance_group ?? '—'}
               </TableCell>
-              <StatCell
-                value={row.ratio}
-                decimals={1}
-                suffix='%'
+              <StatsRatioCell
+                row={row}
                 className={cellClass('ratio', row.ratio)}
               />
               <StatCell

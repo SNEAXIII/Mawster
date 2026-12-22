@@ -94,7 +94,7 @@ function WarLayout() {
       ? placements.find((p) => p.node_number === pendingRemoveNode)
       : undefined
   const attackedNodes = placements.filter((p) => p.attacker_champion_user_id)
-  const unfinishedCount = attackedNodes.filter((p) => !p.is_combat_completed).length
+  const unfinishedCount = attackedNodes.filter((p) => p.fight_status !== 'completed').length
   const completedCount = attackedNodes.length - unfinishedCount
 
   return (
