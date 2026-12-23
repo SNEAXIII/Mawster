@@ -60,3 +60,4 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 | Domain | Routes | Status |
 | --- | --- | --- |
 | game-accounts + masteries | 9 | ✅ `game_account_test`, `mastery_test` |
+| champions (+admin, audit layer) | 8 | ✅ except saga filters (need `/admin/seasons`) |

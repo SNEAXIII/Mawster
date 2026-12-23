@@ -76,3 +76,38 @@ fn invalid(location: &str, message: &str) -> ApiError {
         json!([{ "type": "value_error", "loc": [location], "msg": message }]),
     )
 }
+
+/// A JSON array body whose items validate one by one.
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+#[serde(transparent)]
+pub struct ValidList<T>(pub Vec<T>);
+
+impl<T: Validate> Validate for ValidList<T> {
+    fn validate(&self) -> Result<(), validator::ValidationErrors> {
+        self.0.iter().try_for_each(Validate::validate)
+    }
+}
+
+/// FastAPI's lenient query booleans: `true/false`, `1/0`, `yes/no`, `on/off`.
+pub mod py_bool {
+    use serde::{Deserialize, Deserializer, de::Error};
+
+    pub fn parse(raw: &str) -> Option<bool> {
+        match raw.to_ascii_lowercase().as_str() {
+            "true" | "1" | "yes" | "on" | "t" | "y" => Some(true),
+            "false" | "0" | "no" | "off" | "f" | "n" => Some(false),
+            _ => None,
+        }
+    }
+
+    pub fn option<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<bool>, D::Error> {
+        let raw: Option<String> = Option::deserialize(deserializer)?;
+        raw.map(|raw| parse(&raw).ok_or_else(|| D::Error::custom("Input should be a valid boolean")))
+            .transpose()
+    }
+
+    pub fn required<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        parse(&raw).ok_or_else(|| D::Error::custom("Input should be a valid boolean"))
+    }
+}

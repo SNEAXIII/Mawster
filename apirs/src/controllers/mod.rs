@@ -3,21 +3,25 @@
 //! Paths are written in full in each `#[utoipa::path]`, which is what mounts them: nothing is nested.
 
 pub mod auth_controller;
+pub mod champion_controller;
 pub mod game_account_controller;
 pub mod user_controller;
 
 use utoipa_axum::router::OpenApiRouter;
 
+use crate::shared::audit::Audit;
 use crate::state::AppState;
 
-pub fn router(dev_login_enabled: bool) -> OpenApiRouter<AppState> {
+pub fn router(dev_login_enabled: bool, audit: &Audit) -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .merge(auth_controller::router(dev_login_enabled))
         .merge(user_controller::router())
-        .merge(OpenApiRouter::from(ported()))
+        .merge(OpenApiRouter::from(ported(audit)))
 }
 
 /// Routes ported from `api/` without an OpenAPI description yet.
-fn ported() -> axum::Router<AppState> {
-    axum::Router::new().merge(game_account_controller::router())
+fn ported(audit: &Audit) -> axum::Router<AppState> {
+    axum::Router::new()
+        .merge(game_account_controller::router())
+        .merge(champion_controller::router(audit))
 }
