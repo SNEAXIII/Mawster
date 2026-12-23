@@ -47,10 +47,7 @@ impl AuditSlot {
     }
 
     fn snapshot(&self) -> (Option<(Uuid, Role)>, bool) {
-        self.0
-            .lock()
-            .map(|ctx| (ctx.user, ctx.is_admin))
-            .unwrap_or_default()
+        self.0.lock().map_or_else(|_| (None, false), |ctx| (ctx.user, ctx.is_admin))
     }
 }
 
@@ -113,13 +110,10 @@ pub async fn audited<M: BodyModel>(
     let (mut parts, body) = request.into_parts();
     let path: Map<String, Value> = RawPathParams::from_request_parts(&mut parts, &())
         .await
-        .map(|params| {
-            params
-                .iter()
-                .map(|(key, value)| (key.to_owned(), Value::String(value.to_owned())))
-                .collect()
-        })
-        .unwrap_or_default();
+        .map_or_else(
+            |_| Map::new(),
+            |params| params.iter().map(|(key, value)| (key.to_owned(), Value::String(value.to_owned()))).collect(),
+        );
     parts.extensions.insert(slot.clone());
     let bytes = to_bytes(body, usize::MAX).await.unwrap_or_default();
     let request = Request::from_parts(parts, Body::from(bytes.clone()));

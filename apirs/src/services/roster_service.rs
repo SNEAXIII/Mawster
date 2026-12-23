@@ -225,11 +225,11 @@ pub async fn create_upgrade_request(
     pool: &PgPool,
     champion_user_id: Uuid,
     requester: Uuid,
-    requested: &str,
+    target_rarity: &str,
 ) -> ApiResult<Uuid> {
-    let code = requested.trim().to_lowercase();
+    let code = target_rarity.trim().to_lowercase();
     let (stars, rank) = parse_rarity(&code).ok_or_else(|| {
-        bad_request(format!("Invalid rarity '{requested}'. Must be one of: {}", valid_rarities()))
+        bad_request(format!("Invalid rarity '{target_rarity}'. Must be one of: {}", valid_rarities()))
     })?;
     let entry = find(pool, champion_user_id)
         .await?

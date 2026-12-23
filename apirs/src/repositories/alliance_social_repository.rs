@@ -1,6 +1,7 @@
 //! SQL of invitations, visitors and the alliance roster.
 
 use std::collections::HashMap;
+use std::hash::BuildHasher;
 
 use sqlx::{PgExecutor, Postgres, QueryBuilder};
 use uuid::Uuid;
@@ -192,7 +193,7 @@ pub async fn delete_one_visit(executor: impl PgExecutor<'_>, alliance_id: Uuid, 
     .map(|r| r.rows_affected() > 0)
 }
 
-fn push_roster_filters(sql: &mut QueryBuilder<Postgres>, alliance_id: Uuid, f: &RosterFilters, saga: &HashMap<Uuid, (bool, bool)>) {
+fn push_roster_filters<S: BuildHasher + Sync>(sql: &mut QueryBuilder<Postgres>, alliance_id: Uuid, f: &RosterFilters, saga: &HashMap<Uuid, (bool, bool), S>) {
     sql.push(" FROM champion_user cu JOIN game_account g ON g.id = cu.game_account_id JOIN champion c ON c.id = cu.champion_id WHERE g.alliance_id = ")
         .push_bind(alliance_id);
     if let Some(name) = f.name.as_ref().filter(|n| !n.is_empty()) {
@@ -244,11 +245,11 @@ fn push_roster_filters(sql: &mut QueryBuilder<Postgres>, alliance_id: Uuid, f: &
 }
 
 /// Every matching champion instance of the alliance, by champion name.
-pub async fn roster(
+pub async fn roster<S: BuildHasher + Sync>(
     executor: impl PgExecutor<'_>,
     alliance_id: Uuid,
     f: &RosterFilters,
-    saga: &HashMap<Uuid, (bool, bool)>,
+    saga: &HashMap<Uuid, (bool, bool), S>,
 ) -> sqlx::Result<Vec<AllianceRosterEntryResponse>> {
     let mut sql = QueryBuilder::<Postgres>::new(
         "SELECT cu.game_account_id, g.game_pseudo, c.name AS champion_name, c.champion_class, c.image_url, \

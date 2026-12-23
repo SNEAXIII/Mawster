@@ -1,6 +1,7 @@
 //! Wars: the core, the defense map, the fight records frozen at the end (`WarService` part 1).
 
 use std::collections::HashMap;
+use std::hash::BuildHasher;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -372,7 +373,7 @@ pub struct NoteInfo {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
-#[allow(clippy::struct_excessive_bools)] // the wire shape of `api/`'s WarPlacementResponse
+#[allow(clippy::struct_excessive_bools, reason = "the wire shape of api/'s WarPlacementResponse")]
 pub struct WarPlacementResponse {
     pub battlegroup: i32,
     pub node_number: i32,
@@ -426,7 +427,7 @@ pub struct WarPlacementResponse {
 }
 
 /// `WarPlacementResponse`, saga roles and the attacker lock filled in.
-pub async fn placement_dtos(pool: &PgPool, placements: &[Placement], notes: &HashMap<i32, NoteInfo>) -> ApiResult<Vec<WarPlacementResponse>> {
+pub async fn placement_dtos<S: BuildHasher + Sync>(pool: &PgPool, placements: &[Placement], notes: &HashMap<i32, NoteInfo, S>) -> ApiResult<Vec<WarPlacementResponse>> {
     if placements.is_empty() {
         return Ok(Vec::new());
     }

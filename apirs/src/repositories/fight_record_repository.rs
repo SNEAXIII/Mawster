@@ -43,6 +43,7 @@ fn push_season(sql: &mut QueryBuilder<Postgres>, table: &str, q: &FightRecordsQu
 
 /// One fight, regular or imported, as the knowledge base lists it.
 #[derive(Debug, sqlx::FromRow)]
+#[allow(clippy::struct_excessive_bools, reason = "the columns of the knowledge-base union")]
 pub struct FightRecordRow {
     pub id: Uuid,
     pub alliance_id: Uuid,

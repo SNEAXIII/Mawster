@@ -149,11 +149,10 @@ pub async fn upsert_note(pool: &PgPool, war: &War, bg: i32, node: i32, content: 
 /// Soft delete, with a deletion snapshot in the revision history.
 pub async fn delete_note(pool: &PgPool, war: &War, bg: i32, node: i32, user_id: Uuid) -> ApiResult<()> {
     assert_can_edit(pool, war, user_id).await?;
-    let note = repo::live_node_note(pool, war.id, bg, node).await?;
-    let note = note.ok_or_else(|| not_found("No note on this node"))?;
+    let current = repo::live_node_note(pool, war.id, bg, node).await?.ok_or_else(|| not_found("No note on this node"))?;
     let mut tx = pool.begin().await?;
-    repo::soft_delete_note(&mut *tx, note.id, user_id).await?;
-    repo::insert_deletion_revision(&mut *tx, note.id, &note.content, user_id).await?;
+    repo::soft_delete_note(&mut *tx, current.id, user_id).await?;
+    repo::insert_deletion_revision(&mut *tx, current.id, &current.content, user_id).await?;
     tx.commit().await?;
     Ok(())
 }

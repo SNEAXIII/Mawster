@@ -294,7 +294,7 @@ pub async fn available_attackers(pool: &PgPool, alliance_id: Uuid, bg: i32, war:
             if i64::try_from(others.len() + 1).unwrap_or(i64::MAX) > params.max_fights_per_member {
                 continue;
             }
-            let mut all = others.clone();
+            let mut all = others;
             all.insert(node);
             if format == SeasonFormat::Regular && !regular_lanes_compatible(&all) {
                 continue;
