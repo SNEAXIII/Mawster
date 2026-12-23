@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE \"user\"\n           SET role = $2\n           WHERE id = $1\n           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at",
+  "query": "SELECT id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at\n           FROM \"user\"\n           WHERE login = $1",
   "describe": {
     "columns": [
       {
@@ -112,23 +112,33 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "disabled_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "disabled_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "deleted_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        {
-          "Custom": {
-            "name": "role",
-            "kind": {
-              "Enum": [
-                "SUPER_ADMIN",
-                "ADMIN",
-                "USER"
-              ]
-            }
-          }
-        }
+        "Text"
       ]
     },
     "nullable": [
@@ -140,8 +150,10 @@
       true,
       false,
       true,
-      false
+      false,
+      true,
+      true
     ]
   },
-  "hash": "367a33a70dd4e6bb402390076ec549e1183e52987e5ac9fcd1c6c09f0cbd7455"
+  "hash": "e2c5ba3a5bc5414d7b25b47399882014791a3c27b9f8b779202a465d02ae8f97"
 }

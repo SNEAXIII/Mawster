@@ -24,7 +24,8 @@ pub struct User {
     pub google_id: Option<String>,
 
     pub created_at: DateTime<Utc>,
-    // pub updated_at: DateTime<Utc>,
+    pub disabled_at: Option<DateTime<Utc>>,
+    pub deleted_at: Option<DateTime<Utc>>,
 }
 
 impl fmt::Debug for User {
@@ -61,7 +62,8 @@ mod tests {
             email_hash_version: Some(1),
             last_login_date: None,
             created_at: Utc::now(),
-            // updated_at: Utc::now(),
+            disabled_at: None,
+            deleted_at: None,
         };
 
         let printed = format!("{user:?}");

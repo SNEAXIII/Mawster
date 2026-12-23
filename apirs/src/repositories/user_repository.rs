@@ -13,7 +13,7 @@ use crate::models::user_model::User;
 pub async fn find_by_id(pool: &PgPool, user_id: Uuid) -> sqlx::Result<Option<User>> {
     sqlx::query_as!(
         User,
-        r#"SELECT id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at
+        r#"SELECT id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at
            FROM "user"
            WHERE id = $1"#,
         user_id
@@ -25,7 +25,7 @@ pub async fn find_by_id(pool: &PgPool, user_id: Uuid) -> sqlx::Result<Option<Use
 pub async fn find_by_login(pool: &PgPool, login: &str) -> sqlx::Result<Option<User>> {
     sqlx::query_as!(
         User,
-        r#"SELECT id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at
+        r#"SELECT id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at
            FROM "user"
            WHERE login = $1"#,
         login
@@ -39,7 +39,7 @@ pub async fn insert(pool: &PgPool, login: &str, role: Role) -> sqlx::Result<User
         User,
         r#"INSERT INTO "user" (login, role)
            VALUES ($1, $2)
-           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at"#,
+           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at"#,
         login,
         role
     )
@@ -59,7 +59,7 @@ pub async fn insert_if_absent(
         r#"INSERT INTO "user" (login, role)
            VALUES ($1, $2)
            ON CONFLICT (login) DO NOTHING
-           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at"#,
+           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at"#,
         login,
         role
     )
@@ -75,7 +75,7 @@ pub async fn find_by_provider_id(
 ) -> sqlx::Result<Option<User>> {
     sqlx::query_as!(
         User,
-        r#"SELECT id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at
+        r#"SELECT id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at
            FROM "user"
            WHERE discord_id = $1 OR google_id = $2"#,
         discord_id,
@@ -88,7 +88,7 @@ pub async fn find_by_provider_id(
 pub async fn find_by_email_hash(pool: &PgPool, email_hash: &str) -> sqlx::Result<Option<User>> {
     sqlx::query_as!(
         User,
-        r#"SELECT id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at
+        r#"SELECT id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at
            FROM "user"
            WHERE email_hash = $1"#,
         email_hash
@@ -111,7 +111,7 @@ pub async fn link_provider(
            WHERE id = $1
              AND ($2::text IS NULL OR discord_id IS NULL)
              AND ($3::text IS NULL OR google_id IS NULL)
-           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at"#,
+           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at"#,
         user_id,
         discord_id,
         google_id
@@ -131,7 +131,7 @@ pub async fn set_email_hash(
         r#"UPDATE "user"
            SET email_hash = $2, email_hash_version = $3
            WHERE id = $1
-           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at"#,
+           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at"#,
         user_id,
         email_hash,
         pepper_version
@@ -152,7 +152,7 @@ pub async fn insert_with_provider(
         User,
         r#"INSERT INTO "user" (login, discord_id, google_id, email_hash, email_hash_version)
            VALUES ($1, $2, $3, $4, $5)
-           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at"#,
+           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at"#,
         login,
         discord_id,
         google_id,
@@ -169,7 +169,7 @@ pub async fn touch_last_login(pool: &PgPool, user_id: Uuid) -> sqlx::Result<User
         r#"UPDATE "user"
            SET last_login_date = now()
            WHERE id = $1
-           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at"#,
+           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at"#,
         user_id
     )
     .fetch_one(pool)
@@ -182,7 +182,7 @@ pub async fn set_role(pool: &PgPool, user_id: Uuid, role: Role) -> sqlx::Result<
         r#"UPDATE "user"
            SET role = $2
            WHERE id = $1
-           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at"#,
+           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at"#,
         user_id,
         role
     )
@@ -196,7 +196,7 @@ pub async fn set_login(pool: &PgPool, user_id: Uuid, login: &str) -> sqlx::Resul
         r#"UPDATE "user"
            SET login = $2
            WHERE id = $1
-           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at"#,
+           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at"#,
         user_id,
         login
     )

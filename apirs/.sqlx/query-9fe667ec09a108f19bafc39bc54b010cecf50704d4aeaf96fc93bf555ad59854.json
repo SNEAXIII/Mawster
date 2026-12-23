@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at\n           FROM \"user\"\n           WHERE discord_id = $1 OR google_id = $2",
+  "query": "UPDATE \"user\"\n           SET email_hash = $2, email_hash_version = $3\n           WHERE id = $1\n           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at",
   "describe": {
     "columns": [
       {
@@ -112,12 +112,35 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "disabled_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "disabled_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "deleted_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Text",
-        "Text"
+        "Int4"
       ]
     },
     "nullable": [
@@ -129,8 +152,10 @@
       true,
       false,
       true,
-      false
+      false,
+      true,
+      true
     ]
   },
-  "hash": "7c7d240cbc6abc6c79a542d3522a0cf496287f128e740e438776945bdd4d2508"
+  "hash": "9fe667ec09a108f19bafc39bc54b010cecf50704d4aeaf96fc93bf555ad59854"
 }

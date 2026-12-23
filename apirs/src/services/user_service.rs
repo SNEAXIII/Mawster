@@ -11,9 +11,16 @@ use crate::services::login_generator;
 
 /// Load the account behind a token: "the token decodes" does not prove the row still exists.
 pub async fn load_active(pool: &PgPool, user_id: Uuid) -> Result<User, UserError> {
-    user_repository::find_by_id(pool, user_id)
+    let user = user_repository::find_by_id(pool, user_id)
         .await?
-        .ok_or(UserError::DoesNotExist)
+        .ok_or(UserError::DoesNotExist)?;
+    if user.deleted_at.is_some() {
+        return Err(UserError::IsDeleted);
+    }
+    if user.disabled_at.is_some() {
+        return Err(UserError::IsDisabled);
+    }
+    Ok(user)
 }
 
 /// Find the account for a login, creating it on first sight.

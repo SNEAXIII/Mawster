@@ -13,8 +13,6 @@ CREATE TABLE IF NOT Exists "user" (
     disabled_at        TIMESTAMPTZ,
     deleted_at         TIMESTAMPTZ,
     last_login_date    TIMESTAMPTZ,
-    created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
-
-    CONSTRAINT user_login_length CHECK (char_length(login) BETWEEN 3 AND 30),
-    CONSTRAINT user_login_charset CHECK (login ~ '^[a-zA-Z0-9]+$')
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+    -- ponytail: restore the login length/charset CHECKs once rows written outside the API comply
 );

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO \"user\" (login, discord_id, google_id, email_hash, email_hash_version)\n           VALUES ($1, $2, $3, $4, $5)\n           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at",
+  "query": "SELECT id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at\n           FROM \"user\"\n           WHERE email_hash = $1",
   "describe": {
     "columns": [
       {
@@ -112,15 +112,33 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "disabled_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "disabled_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "deleted_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Varchar",
-        "Text",
-        "Text",
-        "Text",
-        "Int4"
+        "Text"
       ]
     },
     "nullable": [
@@ -132,8 +150,10 @@
       true,
       false,
       true,
-      false
+      false,
+      true,
+      true
     ]
   },
-  "hash": "51c2a7200ee43e8322d1db80287af56a44a0422ebf6e480ac1f3db4257baffdb"
+  "hash": "37b6ba3892848f1a277429eee1443f42f2d623df8e5e31235c5f1f40a91c6177"
 }
