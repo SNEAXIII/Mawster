@@ -34,7 +34,9 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
   ponytail: describe them in OpenAPI once parity is reached.
 - New SQL uses runtime `sqlx::query_as::<_, T>` (no `.sqlx` cache to refresh on each change).
   ponytail: move to the `query_as!` macros once the shapes stop moving.
-- `shared::extract::{Path, Query, Json}` answer FastAPI's 422 `{"detail": [...]}`.
+- Errors follow `api/main.py`'s handlers: `{"message": detail}` for an HTTP error,
+  `{"message": "Erreur lors de la validation", "errors": {field: {type, message}}}` for a 422,
+  a bare `Internal Server Error` for a 500. `shared::extract::{Path, Query, Json}` produce the 422.
 - The auth extractor comes first in each handler: FastAPI resolves the auth dependency before
   validating the path and the body, so a 401 wins over a 422.
 
@@ -53,6 +55,11 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 - `PUT /game-accounts/{id}` with `is_primary: false` on the only primary leaves the user without one.
 - `GET /game-accounts` orders by `is_primary` only; apirs breaks ties on `created_at, id`.
 - Login rules differ: Python 4–15 alphanumerics after `strip()`, apirs 3–30.
+- Error bodies are `{"message": ...}`, except an unknown route: Starlette's own 404 keeps
+  `{"detail": "Not Found"}` (the handler is registered for FastAPI's subclass only).
+- Deleting a roster entry that has an upgrade request or a war assignment is a 500 (FK).
+- `PUT /champion-users/{id}` takes the full create body but only applies rarity and signature.
+- Roster and upgrade-request lists have no ORDER BY in Python: apirs reads in heap order (`ctid`).
 - A refresh token on an access route gets a 403 "role insuffisant" (it carries no role), not a 401.
 
 ## Progress
@@ -61,3 +68,5 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 | --- | --- | --- |
 | game-accounts + masteries | 9 | ✅ `game_account_test`, `mastery_test` |
 | champions (+admin, audit layer) | 8 | ✅ except saga filters (need `/admin/seasons`) |
+| ascension requests (+admin) | 5 | ✅ |
+| champion-users + upgrade requests | 13 | ✅ |

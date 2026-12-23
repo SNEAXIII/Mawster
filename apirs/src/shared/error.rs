@@ -38,7 +38,11 @@ pub enum ApiError {
     #[error("{0}")]
     UnprocessableBody(String),
 
-    /// Any other status, with a `detail` already shaped (a string, or FastAPI's 422 list).
+    /// A path, query or body that does not parse: the `errors` map, already shaped.
+    #[error("invalid request")]
+    Invalid(serde_json::Map<String, serde_json::Value>),
+
+    /// Any other status, with a `detail` already shaped.
     #[error("{0}: {1}")]
     Detail(StatusCode, serde_json::Value),
 
@@ -49,64 +53,89 @@ pub enum ApiError {
     Internal(#[from] anyhow::Error),
 }
 
-/// Every error answers `{"detail": ...}`.
+/// `api/`'s handlers: an `HTTPException` answers `{"message": detail}`, a validation failure
+/// `{"message": VALIDATION_ERROR, "errors": {field: {type, message}}}`, a crash a bare 500.
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let (status, detail) = self.into_parts();
-        (status, Json(json!({ "detail": detail }))).into_response()
-    }
-}
-
-impl ApiError {
-    fn into_parts(self) -> (StatusCode, serde_json::Value) {
-        match self {
-            Self::Unauthorized(message) => (StatusCode::UNAUTHORIZED, json!(message)),
-            Self::BadRequest(message) => (StatusCode::BAD_REQUEST, json!(message)),
-            Self::Forbidden(message) => (StatusCode::FORBIDDEN, json!(message)),
-            Self::NotFound(message) => (StatusCode::NOT_FOUND, json!(message)),
-            Self::Conflict(message) => (StatusCode::CONFLICT, json!(message)),
-            Self::UnprocessableBody(message) => (StatusCode::UNPROCESSABLE_ENTITY, json!(message)),
-            Self::Detail(status, detail) => (status, detail),
-            Self::Validation(errors) => (
-                StatusCode::UNPROCESSABLE_ENTITY,
-                json!(validation_details(&errors)),
-            ),
-            // Nothing the caller can act on: log the cause, never leak SQL.
-            Self::Database(error) => {
-                tracing::error!(error = %error, "database error");
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!("Erreur interne du serveur"),
-                )
+        match self.into_parts() {
+            Rendered::Message(status, detail) => {
+                (status, Json(json!({ "message": detail }))).into_response()
             }
-            Self::Internal(error) => {
-                tracing::error!(error = ?error, "internal error");
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!("Erreur interne du serveur"),
-                )
+            Rendered::Validation(errors) => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({ "message": VALIDATION_ERROR, "errors": errors })),
+            )
+                .into_response(),
+            Rendered::Crash => {
+                (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response()
             }
         }
     }
 }
 
-/// Flatten `validator`'s nested map into a `[{loc, msg, type}]` list.
-fn validation_details(errors: &ValidationErrors) -> Vec<serde_json::Value> {
-    errors
-        .field_errors()
-        .iter()
-        .flat_map(|(field, field_errors)| {
-            field_errors.iter().map(move |error| {
-                json!({
-                    "loc": ["body", field],
-                    "msg": error
+pub const VALIDATION_ERROR: &str = "Erreur lors de la validation";
+
+enum Rendered {
+    Message(StatusCode, serde_json::Value),
+    Validation(serde_json::Map<String, serde_json::Value>),
+    Crash,
+}
+
+impl ApiError {
+    fn into_parts(self) -> Rendered {
+        match self {
+            Self::Unauthorized(message) => Rendered::Message(StatusCode::UNAUTHORIZED, json!(message)),
+            Self::BadRequest(message) => Rendered::Message(StatusCode::BAD_REQUEST, json!(message)),
+            Self::Forbidden(message) => Rendered::Message(StatusCode::FORBIDDEN, json!(message)),
+            Self::NotFound(message) => Rendered::Message(StatusCode::NOT_FOUND, json!(message)),
+            Self::Conflict(message) => Rendered::Message(StatusCode::CONFLICT, json!(message)),
+            Self::UnprocessableBody(message) => {
+                Rendered::Message(StatusCode::UNPROCESSABLE_ENTITY, json!(message))
+            }
+            Self::Detail(status, detail) => Rendered::Message(status, detail),
+            Self::Validation(errors) => Rendered::Validation(validation_details(&errors)),
+            Self::Invalid(errors) => Rendered::Validation(errors),
+            // Nothing the caller can act on: log the cause, never leak SQL.
+            Self::Database(error) => {
+                tracing::error!(error = %error, "database error");
+                Rendered::Crash
+            }
+            Self::Internal(error) => {
+                tracing::error!(error = ?error, "internal error");
+                Rendered::Crash
+            }
+        }
+    }
+}
+
+/// `{field: {"type": ..., "message": ...}}`, keyed by the last element of Pydantic's `loc`.
+fn validation_details(errors: &ValidationErrors) -> serde_json::Map<String, serde_json::Value> {
+    let mut out = serde_json::Map::new();
+    collect(errors, &mut out);
+    out
+}
+
+fn collect(errors: &ValidationErrors, out: &mut serde_json::Map<String, serde_json::Value>) {
+    use validator::ValidationErrorsKind;
+    for (field, kind) in errors.errors() {
+        match kind {
+            ValidationErrorsKind::Field(field_errors) => {
+                for error in field_errors {
+                    let message = error
                         .message
-                        .as_ref().map_or_else(|| error.code.to_string(), ToString::to_string),
-                    "type": error.code,
-                })
-            })
-        })
-        .collect()
+                        .as_ref()
+                        .map_or_else(|| error.code.to_string(), ToString::to_string);
+                    out.insert(field.to_string(), json!({ "type": error.code, "message": message }));
+                }
+            }
+            ValidationErrorsKind::Struct(inner) => collect(inner, out),
+            ValidationErrorsKind::List(items) => {
+                for inner in items.values() {
+                    collect(inner, out);
+                }
+            }
+        }
+    }
 }
 
 pub type ApiResult<T> = Result<T, ApiError>;
