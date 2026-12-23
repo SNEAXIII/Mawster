@@ -90,6 +90,8 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
   list frozen from `api/` (`admin_service::AUDITED`). ponytail: derive it from the router.
 - `/admin/logins/stats` buckets in Python because SQLite lacked `AT TIME ZONE`; apirs lets Postgres
   convert (and validate the zone name against its IANA db).
+- `/statistics/current_season/{id}` answers an outsider 404, the two other alliance stats 403 "Forbidden".
+- `ratio_percent` relies on SQLAlchemy's `round(x, 1)`; apirs casts to `numeric` (Postgres has no `round(float8, int)`).
 - A refresh token on an access route gets a 403 "role insuffisant" (it carries no role), not a 401.
 
 ## Progress
@@ -107,3 +109,4 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 | war notes, note reports, admin moderation, /me/moderation | 11 | ✅ |
 | admin users, war snapshots, login stats, audit entries | 12 | ✅ |
 | fight records, import, ranking history | 3 | ✅ |
+| statistics (alliance + player) | 6 | ✅ |
