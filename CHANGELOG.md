@@ -3,6 +3,13 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.10.0](https://github.com/SNEAXIII/Mawster/compare/v3.9.0...v3.10.0) (2026-12-23)
+
+
+### Added
+
+* export the alliance statistics table as an image ([#913](https://github.com/SNEAXIII/Mawster/issues/913)) ([fec4659](https://github.com/SNEAXIII/Mawster/commit/fec4659746d7d2007a15486636422f2b0db3cb11))
+
 ## [3.9.0](https://github.com/SNEAXIII/Mawster/compare/v3.8.0...v3.9.0) (2026-12-21)
 
 

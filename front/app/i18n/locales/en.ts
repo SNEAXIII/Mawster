@@ -433,6 +433,9 @@ const en = {
         noFilteredResults: 'No players match the current filters.',
         loadError: 'Failed to load season statistics',
         retry: 'Retry',
+        exportImage: 'Export image',
+        exportModeLabel: 'Statistics · Season {number}',
+        exportImageError: 'Image export failed: {error}',
         columns: {
           player: 'Player',
           group: 'Group',

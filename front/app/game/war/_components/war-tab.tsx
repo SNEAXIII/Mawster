@@ -12,7 +12,7 @@ import WarOverview from './war-overview'
 import WarAttackFrame from './war-attack-frame'
 import ExportHeader from '@/app/game/_components/export-header'
 import { ExportModeProvider } from '@/app/contexts/export-mode-context'
-import { downloadElementAsJpg } from '@/app/lib/export-image'
+import { useImageExport } from '@/hooks/use-image-export'
 
 export type fightStateFilter = 'all' | 'done' | 'todo'
 
@@ -48,36 +48,26 @@ export default function WarTab({ onEditClick }: Readonly<{ onEditClick: () => vo
   const [playerFilter, setPlayerFilter] = useState('')
   const [combatFilter, setCombatFilter] = useState<fightStateFilter>('todo')
   const effectiveFilter: fightStateFilter = isWarClosed ? 'all' : combatFilter
-  const [exporting, setExporting] = useState(false)
+  const { exporting, exportImage } = useImageExport()
 
   const exportMapRef = useRef<HTMLDivElement>(null)
   const exportAttackersRef = useRef<HTMLDivElement>(null)
 
-  const exportImage = async (target: 'map' | 'attackers') => {
+  const exportWar = async (target: 'map' | 'attackers') => {
     const ref = target === 'map' ? exportMapRef : exportAttackersRef
-    if (!exportMapRef.current || !exportAttackersRef.current) return
+    const allianceName = selectedAlliance?.name ?? 'alliance'
+    const date = new Date().toISOString().split('T')[0]
     const previousMode = warMode
     setWarMode(WarMode.Export)
-    setExporting(true)
-    await new Promise<void>((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-    )
     try {
-      if (!ref.current) return
-      const allianceName = selectedAlliance?.name ?? 'alliance'
-      const date = new Date().toISOString().split('T')[0]
-      await downloadElementAsJpg(
-        ref.current,
-        `war-${target}-bg${selectedBg}-${allianceName}-${date}.jpg`
-      )
+      await exportImage(ref, `war-${target}-bg${selectedBg}-${allianceName}-${date}.jpg`)
     } finally {
-      setExporting(false)
       setWarMode(previousMode)
     }
   }
 
-  const handleExportMap = () => exportImage('map')
-  const handleExportList = () => exportImage('attackers')
+  const handleExportMap = () => exportWar('map')
+  const handleExportList = () => exportWar('attackers')
 
   useEffect(() => {
     setPlayerFilter('')
