@@ -8,6 +8,7 @@ pub mod auth_controller;
 pub mod champion_controller;
 pub mod champion_user_controller;
 pub mod game_account_controller;
+pub mod season_controller;
 pub mod user_controller;
 
 use utoipa_axum::router::OpenApiRouter;
@@ -30,4 +31,5 @@ fn ported(audit: &Audit) -> axum::Router<AppState> {
         .merge(ascension_controller::router(audit))
         .merge(champion_user_controller::router())
         .merge(alliance_controller::router())
+        .merge(season_controller::router(audit))
 }

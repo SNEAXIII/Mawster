@@ -79,3 +79,4 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 | ascension requests (+admin) | 5 | ✅ |
 | champion-users + upgrade requests | 13 | ✅ |
 | alliances (core, members, ranks, invitations, visitors, roster) | 31 | ✅ (2 tests wait on defense) |
+| seasons (+admin) + saga | 9 | ✅ |
