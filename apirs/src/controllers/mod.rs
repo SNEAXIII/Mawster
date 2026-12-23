@@ -2,6 +2,7 @@
 //!
 //! Paths are written in full in each `#[utoipa::path]`, which is what mounts them: nothing is nested.
 
+pub mod alliance_controller;
 pub mod ascension_controller;
 pub mod auth_controller;
 pub mod champion_controller;
@@ -28,4 +29,5 @@ fn ported(audit: &Audit) -> axum::Router<AppState> {
         .merge(champion_controller::router(audit))
         .merge(ascension_controller::router(audit))
         .merge(champion_user_controller::router())
+        .merge(alliance_controller::router())
 }
