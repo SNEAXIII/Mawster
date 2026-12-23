@@ -54,7 +54,12 @@ The 8 failures are the untestable / deliberate cases listed in `PARITY.md` (monk
 ## How the port is written
 
 - One `services/<domain>_service.rs` + `controllers/<domain>_controller.rs`, merged in
-  `controllers/mod.rs::ported()`. Controllers stay thin: no SQL, no business rule; the service owns both.
+  `controllers/mod.rs::ported()`. Controllers stay thin: no SQL, no business rule.
+- Layers: controller → service (rules, transactions, 4xx) → `repositories/<domain>_repository.rs`
+  (every SQL statement, nothing else). Repository functions take `impl PgExecutor<'_>` (or
+  `&mut PgConnection` for multi-statement work) so a service can pass `pool` or `&mut *tx`.
+  Rows a repository reads live in `models/`, query and wire types in `dto/`: no repository imports
+  a service. Services keep their public signatures and delegate.
 - Each handler has a `#[utoipa::path]`; `routes!(handler)` mounts it from that path. Audited admin
   routes: `routes!(h).map(|r| audit::<Dto<T>|NoBody>(a, r))`. `const TAG` + `.tagged(TAG)` per
   controller; bearer security is global, public routes add `security(())`.
