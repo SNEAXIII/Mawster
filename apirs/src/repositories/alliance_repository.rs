@@ -15,3 +15,15 @@ pub async fn exists_live(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Resul
 pub async fn elo(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Option<i32>> {
     sqlx::query_scalar("SELECT elo FROM alliance WHERE id = $1").bind(id).fetch_optional(executor).await
 }
+
+pub async fn owner(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Option<Uuid>> {
+    sqlx::query_scalar("SELECT owner_id FROM alliance WHERE id = $1").bind(id).fetch_optional(executor).await
+}
+
+pub async fn officers(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Vec<Uuid>> {
+    sqlx::query_scalar("SELECT game_account_id FROM alliance_officer WHERE alliance_id = $1").bind(id).fetch_all(executor).await
+}
+
+pub async fn strategists(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Vec<Uuid>> {
+    sqlx::query_scalar("SELECT game_account_id FROM alliance_strategist WHERE alliance_id = $1").bind(id).fetch_all(executor).await
+}

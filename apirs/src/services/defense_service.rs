@@ -11,9 +11,12 @@ use validator::Validate;
 
 use crate::dto::alliance_dto::trimmed;
 use crate::enums::game::{AttackPreference, SeasonFormat, rarity};
+use crate::repositories::{alliance_repository, defense_repository as repo};
 use crate::services::roster_service;
 use crate::services::season_service::for_format;
 use crate::shared::error::{ApiError, ApiResult, bad_request, conflict, not_found};
+
+pub use crate::models::defense_model::{ChampionFields, Plan, PlanNode, Template, TemplateNode};
 
 pub const MAX_TEMPLATES_PER_FORMAT: i64 = 15;
 pub const MAX_PLANS_PER_BATTLEGROUP_FORMAT: i64 = 10;
@@ -93,118 +96,25 @@ pub struct NodeQuery {
 
 // ─── Loaded shapes ─────────────────────────────────────────────
 
-#[derive(Debug, Clone, sqlx::FromRow)]
-struct ChampionFields {
-    champion_id: Uuid,
-    champion_name: String,
-    champion_alias: Option<String>,
-    champion_class: String,
-    champion_image_url: Option<String>,
-    champion_is_ascendable: bool,
-}
 
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct PlanNode {
-    id: Uuid,
-    node_number: i32,
-    champion_user_id: Option<Uuid>,
-    placed_by_id: Option<Uuid>,
-    placed_by_pseudo: Option<String>,
-    #[sqlx(flatten)]
-    champion: ChampionFields,
-    cu_game_account_id: Option<Uuid>,
-    cu_pseudo: Option<String>,
-    cu_stars: Option<i32>,
-    cu_rank: Option<i32>,
-    cu_signature: Option<i32>,
-    cu_ascension: Option<i32>,
-    cu_attack_preference: Option<AttackPreference>,
-}
 
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct Plan {
-    pub id: Uuid,
-    pub alliance_id: Uuid,
-    pub battlegroup: i32,
-    pub format: SeasonFormat,
-    pub name: String,
-    pub source_template_id: Option<Uuid>,
-    pub created_at: DateTime<Utc>,
-    #[sqlx(skip)]
-    pub nodes: Vec<PlanNode>,
-}
 
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct TemplateNode {
-    node_number: i32,
-    #[sqlx(flatten)]
-    champion: ChampionFields,
-}
 
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct Template {
-    pub id: Uuid,
-    pub alliance_id: Uuid,
-    pub format: SeasonFormat,
-    pub name: String,
-    pub created_at: DateTime<Utc>,
-    #[sqlx(skip)]
-    pub nodes: Vec<TemplateNode>,
-}
 
-const CHAMPION_FIELDS: &str = "c.id AS champion_id, c.name AS champion_name, c.alias AS champion_alias, \
-    c.champion_class, c.image_url AS champion_image_url, c.is_ascendable AS champion_is_ascendable";
 
-async fn plan_nodes(pool: &PgPool, plan_ids: &[Uuid]) -> sqlx::Result<HashMap<Uuid, Vec<PlanNode>>> {
-    #[derive(sqlx::FromRow)]
-    struct Row {
-        plan_id: Uuid,
-        #[sqlx(flatten)]
-        node: PlanNode,
-    }
-    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT n.plan_id, n.id, n.node_number, n.champion_user_id, n.placed_by_id, pb.game_pseudo AS placed_by_pseudo, \
-         {CHAMPION_FIELDS}, cu.game_account_id AS cu_game_account_id, g.game_pseudo AS cu_pseudo, cu.stars AS cu_stars, \
-         cu.rank AS cu_rank, cu.signature AS cu_signature, cu.ascension AS cu_ascension, cu.attack_preference AS cu_attack_preference \
-         FROM defense_plan_node n JOIN champion c ON c.id = n.champion_id \
-         LEFT JOIN champion_user cu ON cu.id = n.champion_user_id LEFT JOIN game_account g ON g.id = cu.game_account_id \
-         LEFT JOIN game_account pb ON pb.id = n.placed_by_id WHERE n.plan_id = ANY($1) ORDER BY n.ctid"
-    )))
-    .bind(plan_ids)
-    .fetch_all(pool)
-    .await?;
-    let mut map: HashMap<Uuid, Vec<PlanNode>> = HashMap::new();
-    for row in rows {
-        map.entry(row.plan_id).or_default().push(row.node);
-    }
-    Ok(map)
-}
 
-const PLAN_COLUMNS: &str = "id, alliance_id, battlegroup, format, name, source_template_id, created_at";
 
 pub async fn get_plan(pool: &PgPool, alliance_id: Uuid, plan_id: Uuid) -> ApiResult<Plan> {
-    let mut plan: Plan = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {PLAN_COLUMNS} FROM defense_plan WHERE id = $1 AND alliance_id = $2"
-    )))
-    .bind(plan_id)
-    .bind(alliance_id)
-    .fetch_optional(pool)
+    let mut plan = repo::find_plan(pool, alliance_id, plan_id)
     .await?
     .ok_or_else(|| not_found("Defense plan not found"))?;
-    plan.nodes = plan_nodes(pool, &[plan.id]).await?.remove(&plan.id).unwrap_or_default();
+    plan.nodes = repo::plan_nodes(pool, &[plan.id]).await?.remove(&plan.id).unwrap_or_default();
     Ok(plan)
 }
 
 pub async fn list_plans(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, format: SeasonFormat) -> sqlx::Result<Vec<Plan>> {
-    let mut plans: Vec<Plan> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {PLAN_COLUMNS} FROM defense_plan WHERE alliance_id = $1 AND battlegroup = $2 AND format = $3 ORDER BY created_at"
-    )))
-    .bind(alliance_id)
-    .bind(battlegroup)
-    .bind(format)
-    .fetch_all(pool)
-    .await?;
-    let mut nodes = plan_nodes(pool, &plans.iter().map(|p| p.id).collect::<Vec<_>>()).await?;
+    let mut plans = repo::plans(pool, alliance_id, battlegroup, format).await?;
+    let mut nodes = repo::plan_nodes(pool, &plans.iter().map(|p| p.id).collect::<Vec<_>>()).await?;
     for plan in &mut plans {
         plan.nodes = nodes.remove(&plan.id).unwrap_or_default();
     }
@@ -212,14 +122,7 @@ pub async fn list_plans(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, form
 }
 
 pub async fn active_plan(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, format: SeasonFormat) -> ApiResult<Option<Plan>> {
-    let id: Option<Uuid> = sqlx::query_scalar(
-        "SELECT plan_id FROM defense_active_plan WHERE alliance_id = $1 AND battlegroup = $2 AND format = $3",
-    )
-    .bind(alliance_id)
-    .bind(battlegroup)
-    .bind(format)
-    .fetch_optional(pool)
-    .await?;
+    let id = repo::active_plan_id(pool, alliance_id, battlegroup, format).await?;
     match id {
         Some(id) => Ok(Some(get_plan(pool, alliance_id, id).await?)),
         None => Ok(None),
@@ -227,25 +130,12 @@ pub async fn active_plan(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, for
 }
 
 async fn active_plan_ids(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, format: SeasonFormat) -> sqlx::Result<HashSet<Uuid>> {
-    Ok(sqlx::query_scalar::<_, Uuid>(
-        "SELECT plan_id FROM defense_active_plan WHERE alliance_id = $1 AND battlegroup = $2 AND format = $3",
-    )
-    .bind(alliance_id)
-    .bind(battlegroup)
-    .bind(format)
-    .fetch_all(pool)
-    .await?
-    .into_iter()
-    .collect())
+    repo::active_plan_ids(pool, alliance_id, battlegroup, format).await
 }
 
 /// `(id, pseudo)` of the alliance members in a battlegroup, heap order.
 pub async fn bg_members(pool: &PgPool, alliance_id: Uuid, battlegroup: i32) -> sqlx::Result<Vec<(Uuid, String)>> {
-    sqlx::query_as("SELECT id, game_pseudo FROM game_account WHERE alliance_id = $1 AND alliance_group = $2 ORDER BY ctid")
-        .bind(alliance_id)
-        .bind(battlegroup)
-        .fetch_all(pool)
-        .await
+    repo::bg_members(pool, alliance_id, battlegroup).await
 }
 
 fn held(plan: Option<&Plan>, skip_node: Option<i32>) -> HashMap<Uuid, i64> {
@@ -439,37 +329,12 @@ pub async fn plan_list_response(pool: &PgPool, alliance_id: Uuid, battlegroup: i
 
 // ─── Templates ─────────────────────────────────────────────────
 
-async fn template_nodes(pool: &PgPool, ids: &[Uuid]) -> sqlx::Result<HashMap<Uuid, Vec<TemplateNode>>> {
-    #[derive(sqlx::FromRow)]
-    struct Row {
-        template_id: Uuid,
-        #[sqlx(flatten)]
-        node: TemplateNode,
-    }
-    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT n.template_id, n.node_number, {CHAMPION_FIELDS} FROM defense_template_node n \
-         JOIN champion c ON c.id = n.champion_id WHERE n.template_id = ANY($1) ORDER BY n.ctid"
-    )))
-    .bind(ids)
-    .fetch_all(pool)
-    .await?;
-    let mut map: HashMap<Uuid, Vec<TemplateNode>> = HashMap::new();
-    for row in rows {
-        map.entry(row.template_id).or_default().push(row.node);
-    }
-    Ok(map)
-}
 
 pub async fn get_template(pool: &PgPool, alliance_id: Uuid, id: Uuid) -> ApiResult<Template> {
-    let mut template: Template = sqlx::query_as(
-        "SELECT id, alliance_id, format, name, created_at FROM defense_template WHERE id = $1 AND alliance_id = $2",
-    )
-    .bind(id)
-    .bind(alliance_id)
-    .fetch_optional(pool)
+    let mut template = repo::find_template(pool, alliance_id, id)
     .await?
     .ok_or_else(|| not_found("Defense template not found"))?;
-    template.nodes = template_nodes(pool, &[id]).await?.remove(&id).unwrap_or_default();
+    template.nodes = repo::template_nodes(pool, &[id]).await?.remove(&id).unwrap_or_default();
     Ok(template)
 }
 
@@ -521,14 +386,8 @@ pub fn template_response(t: &Template) -> DefenseTemplateResponse {
 }
 
 pub async fn template_list_response(pool: &PgPool, alliance_id: Uuid, format: SeasonFormat) -> ApiResult<DefenseTemplateListResponse> {
-    let mut templates: Vec<Template> = sqlx::query_as(
-        "SELECT id, alliance_id, format, name, created_at FROM defense_template WHERE alliance_id = $1 AND format = $2 ORDER BY created_at",
-    )
-    .bind(alliance_id)
-    .bind(format)
-    .fetch_all(pool)
-    .await?;
-    let mut nodes = template_nodes(pool, &templates.iter().map(|t| t.id).collect::<Vec<_>>()).await?;
+    let mut templates = repo::templates(pool, alliance_id, format).await?;
+    let mut nodes = repo::template_nodes(pool, &templates.iter().map(|t| t.id).collect::<Vec<_>>()).await?;
     for t in &mut templates {
         t.nodes = nodes.remove(&t.id).unwrap_or_default();
     }
@@ -553,27 +412,23 @@ pub async fn create_template(pool: &PgPool, alliance_id: Uuid, name: &str, forma
 }
 
 async fn create_template_with_nodes(pool: &PgPool, alliance_id: Uuid, name: &str, format: SeasonFormat, nodes: &[(i32, Uuid)]) -> ApiResult<Template> {
-    let used: i64 = sqlx::query_scalar("SELECT count(id) FROM defense_template WHERE alliance_id = $1 AND format = $2")
-        .bind(alliance_id).bind(format).fetch_one(pool).await?;
+    let used = repo::template_count(pool, alliance_id, format).await?;
     if used >= MAX_TEMPLATES_PER_FORMAT {
         return Err(conflict(format!("This format already holds {MAX_TEMPLATES_PER_FORMAT} templates")));
     }
     template_name_free(pool, alliance_id, format, name).await?;
     let id = Uuid::now_v7();
     let mut tx = pool.begin().await?;
-    sqlx::query("INSERT INTO defense_template (id, created_at, alliance_id, format, name) VALUES ($1, now(), $2, $3, $4)")
-        .bind(id).bind(alliance_id).bind(format).bind(name).execute(&mut *tx).await?;
+    repo::insert_template(&mut *tx, id, alliance_id, format, name).await?;
     for (node_number, champion_id) in nodes {
-        sqlx::query("INSERT INTO defense_template_node (id, template_id, node_number, champion_id) VALUES ($1, $2, $3, $4)")
-            .bind(Uuid::now_v7()).bind(id).bind(node_number).bind(champion_id).execute(&mut *tx).await?;
+        repo::insert_template_node(&mut *tx, id, *node_number, *champion_id).await?;
     }
     tx.commit().await?;
     get_template(pool, alliance_id, id).await
 }
 
 async fn template_name_free(pool: &PgPool, alliance_id: Uuid, format: SeasonFormat, name: &str) -> ApiResult<()> {
-    let taken: i64 = sqlx::query_scalar("SELECT count(id) FROM defense_template WHERE name = $1 AND alliance_id = $2 AND format = $3")
-        .bind(name).bind(alliance_id).bind(format).fetch_one(pool).await?;
+    let taken = repo::template_name_count(pool, alliance_id, format, name).await?;
     if taken > 0 {
         return Err(conflict("A template with this name already exists for this format"));
     }
@@ -584,12 +439,12 @@ pub async fn rename_template(pool: &PgPool, t: &Template, name: &str) -> ApiResu
     if name != t.name {
         template_name_free(pool, t.alliance_id, t.format, name).await?;
     }
-    sqlx::query("UPDATE defense_template SET name = $2 WHERE id = $1").bind(t.id).bind(name).execute(pool).await?;
+    repo::rename_template(pool, t.id, name).await?;
     get_template(pool, t.alliance_id, t.id).await
 }
 
 pub async fn delete_template(pool: &PgPool, id: Uuid) -> ApiResult<()> {
-    sqlx::query("DELETE FROM defense_template WHERE id = $1").bind(id).execute(pool).await?;
+    repo::delete_template(pool, id).await?;
     Ok(())
 }
 
@@ -607,7 +462,7 @@ fn node_on_map(format: SeasonFormat, node_number: i32) -> ApiResult<()> {
 
 async fn champion_exists(pool: &PgPool, champion_id: Option<Uuid>) -> ApiResult<Uuid> {
     if let Some(id) = champion_id {
-        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM champion WHERE id = $1)").bind(id).fetch_one(pool).await?;
+        let exists = repo::champion_exists(pool, id).await?;
         if exists {
             return Ok(id);
         }
@@ -626,18 +481,13 @@ pub async fn set_template_node(pool: &PgPool, t: &Template, node_number: i32, ch
     node_on_map(t.format, node_number)?;
     champion_exists(pool, Some(champion_id)).await?;
     champion_free(t.nodes.iter().map(|n| (n.node_number, &n.champion.champion_id)), champion_id, node_number)?;
-    sqlx::query(
-        "INSERT INTO defense_template_node (id, template_id, node_number, champion_id) VALUES ($1, $2, $3, $4) \
-         ON CONFLICT (template_id, node_number) DO UPDATE SET champion_id = EXCLUDED.champion_id",
-    )
-    .bind(Uuid::now_v7()).bind(t.id).bind(node_number).bind(champion_id).execute(pool).await?;
+    repo::upsert_template_node(pool, t.id, node_number, champion_id).await?;
     get_template(pool, t.alliance_id, t.id).await
 }
 
 pub async fn remove_template_node(pool: &PgPool, t: &Template, node_number: i32) -> ApiResult<()> {
-    let deleted = sqlx::query("DELETE FROM defense_template_node WHERE template_id = $1 AND node_number = $2")
-        .bind(t.id).bind(node_number).execute(pool).await?;
-    if deleted.rows_affected() == 0 {
+    let deleted = repo::delete_template_node(pool, t.id, node_number).await?;
+    if !deleted {
         return Err(not_found("No champion on this node"));
     }
     Ok(())
@@ -646,10 +496,7 @@ pub async fn remove_template_node(pool: &PgPool, t: &Template, node_number: i32)
 // ─── Plans ─────────────────────────────────────────────────────
 
 async fn plan_name_free(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, format: SeasonFormat, name: &str) -> ApiResult<()> {
-    let taken: i64 = sqlx::query_scalar(
-        "SELECT count(id) FROM defense_plan WHERE name = $1 AND alliance_id = $2 AND battlegroup = $3 AND format = $4",
-    )
-    .bind(name).bind(alliance_id).bind(battlegroup).bind(format).fetch_one(pool).await?;
+    let taken = repo::plan_name_count(pool, alliance_id, battlegroup, format, name).await?;
     if taken > 0 {
         return Err(conflict("A plan with this name already exists for this battlegroup and format"));
     }
@@ -662,8 +509,7 @@ pub async fn create_plan(
     battlegroup: i32,
     body: &DefensePlanCreateRequest,
 ) -> ApiResult<Plan> {
-    let used: i64 = sqlx::query_scalar("SELECT count(id) FROM defense_plan WHERE alliance_id = $1 AND battlegroup = $2 AND format = $3")
-        .bind(alliance_id).bind(battlegroup).bind(body.format).fetch_one(pool).await?;
+    let used = repo::plan_count(pool, alliance_id, battlegroup, body.format).await?;
     if used >= MAX_PLANS_PER_BATTLEGROUP_FORMAT {
         return Err(conflict(format!(
             "This battlegroup already holds {MAX_PLANS_PER_BATTLEGROUP_FORMAT} plans for this format"
@@ -692,19 +538,9 @@ pub async fn create_plan(
     }
     let id = Uuid::now_v7();
     let mut tx = pool.begin().await?;
-    sqlx::query(
-        "INSERT INTO defense_plan (id, created_at, alliance_id, battlegroup, format, name, source_template_id) \
-         VALUES ($1, now(), $2, $3, $4, $5, $6)",
-    )
-    .bind(id).bind(alliance_id).bind(battlegroup).bind(body.format).bind(&body.name).bind(source_template)
-    .execute(&mut *tx).await?;
+    repo::insert_plan(&mut *tx, id, alliance_id, (battlegroup, body.format), &body.name, source_template).await?;
     for (node_number, champion_id, champion_user_id, placed_by_id) in nodes {
-        sqlx::query(
-            "INSERT INTO defense_plan_node (id, plan_id, node_number, champion_id, champion_user_id, placed_by_id) \
-             VALUES ($1, $2, $3, $4, $5, $6)",
-        )
-        .bind(Uuid::now_v7()).bind(id).bind(node_number).bind(champion_id).bind(champion_user_id).bind(placed_by_id)
-        .execute(&mut *tx).await?;
+        repo::insert_plan_node(&mut *tx, id, node_number, champion_id, champion_user_id, placed_by_id).await?;
     }
     tx.commit().await?;
     get_plan(pool, alliance_id, id).await
@@ -714,14 +550,13 @@ pub async fn rename_plan(pool: &PgPool, plan: &Plan, name: &str) -> ApiResult<Pl
     if name != plan.name {
         plan_name_free(pool, plan.alliance_id, plan.battlegroup, plan.format, name).await?;
     }
-    sqlx::query("UPDATE defense_plan SET name = $2 WHERE id = $1").bind(plan.id).bind(name).execute(pool).await?;
+    repo::rename_plan(pool, plan.id, name).await?;
     get_plan(pool, plan.alliance_id, plan.id).await
 }
 
 pub async fn delete_plan(pool: &PgPool, id: Uuid) -> ApiResult<()> {
     let mut tx = pool.begin().await?;
-    sqlx::query("DELETE FROM defense_active_plan WHERE plan_id = $1").bind(id).execute(&mut *tx).await?;
-    sqlx::query("DELETE FROM defense_plan WHERE id = $1").bind(id).execute(&mut *tx).await?;
+    repo::delete_plan(&mut tx, id).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -731,12 +566,7 @@ pub async fn activate(pool: &PgPool, plan: &Plan) -> ApiResult<Plan> {
     if state_of(plan, &members) != DefensePlanState::Validated {
         return Err(conflict("Only a validated plan can be activated"));
     }
-    sqlx::query(
-        "INSERT INTO defense_active_plan (id, alliance_id, battlegroup, format, plan_id) VALUES ($1, $2, $3, $4, $5) \
-         ON CONFLICT (alliance_id, battlegroup, format) DO UPDATE SET plan_id = EXCLUDED.plan_id",
-    )
-    .bind(Uuid::now_v7()).bind(plan.alliance_id).bind(plan.battlegroup).bind(plan.format).bind(plan.id)
-    .execute(pool).await?;
+    repo::activate(pool, plan).await?;
     get_plan(pool, plan.alliance_id, plan.id).await
 }
 
@@ -775,27 +605,20 @@ pub async fn set_plan_node(
         champion_exists(pool, champion_id).await?
     };
     champion_free(plan.nodes.iter().map(|n| (n.node_number, &n.champion.champion_id)), champion_id, node_number)?;
-    sqlx::query(
-        "INSERT INTO defense_plan_node (id, plan_id, node_number, champion_id, champion_user_id, placed_by_id) \
-         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (plan_id, node_number) DO UPDATE \
-         SET champion_id = EXCLUDED.champion_id, champion_user_id = EXCLUDED.champion_user_id, placed_by_id = EXCLUDED.placed_by_id",
-    )
-    .bind(Uuid::now_v7()).bind(plan.id).bind(node_number).bind(champion_id).bind(champion_user_id).bind(placed_by)
-    .execute(pool).await?;
+    repo::upsert_plan_node(pool, plan.id, node_number, (champion_id, champion_user_id), placed_by).await?;
     get_plan(pool, plan.alliance_id, plan.id).await
 }
 
 pub async fn remove_plan_node(pool: &PgPool, plan: &Plan, node_number: i32) -> ApiResult<()> {
-    let deleted = sqlx::query("DELETE FROM defense_plan_node WHERE plan_id = $1 AND node_number = $2")
-        .bind(plan.id).bind(node_number).execute(pool).await?;
-    if deleted.rows_affected() == 0 {
+    let deleted = repo::delete_plan_node(pool, plan.id, node_number).await?;
+    if !deleted {
         return Err(not_found("No champion on this node"));
     }
     Ok(())
 }
 
 pub async fn clear_plan(pool: &PgPool, plan: &Plan) -> ApiResult<()> {
-    sqlx::query("DELETE FROM defense_plan_node WHERE plan_id = $1").bind(plan.id).execute(pool).await?;
+    repo::clear_plan(pool, plan.id).await?;
     Ok(())
 }
 
@@ -837,24 +660,7 @@ pub async fn available_champions(pool: &PgPool, plan: &Plan, node_number: Option
     }
     let pseudos: HashMap<Uuid, String> = members.into_iter().collect();
     let ids: Vec<Uuid> = pseudos.keys().copied().collect();
-    #[derive(sqlx::FromRow)]
-    struct Row {
-        #[sqlx(flatten)]
-        entry: crate::models::champion_user_model::ChampionUser,
-        c_name: String,
-        c_alias: Option<String>,
-        c_class: String,
-        c_ascendable: bool,
-        c_image_url: Option<String>,
-    }
-    let rows: Vec<Row> = sqlx::query_as(concat!(
-        "SELECT ", crate::champion_user_columns!("cu"), ", c.name AS c_name, c.alias AS c_alias, c.champion_class AS c_class, ",
-        "c.is_ascendable AS c_ascendable, c.image_url AS c_image_url FROM champion_user cu JOIN champion c ON c.id = cu.champion_id ",
-        "WHERE cu.game_account_id = ANY($1) ORDER BY cu.ctid"
-    ))
-    .bind(&ids)
-    .fetch_all(pool)
-    .await?;
+    let rows = repo::member_copies(pool, &ids).await?;
     let taken: HashSet<Uuid> = plan.nodes.iter().filter(|n| Some(n.node_number) != node_number).map(|n| n.champion.champion_id).collect();
     let held = held(Some(plan), node_number);
     let cap = for_format(plan.format).max_defenders_per_player;
@@ -926,11 +732,9 @@ pub async fn members_with_counts(pool: &PgPool, alliance_id: Uuid, battlegroup: 
         Some(p) => p.format,
         None => crate::services::season_service::current_format(pool).await?,
     };
-    let owner: Option<Uuid> = sqlx::query_scalar("SELECT owner_id FROM alliance WHERE id = $1").bind(alliance_id).fetch_optional(pool).await?;
-    let officers: HashSet<Uuid> = sqlx::query_scalar::<_, Uuid>("SELECT game_account_id FROM alliance_officer WHERE alliance_id = $1")
-        .bind(alliance_id).fetch_all(pool).await?.into_iter().collect();
-    let strategists: HashSet<Uuid> = sqlx::query_scalar::<_, Uuid>("SELECT game_account_id FROM alliance_strategist WHERE alliance_id = $1")
-        .bind(alliance_id).fetch_all(pool).await?.into_iter().collect();
+    let owner = alliance_repository::owner(pool, alliance_id).await?;
+    let officers: HashSet<Uuid> = alliance_repository::officers(pool, alliance_id).await?.into_iter().collect();
+    let strategists: HashSet<Uuid> = alliance_repository::strategists(pool, alliance_id).await?.into_iter().collect();
     let max = for_format(format).max_defenders_per_player;
     Ok(members
         .into_iter()
