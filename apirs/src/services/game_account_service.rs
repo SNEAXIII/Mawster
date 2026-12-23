@@ -8,7 +8,8 @@ use uuid::Uuid;
 use crate::dto::game_account_dto::{
     DeletedGameAccountResponse, GameAccountMasteryResponse, GameAccountResponse, MasteryUpsertItem,
 };
-use crate::models::game_account_model::{GameAccount, Mastery};
+use crate::models::game_account_model::GameAccount;
+use crate::repositories::game_account_repository as repo;
 use crate::shared::error::{ApiError, ApiResult, bad_request, conflict, forbidden, http_error, not_found};
 
 pub const MAX_GAME_ACCOUNTS_PER_USER: i64 = 10;
@@ -41,10 +42,7 @@ pub async fn find<'e>(
     id: Uuid,
     include_deleted: bool,
 ) -> sqlx::Result<Option<GameAccount>> {
-    let account = sqlx::query_as::<_, GameAccount>(concat!("SELECT ", game_account_columns!(), " FROM game_account WHERE id = $1"))
-    .bind(id)
-    .fetch_optional(executor)
-    .await?;
+    let account = repo::find(executor, id).await?;
     Ok(account.filter(|account| include_deleted || account.deleted_at.is_none()))
 }
 
@@ -69,11 +67,7 @@ pub async fn live_accounts<'e>(
     executor: impl PgExecutor<'e>,
     user_id: Uuid,
 ) -> sqlx::Result<Vec<GameAccount>> {
-    sqlx::query_as::<_, GameAccount>(concat!("SELECT ", game_account_columns!(), " FROM game_account WHERE user_id = $1 AND deleted_at IS NULL \
-         ORDER BY created_at, id"))
-    .bind(user_id)
-    .fetch_all(executor)
-    .await
+    repo::live_of_user(executor, user_id).await
 }
 
 pub async fn create(
@@ -84,30 +78,16 @@ pub async fn create(
 ) -> ApiResult<GameAccountResponse> {
     let mut tx = pool.begin().await?;
     // A deleted account keeps its slot while it can still be restored.
-    let existing: Vec<(Option<DateTime<Utc>>,)> = sqlx::query_as(
-        "SELECT deleted_at FROM game_account WHERE user_id = $1 \
-         AND (deleted_at IS NULL OR deleted_at > $2) FOR UPDATE",
-    )
-    .bind(user_id)
-    .bind(restore_cutoff())
-    .fetch_all(&mut *tx)
-    .await?;
+    let existing = repo::lock_slots(&mut *tx, user_id, restore_cutoff()).await?;
     if i64::try_from(existing.len()).unwrap_or(i64::MAX) >= MAX_GAME_ACCOUNTS_PER_USER {
         return Err(bad_request(format!(
             "Maximum {MAX_GAME_ACCOUNTS_PER_USER} game accounts allowed per user"
         )));
     }
-    if !existing.iter().any(|(deleted_at,)| deleted_at.is_none()) {
+    if !existing.iter().any(Option::is_none) {
         is_primary = true;
     }
-    let account = sqlx::query_as::<_, GameAccount>(concat!("INSERT INTO game_account (id, user_id, game_pseudo, is_primary, created_at) \
-         VALUES ($1, $2, $3, $4, now()) RETURNING ", game_account_columns!(), ""))
-    .bind(Uuid::now_v7())
-    .bind(user_id)
-    .bind(game_pseudo)
-    .bind(is_primary)
-    .fetch_one(&mut *tx)
-    .await?;
+    let account = repo::insert(&mut *tx, user_id, game_pseudo, is_primary).await?;
     if is_primary {
         unset_other_primaries(&mut *tx, user_id, account.id).await?;
     }
@@ -115,43 +95,15 @@ pub async fn create(
     Ok(GameAccountResponse::new(account, None))
 }
 
-async fn unset_other_primaries<'e>(
-    executor: impl PgExecutor<'e>,
-    user_id: Uuid,
-    primary_id: Uuid,
-) -> sqlx::Result<()> {
+async fn unset_other_primaries<'e>(executor: impl PgExecutor<'e>, user_id: Uuid, primary_id: Uuid) -> sqlx::Result<()> {
     // ponytail: Python also clears the flag on the user's *deleted* accounts; harmless, kept.
-    sqlx::query(
-        "UPDATE game_account SET is_primary = false \
-         WHERE user_id = $1 AND id <> $2 AND is_primary",
-    )
-    .bind(user_id)
-    .bind(primary_id)
-    .execute(executor)
-    .await?;
-    Ok(())
+    repo::unset_other_primaries(executor, user_id, primary_id).await
 }
 
 /// Live accounts, primary first, each with its alliance's tag and name.
 pub async fn list_mine(pool: &PgPool, user_id: Uuid) -> ApiResult<Vec<GameAccountResponse>> {
-    #[derive(sqlx::FromRow)]
-    struct Row {
-        #[sqlx(flatten)]
-        account: GameAccount,
-        tag: Option<String>,
-        name: Option<String>,
-    }
     // ponytail: Python orders by is_primary only; the tie-break is the heap order Postgres gives it.
-    let rows = sqlx::query_as::<_, Row>(
-        "SELECT g.id, g.user_id, g.alliance_id, g.alliance_group, g.game_pseudo, g.is_primary, \
-                g.created_at, g.deleted_at, a.tag, a.name \
-         FROM game_account g LEFT JOIN alliance a ON a.id = g.alliance_id \
-         WHERE g.user_id = $1 AND g.deleted_at IS NULL \
-         ORDER BY g.is_primary DESC, g.created_at, g.id",
-    )
-    .bind(user_id)
-    .fetch_all(pool)
-    .await?;
+    let rows = repo::live_with_alliance(pool, user_id).await?;
     Ok(rows
         .into_iter()
         .map(|row| {
@@ -165,12 +117,7 @@ pub async fn list_restorable(
     pool: &PgPool,
     user_id: Uuid,
 ) -> ApiResult<Vec<DeletedGameAccountResponse>> {
-    let accounts = sqlx::query_as::<_, GameAccount>(concat!("SELECT ", game_account_columns!(), " FROM game_account WHERE user_id = $1 AND deleted_at IS NOT NULL \
-         AND deleted_at > $2 ORDER BY deleted_at DESC"))
-    .bind(user_id)
-    .bind(restore_cutoff())
-    .fetch_all(pool)
-    .await?;
+    let accounts = repo::deleted_since(pool, user_id, restore_cutoff()).await?;
     Ok(accounts
         .into_iter()
         .map(|account| DeletedGameAccountResponse {
@@ -191,12 +138,7 @@ pub async fn update(
 ) -> ApiResult<GameAccount> {
     let mut tx = pool.begin().await?;
     // ponytail: unsetting is_primary on the only primary leaves the user with none.
-    let updated = sqlx::query_as::<_, GameAccount>(concat!("UPDATE game_account SET game_pseudo = $2, is_primary = $3 WHERE id = $1 RETURNING ", game_account_columns!(), ""))
-    .bind(account.id)
-    .bind(game_pseudo)
-    .bind(is_primary)
-    .fetch_one(&mut *tx)
-    .await?;
+    let updated = repo::update(&mut *tx, account.id, game_pseudo, is_primary).await?;
     if is_primary {
         unset_other_primaries(&mut *tx, account.user_id, account.id).await?;
     }
@@ -213,10 +155,7 @@ async fn promote_next_primary(
     if let Some(first) = accounts.first()
         && !accounts.iter().any(|account| account.is_primary)
     {
-        sqlx::query("UPDATE game_account SET is_primary = true WHERE id = $1")
-            .bind(first.id)
-            .execute(&mut *tx)
-            .await?;
+        repo::set_primary(&mut *tx, first.id).await?;
     }
     Ok(())
 }
@@ -226,40 +165,19 @@ pub async fn delete(pool: &PgPool, account: &GameAccount) -> ApiResult<()> {
         return Err(conflict("Game account is already deleted"));
     }
     let mut tx = pool.begin().await?;
-    let owns: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM alliance WHERE owner_id = $1 AND deleted_at IS NULL)",
-    )
-    .bind(account.id)
-    .fetch_one(&mut *tx)
-    .await?;
-    if owns {
+    if repo::owns_live_alliance(&mut *tx, account.id).await? {
         return Err(conflict("Cannot delete a game account that owns an alliance"));
     }
     if account.alliance_id.is_some() {
         return Err(conflict("Leave your alliance before deleting this game account"));
     }
-    let visits: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM alliance_visitor WHERE game_account_id = $1)",
-    )
-    .bind(account.id)
-    .fetch_one(&mut *tx)
-    .await?;
-    if visits {
+    if repo::visits_any_alliance(&mut *tx, account.id).await? {
         return Err(conflict(
             "Leave the alliances you visit before deleting this game account",
         ));
     }
-    sqlx::query(
-        "DELETE FROM alliance_invitation WHERE status = 'PENDING' \
-         AND (game_account_id = $1 OR invited_by_game_account_id = $1)",
-    )
-    .bind(account.id)
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query("UPDATE game_account SET deleted_at = now(), is_primary = false WHERE id = $1")
-        .bind(account.id)
-        .execute(&mut *tx)
-        .await?;
+    repo::delete_pending_invitations(&mut *tx, account.id).await?;
+    repo::soft_delete(&mut *tx, account.id).await?;
     promote_next_primary(&mut tx, account.user_id).await?;
     tx.commit().await?;
     Ok(())
@@ -276,10 +194,7 @@ pub async fn restore(pool: &PgPool, account: &GameAccount) -> ApiResult<GameAcco
         ));
     }
     let mut tx = pool.begin().await?;
-    sqlx::query("UPDATE game_account SET deleted_at = NULL WHERE id = $1")
-        .bind(account.id)
-        .execute(&mut *tx)
-        .await?;
+    repo::undelete(&mut *tx, account.id).await?;
     promote_next_primary(&mut tx, account.user_id).await?;
     let restored = find(&mut *tx, account.id, false)
         .await?
@@ -292,28 +207,11 @@ pub async fn masteries<'e>(
     executor: impl PgExecutor<'e>,
     game_account_id: Uuid,
 ) -> sqlx::Result<Vec<GameAccountMasteryResponse>> {
-    #[derive(sqlx::FromRow)]
-    struct Row {
-        #[sqlx(flatten)]
-        mastery: Mastery,
-        row_id: Option<Uuid>,
-        unlocked: Option<i32>,
-        attack: Option<i32>,
-        defense: Option<i32>,
-    }
-    let rows = sqlx::query_as::<_, Row>(
-        r#"SELECT m.id, m.name, m.max_value, m."order", g.id AS row_id, g.unlocked, g.attack, g.defense
-           FROM mastery m
-           LEFT JOIN game_account_mastery g ON g.mastery_id = m.id AND g.game_account_id = $1
-           ORDER BY m."order""#,
-    )
-    .bind(game_account_id)
-    .fetch_all(executor)
-    .await?;
+    let rows = repo::mastery_levels(executor, game_account_id).await?;
     Ok(rows
         .into_iter()
         .map(|row| GameAccountMasteryResponse {
-            id: row.row_id,
+            id: row.level_id,
             mastery_id: row.mastery.id,
             mastery_name: row.mastery.name,
             mastery_max_value: row.mastery.max_value,
@@ -332,13 +230,9 @@ pub async fn upsert_masteries(
 ) -> ApiResult<Vec<GameAccountMasteryResponse>> {
     let mut tx = pool.begin().await?;
     for item in items {
-        let mastery = sqlx::query_as::<_, Mastery>(
-            r#"SELECT id, name, max_value, "order" FROM mastery WHERE id = $1"#,
-        )
-        .bind(item.mastery_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or_else(|| not_found("Mastery not found."))?;
+        let mastery = repo::find_mastery(&mut *tx, item.mastery_id)
+            .await?
+            .ok_or_else(|| not_found("Mastery not found."))?;
         let rule = |message: &str| {
             ApiError::Detail(StatusCode::UNPROCESSABLE_ENTITY, message.into())
         };
@@ -351,20 +245,12 @@ pub async fn upsert_masteries(
         if item.defense > item.unlocked {
             return Err(rule("Defense value exceeds unlocked value."));
         }
-        sqlx::query(
-            "INSERT INTO game_account_mastery (id, game_account_id, mastery_id, unlocked, attack, defense) \
-             VALUES ($1, $2, $3, $4, $5, $6) \
-             ON CONFLICT (game_account_id, mastery_id) \
-             DO UPDATE SET unlocked = EXCLUDED.unlocked, attack = EXCLUDED.attack, defense = EXCLUDED.defense",
-        )
-        .bind(Uuid::now_v7())
-        .bind(game_account_id)
-        .bind(item.mastery_id)
-        .bind(i32::try_from(item.unlocked).unwrap_or(i32::MAX))
-        .bind(i32::try_from(item.attack).unwrap_or(i32::MAX))
-        .bind(i32::try_from(item.defense).unwrap_or(i32::MAX))
-        .execute(&mut *tx)
-        .await?;
+        let levels = (
+            i32::try_from(item.unlocked).unwrap_or(i32::MAX),
+            i32::try_from(item.attack).unwrap_or(i32::MAX),
+            i32::try_from(item.defense).unwrap_or(i32::MAX),
+        );
+        repo::upsert_mastery_level(&mut *tx, game_account_id, item.mastery_id, levels).await?;
     }
     let result = masteries(&mut *tx, game_account_id).await?;
     tx.commit().await?;

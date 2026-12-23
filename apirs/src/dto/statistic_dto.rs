@@ -1,6 +1,8 @@
 //! `/statistics/*` rows read straight from SQL.
 
+use serde::Deserialize;
 use uuid::Uuid;
+use validator::Validate;
 
 use crate::enums::game::SeasonStatus;
 
@@ -40,3 +42,25 @@ pub struct PlayerSeasonOption {
     pub number: i32,
     pub status: SeasonStatus,
 }
+
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
+pub struct ChampionUsageQuery {
+    pub game_account_id: Option<Uuid>,
+    pub war_id: Option<Uuid>,
+    pub alliance_group: Option<i32>,
+    #[serde(default, deserialize_with = "crate::shared::extract::py_bool::option")]
+    pub deathless: Option<bool>,
+    #[serde(default = "attacker")]
+    #[validate(regex(path = *PERSPECTIVE_RE))]
+    pub perspective: String,
+    pub season_id: Option<Uuid>,
+}
+
+pub fn attacker() -> String {
+    "attacker".into()
+}
+
+pub static PERSPECTIVE_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    #[allow(clippy::unwrap_used)]
+    regex::Regex::new("^(attacker|defender)$").unwrap()
+});
