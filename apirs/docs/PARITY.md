@@ -83,6 +83,13 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 - ponytail (deliberate divergence): Python's `json.loads` accepts `NaN`, `Infinity` and lone
   surrogates (`"\ud800"`), so such a body passes validation; serde_json refuses it with a 422.
 - `GET /admin/note-reports`: `page`/`size` have no bounds; `size=0` divides by zero (500).
+- `GET /admin/users` has no ORDER BY: pages follow heap order.
+- `UserAdminService.admin_patch_promote_user`'s "déjà administrateur" check is unreachable (an admin is
+  refused earlier as "est un administrateur").
+- `/admin/audit-entries/filters` lists the audited routes by introspecting FastAPI; apirs carries the
+  list frozen from `api/` (`admin_service::AUDITED`). ponytail: derive it from the router.
+- `/admin/logins/stats` buckets in Python because SQLite lacked `AT TIME ZONE`; apirs lets Postgres
+  convert (and validate the zone name against its IANA db).
 - A refresh token on an access route gets a 403 "role insuffisant" (it carries no role), not a 401.
 
 ## Progress
@@ -98,3 +105,4 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 | defense (plans, nodes, templates) | 21 | ✅ |
 | wars (core, placements, attackers, assists, synergies, prefights, ready) | 30 | ✅ (fight records/notes/import/ranking pending) |
 | war notes, note reports, admin moderation, /me/moderation | 11 | ✅ |
+| admin users, war snapshots, login stats, audit entries | 12 | ✅ |
