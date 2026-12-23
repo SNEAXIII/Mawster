@@ -17,7 +17,7 @@ pub struct AscensionRequestResponse {
 }
 
 pub async fn requested_champion_ids(pool: &PgPool) -> ApiResult<Vec<Uuid>> {
-    Ok(repo::requested_champion_ids(pool.clone()).await?)
+    Ok(repo::requested_champion_ids(pool).await?)
 }
 
 pub async fn create(pool: &PgPool, champion_id: Uuid, requester: Uuid) -> ApiResult<()> {
