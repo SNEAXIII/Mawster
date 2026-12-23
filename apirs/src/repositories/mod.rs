@@ -7,3 +7,4 @@ pub mod war_repository;
 pub mod alliance_repository;
 pub mod game_account_repository;
 pub mod statistic_repository;
+pub mod access_repository;
