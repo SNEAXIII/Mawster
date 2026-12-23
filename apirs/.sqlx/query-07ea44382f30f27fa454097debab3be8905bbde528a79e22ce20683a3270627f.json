@@ -1,0 +1,170 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, alliance_id, season_id, opponent_name, status, created_by_id, win, opponent_deaths, elo_change, tier, snapshotted_at, created_at FROM war WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "alliance_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "alliance_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "season_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "season_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "opponent_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "opponent_name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "status",
+        "type_info": {
+          "Custom": {
+            "name": "warstatus",
+            "kind": {
+              "Enum": [
+                "ACTIVE",
+                "ENDED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_by_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "created_by_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "win",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "win"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "opponent_deaths",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "opponent_deaths"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "elo_change",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "elo_change"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "tier",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "tier"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "snapshotted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "snapshotted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "07ea44382f30f27fa454097debab3be8905bbde528a79e22ce20683a3270627f"
+}

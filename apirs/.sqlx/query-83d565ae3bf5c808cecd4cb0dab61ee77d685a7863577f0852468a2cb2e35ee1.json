@@ -1,0 +1,136 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.id, g.user_id, g.alliance_id, g.alliance_group, g.game_pseudo, g.is_primary, g.created_at, g.deleted_at, a.tag AS \"tag?\", a.name AS \"name?\" FROM game_account g LEFT JOIN alliance a ON a.id = g.alliance_id WHERE g.user_id = $1 AND g.deleted_at IS NULL ORDER BY g.is_primary DESC, g.created_at, g.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "alliance_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "alliance_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "alliance_group",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "alliance_group"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "game_pseudo",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "game_pseudo"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "is_primary",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "is_primary"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "deleted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "tag?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "alliance",
+            "name": "tag"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "name?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "alliance",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "83d565ae3bf5c808cecd4cb0dab61ee77d685a7863577f0852468a2cb2e35ee1"
+}

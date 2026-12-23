@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(id) AS \"value!\" FROM defense_plan WHERE alliance_id = $1 AND battlegroup = $2 AND format = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        {
+          "Custom": {
+            "name": "seasonformat",
+            "kind": {
+              "Enum": [
+                "REGULAR",
+                "BIG_THING"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fd3938347ce9c93d97af8bc471ef4da67ad515eb1dd38bb52c2f1a4b4a04ea3f"
+}

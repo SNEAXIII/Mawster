@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT avg(lowest) FROM (SELECT min(p.confidence) AS lowest FROM vision_prediction p JOIN vision_job j ON j.id = p.job_id WHERE ($1::timestamptz IS NULL OR j.created_at >= $1) GROUP BY j.import_id) s",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "avg",
+        "type_info": "Float8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5ab943c9a9e395c8870cf7f539ee5597178cdf15c3ce5f85a7d39895e01a1e7b"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT champion_id FROM ascension_request",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "champion_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ascension_request",
+            "name": "champion_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d732ec82f5c1cbeba05ad49ad3800bb8a5a113f789db24592d75798895c58330"
+}

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT game_pseudo FROM game_account WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "game_pseudo",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "game_pseudo"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "80eb5d12cb101c364de932da12d151647035b78d3fda7ba839f08026a9c9fd9b"
+}

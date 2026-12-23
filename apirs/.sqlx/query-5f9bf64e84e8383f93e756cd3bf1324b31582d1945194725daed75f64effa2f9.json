@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE war_fight_note SET content = $2, updated_by_game_account_id = $3, updated_at = now(), whitelisted_at = NULL, whitelisted_by_id = NULL, deleted_at = NULL, deleted_by_id = NULL WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5f9bf64e84e8383f93e756cd3bf1324b31582d1945194725daed75f64effa2f9"
+}

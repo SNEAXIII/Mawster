@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE war_fight_note n SET war_fight_record_id = $1 FROM war_defense_placement p WHERE p.id = $2 AND n.id = (SELECT n2.id FROM war_fight_note n2 WHERE n2.war_id = p.war_id AND n2.battlegroup = p.battlegroup AND n2.node_number = p.node_number ORDER BY n2.ctid LIMIT 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "88a01a635b5236a3ca98597aa16f85a808be15ab968c51e3a8e228a526b7b455"
+}

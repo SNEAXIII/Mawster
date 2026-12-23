@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE war_fight_note SET war_fight_record_id = NULL WHERE war_fight_record_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "24e9944b303e0533e4803bd0f8e8f208ab5f4983d4d9b729ce12cbd63a108e1b"
+}

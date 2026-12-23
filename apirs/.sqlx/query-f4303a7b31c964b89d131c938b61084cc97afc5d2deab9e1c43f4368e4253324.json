@@ -1,0 +1,68 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO champion_saga_role (id, season_id, champion_id, is_saga_attacker, is_saga_defender) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (season_id, champion_id) DO UPDATE SET is_saga_attacker = EXCLUDED.is_saga_attacker, is_saga_defender = EXCLUDED.is_saga_defender RETURNING season_id, champion_id, is_saga_attacker, is_saga_defender",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "season_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_saga_role",
+            "name": "season_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "champion_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_saga_role",
+            "name": "champion_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_saga_attacker",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "champion_saga_role",
+            "name": "is_saga_attacker"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "is_saga_defender",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "champion_saga_role",
+            "name": "is_saga_defender"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f4303a7b31c964b89d131c938b61084cc97afc5d2deab9e1c43f4368e4253324"
+}

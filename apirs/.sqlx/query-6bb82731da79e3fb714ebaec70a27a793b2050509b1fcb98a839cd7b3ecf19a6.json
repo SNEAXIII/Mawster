@@ -1,0 +1,183 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT cu.id, cu.game_account_id, cu.champion_id, cu.stars, cu.rank, cu.signature, cu.ascension, cu.attack_preference, c.name AS c_name, c.alias AS c_alias, c.champion_class AS c_class, c.is_ascendable AS c_ascendable, c.image_url AS c_image_url FROM champion_user cu JOIN champion c ON c.id = cu.champion_id WHERE cu.game_account_id = ANY($1) ORDER BY cu.ctid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "game_account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "game_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "champion_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "champion_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "stars",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "stars"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "rank",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "rank"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "signature",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "signature"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "ascension",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "ascension"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "attack_preference",
+        "type_info": {
+          "Custom": {
+            "name": "attackpreference",
+            "kind": {
+              "Enum": [
+                "PREFERRED",
+                "NEUTRAL",
+                "DETESTED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "attack_preference"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "c_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "c_alias",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "alias"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "c_class",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "champion_class"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "c_ascendable",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "is_ascendable"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "c_image_url",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "image_url"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "6bb82731da79e3fb714ebaec70a27a793b2050509b1fcb98a839cd7b3ecf19a6"
+}

@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO defense_plan_node (id, plan_id, node_number, champion_id, champion_user_id, placed_by_id) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (plan_id, node_number) DO UPDATE SET champion_id = EXCLUDED.champion_id, champion_user_id = EXCLUDED.champion_user_id, placed_by_id = EXCLUDED.placed_by_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f9258d77caca7d65470a7fc19922c240d4c526e95d0d5ef2f1cebbeaca23f653"
+}

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO user_mute (id, created_at, user_id, reason, muted_by_id, expires_at) VALUES ($1, now(), $2, $3, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7b91b277eaff19eadfafab5f63c4877e4c271007511b9ca655c05fdf2f75b605"
+}

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT alliance_id AS \"alliance_id!\" FROM game_account WHERE user_id = $1 AND alliance_id IS NOT NULL UNION SELECT v.alliance_id FROM alliance_visitor v JOIN game_account g ON g.id = v.game_account_id WHERE g.user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "alliance_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3e53b58976d600e785b59138d3588c6cb177158443c1bb8e0e4f105c0cfeaa16"
+}

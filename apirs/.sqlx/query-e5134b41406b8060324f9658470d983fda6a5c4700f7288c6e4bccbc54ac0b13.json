@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vision_import SET status = 'CONFIRMED', share_dataset = $2 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e5134b41406b8060324f9658470d983fda6a5c4700f7288c6e4bccbc54ac0b13"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO war_fight_record (id, created_at, war_defense_placement_id, rank, ascension) VALUES ($1, now(), $2, 3, 0)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3ba9a0cb6682c7c116675055e88eccc8baf50ea3f72b017b6b6d20ec9067b505"
+}

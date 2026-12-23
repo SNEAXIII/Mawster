@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE war_defense_placement SET fight_status = $2 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "fightstatus",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "COMPLETED",
+                "NOT_DONE"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6c95cc212aa7eb04b4b823529e9ed65ad9a3e99ee53615a446cc13f761330610"
+}

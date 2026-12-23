@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO user_warn (id, created_at, user_id, reason, warned_by_id) VALUES ($1, now(), $2, $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df036763296cf81555db101f459aab51fe1ea5de6356cd64e2d18c9ee8aceef1"
+}

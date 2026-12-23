@@ -18,14 +18,6 @@ pub const RESTORE_WINDOW_DAYS: i64 = 7;
 pub const GAME_ACCOUNT_NOT_FOUND: &str = "Game account not found";
 pub const NOT_YOUR_GAME_ACCOUNT: &str = "Not your game account";
 
-/// Every `game_account` column, in `GameAccount`'s order: a literal, for `concat!`.
-#[macro_export]
-macro_rules! game_account_columns {
-    () => {
-        "id, user_id, alliance_id, alliance_group, game_pseudo, is_primary, created_at, deleted_at"
-    };
-}
-
 fn restore_cutoff() -> DateTime<Utc> {
     Utc::now() - Duration::days(RESTORE_WINDOW_DAYS)
 }

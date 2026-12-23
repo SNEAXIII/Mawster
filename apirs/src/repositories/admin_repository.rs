@@ -54,55 +54,58 @@ pub struct UserTarget {
 }
 
 pub async fn target(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Option<UserTarget>> {
-    sqlx::query_as("SELECT role, disabled_at, deleted_at FROM \"user\" WHERE id = $1")
-        .bind(id)
+    sqlx::query_as!(
+        UserTarget,
+        "SELECT role, disabled_at, deleted_at FROM \"user\" WHERE id = $1",
+        id
+    )
         .fetch_optional(executor)
         .await
 }
 
 pub async fn disable(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query("UPDATE \"user\" SET disabled_at = now() WHERE id = $1").bind(id).execute(executor).await?;
+    sqlx::query!("UPDATE \"user\" SET disabled_at = now() WHERE id = $1", id).execute(executor).await?;
     Ok(())
 }
 
 pub async fn enable(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query("UPDATE \"user\" SET disabled_at = NULL WHERE id = $1").bind(id).execute(executor).await?;
+    sqlx::query!("UPDATE \"user\" SET disabled_at = NULL WHERE id = $1", id).execute(executor).await?;
     Ok(())
 }
 
 pub async fn soft_delete(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query("UPDATE \"user\" SET deleted_at = now() WHERE id = $1").bind(id).execute(executor).await?;
+    sqlx::query!("UPDATE \"user\" SET deleted_at = now() WHERE id = $1", id).execute(executor).await?;
     Ok(())
 }
 
 /// Admin, and enabled again.
 pub async fn make_admin(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query("UPDATE \"user\" SET role = 'ADMIN', disabled_at = NULL WHERE id = $1").bind(id).execute(executor).await?;
+    sqlx::query!("UPDATE \"user\" SET role = 'ADMIN', disabled_at = NULL WHERE id = $1", id).execute(executor).await?;
     Ok(())
 }
 
 pub async fn make_user(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query("UPDATE \"user\" SET role = 'USER' WHERE id = $1").bind(id).execute(executor).await?;
+    sqlx::query!("UPDATE \"user\" SET role = 'USER' WHERE id = $1", id).execute(executor).await?;
     Ok(())
 }
 
 /// `None`: no such user; `Some(None)`: a live one.
 pub async fn deleted_at(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Option<Option<DateTime<Utc>>>> {
-    sqlx::query_scalar("SELECT deleted_at FROM \"user\" WHERE id = $1").bind(id).fetch_optional(executor).await
+    sqlx::query_scalar!("SELECT deleted_at FROM \"user\" WHERE id = $1", id).fetch_optional(executor).await
 }
 
 /// `(war, snapshotted_at)` of every ended war.
 pub async fn ended_wars(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<(Uuid, Option<DateTime<Utc>>)>> {
-    sqlx::query_as("SELECT id, snapshotted_at FROM war WHERE status = 'ENDED' ORDER BY ctid")
-        .fetch_all(executor)
-        .await
+    let rows = sqlx::query!("SELECT id, snapshotted_at FROM war WHERE status = 'ENDED' ORDER BY ctid").fetch_all(executor).await?;
+    Ok(rows.into_iter().map(|r| (r.id, r.snapshotted_at)).collect())
 }
 
 pub async fn snapshot_stats(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<AllianceSnapshotStatResponse>> {
-    sqlx::query_as(
-        "SELECT a.id AS alliance_id, a.name AS alliance_name, a.created_at, count(w.snapshotted_at) AS war_count, \
+    sqlx::query_as!(
+        AllianceSnapshotStatResponse,
+        "SELECT a.id AS alliance_id, a.name AS alliance_name, a.created_at, count(w.snapshotted_at) AS \"war_count!\", \
          max(CASE WHEN w.status = 'ENDED' THEN w.created_at END) AS last_war_at FROM alliance a \
-         LEFT JOIN war w ON w.alliance_id = a.id WHERE a.deleted_at IS NULL GROUP BY a.id, a.name, a.created_at",
+         LEFT JOIN war w ON w.alliance_id = a.id WHERE a.deleted_at IS NULL GROUP BY a.id, a.name, a.created_at"
     )
     .fetch_all(executor)
     .await
@@ -110,24 +113,33 @@ pub async fn snapshot_stats(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<A
 
 /// Postgres' IANA database decides which zones exist.
 pub async fn zone_is_known(executor: impl PgExecutor<'_>, tz: &str) -> bool {
-    sqlx::query("SELECT now() AT TIME ZONE $1").bind(tz).execute(executor).await.is_ok()
+    sqlx::query_scalar!("SELECT now() AT TIME ZONE $1", tz).fetch_one(executor).await.is_ok()
 }
 
 /// `(user, local time, kind)` of the login events since `start`, in zone `tz`.
 pub async fn login_events(executor: impl PgExecutor<'_>, tz: &str, start: Option<DateTime<Utc>>, kind: Option<LoginEventKind>) -> sqlx::Result<Vec<(Uuid, NaiveDateTime, LoginEventKind)>> {
-    sqlx::query_as(
-        "SELECT user_id, date_connexion AT TIME ZONE $1, kind FROM login_log \
-         WHERE ($2::timestamptz IS NULL OR date_connexion >= $2) AND ($3::logineventkind IS NULL OR kind = $3)",
+    let rows = sqlx::query!(
+        r#"SELECT user_id, date_connexion AT TIME ZONE $1 AS "local!", kind AS "kind: LoginEventKind" FROM login_log
+           WHERE ($2::timestamptz IS NULL OR date_connexion >= $2) AND ($3::logineventkind IS NULL OR kind = $3)"#,
+        tz,
+        start,
+        kind as Option<LoginEventKind>
     )
-    .bind(tz).bind(start).bind(kind).fetch_all(executor).await
+    .fetch_all(executor)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.user_id, r.local, r.kind)).collect())
 }
 
 pub async fn local_time(executor: impl PgExecutor<'_>, at: DateTime<Utc>, tz: &str) -> sqlx::Result<NaiveDateTime> {
-    sqlx::query_scalar("SELECT $1::timestamptz AT TIME ZONE $2").bind(at).bind(tz).fetch_one(executor).await
+    sqlx::query_scalar!(
+        r#"SELECT $1::timestamptz AT TIME ZONE $2 AS "local!""#,
+        at,
+        tz
+    ).fetch_one(executor).await
 }
 
 pub async fn local_now(executor: impl PgExecutor<'_>, tz: &str) -> sqlx::Result<NaiveDateTime> {
-    sqlx::query_scalar("SELECT now() AT TIME ZONE $1").bind(tz).fetch_one(executor).await
+    sqlx::query_scalar!(r#"SELECT now() AT TIME ZONE $1 AS "local!""#, tz).fetch_one(executor).await
 }
 
 /// `routes`: the audited routes a router filter expands to, `None` for every route.

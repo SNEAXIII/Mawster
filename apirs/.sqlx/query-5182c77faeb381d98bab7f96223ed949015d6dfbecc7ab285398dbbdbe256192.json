@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE war_defense_placement SET war_boost = $2, has_defense_boost = $3, has_power_boost = $4, has_specials_boost = $5 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "warboost",
+            "kind": {
+              "Enum": [
+                "POWER_START",
+                "INVULNERABILITY",
+                "REGENERATION"
+              ]
+            }
+          }
+        },
+        "Bool",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5182c77faeb381d98bab7f96223ed949015d6dfbecc7ab285398dbbdbe256192"
+}

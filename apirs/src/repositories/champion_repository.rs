@@ -3,20 +3,22 @@
 use sqlx::{PgExecutor, Postgres, QueryBuilder};
 use uuid::Uuid;
 
-use crate::champion_columns;
 use crate::dto::champion_dto::{ChampionListQuery, ChampionLoadRequest, ChampionOrderBy, SortOrder};
 use crate::models::champion_model::Champion;
 
 pub async fn find(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Option<Champion>> {
-    sqlx::query_as::<_, Champion>(concat!("SELECT ", champion_columns!("c"), " FROM champion c WHERE c.id = $1"))
-        .bind(id)
+    sqlx::query_as!(
+        Champion,
+        r#"SELECT c.id, c.name, c.champion_class, c.image_url, c.is_7_stars_available, c.is_ascendable, c.has_prefight, c.alias FROM champion c WHERE c.id = $1"#,
+        id
+    )
         .fetch_optional(executor)
         .await
 }
 
 /// Every champion, by name.
 pub async fn all_by_name(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<Champion>> {
-    sqlx::query_as(concat!("SELECT ", champion_columns!("c"), " FROM champion c ORDER BY c.name")).fetch_all(executor).await
+    sqlx::query_as!(Champion, r#"SELECT c.id, c.name, c.champion_class, c.image_url, c.is_7_stars_available, c.is_ascendable, c.has_prefight, c.alias FROM champion c ORDER BY c.name"#).fetch_all(executor).await
 }
 
 fn push_filters(sql: &mut QueryBuilder<Postgres>, query: &ChampionListQuery) {
@@ -64,7 +66,9 @@ pub struct ChampionWithSaga {
 }
 
 pub async fn page(executor: impl PgExecutor<'_>, query: &ChampionListQuery) -> sqlx::Result<Vec<ChampionWithSaga>> {
-    let mut sql = QueryBuilder::<Postgres>::new(concat!("SELECT ", champion_columns!("c")));
+    let mut sql = QueryBuilder::<Postgres>::new(
+        "SELECT c.id, c.name, c.champion_class, c.image_url, c.is_7_stars_available, c.is_ascendable, c.has_prefight, c.alias",
+    );
     if query.season_id.is_some() {
         sql.push(", COALESCE(s.is_saga_attacker, false) AS saga_attacker, COALESCE(s.is_saga_defender, false) AS saga_defender");
     } else {
@@ -86,7 +90,11 @@ pub async fn page(executor: impl PgExecutor<'_>, query: &ChampionListQuery) -> s
 }
 
 pub async fn set_alias(executor: impl PgExecutor<'_>, id: Uuid, alias: Option<&str>) -> sqlx::Result<()> {
-    sqlx::query("UPDATE champion SET alias = $2 WHERE id = $1").bind(id).bind(alias).execute(executor).await?;
+    sqlx::query!(
+        "UPDATE champion SET alias = $2 WHERE id = $1",
+        id,
+        alias
+    ).execute(executor).await?;
     Ok(())
 }
 
@@ -108,69 +116,69 @@ pub async fn toggle(executor: impl PgExecutor<'_>, id: Uuid, flag: ChampionFlag)
 }
 
 pub async fn set_ascendable(executor: impl PgExecutor<'_>, champion_id: Uuid) -> sqlx::Result<()> {
-    sqlx::query("UPDATE champion SET is_ascendable = true WHERE id = $1").bind(champion_id).execute(executor).await?;
+    sqlx::query!("UPDATE champion SET is_ascendable = true WHERE id = $1", champion_id).execute(executor).await?;
     Ok(())
 }
 
 /// Drop every ascension request whose champion is now ascendable.
 pub async fn remove_resolved_ascension_requests(executor: impl PgExecutor<'_>) -> sqlx::Result<()> {
-    sqlx::query("DELETE FROM ascension_request WHERE champion_id IN (SELECT id FROM champion WHERE is_ascendable)")
+    sqlx::query!("DELETE FROM ascension_request WHERE champion_id IN (SELECT id FROM champion WHERE is_ascendable)")
         .execute(executor)
         .await?;
     Ok(())
 }
 
 pub async fn id_by_name(executor: impl PgExecutor<'_>, name: &str) -> sqlx::Result<Option<Uuid>> {
-    sqlx::query_scalar("SELECT id FROM champion WHERE name = $1").bind(name).fetch_optional(executor).await
+    sqlx::query_scalar!("SELECT id FROM champion WHERE name = $1", name).fetch_optional(executor).await
 }
 
 /// Update from a load entry: an empty image keeps the old one, a missing flag keeps its value.
 pub async fn update_from_load(executor: impl PgExecutor<'_>, id: Uuid, item: &ChampionLoadRequest) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "UPDATE champion SET champion_class = $2, \
          image_url = COALESCE(NULLIF($3, ''), image_url), \
          alias = COALESCE($4, alias), \
          is_7_stars_available = COALESCE($5, is_7_stars_available), \
          is_ascendable = COALESCE($6, is_ascendable), \
          has_prefight = COALESCE($7, has_prefight) WHERE id = $1",
+        id,
+        &item.champion_class,
+        item.image_url.as_deref(),
+        item.alias.as_deref(),
+        item.is_7_stars_available,
+        item.is_ascendable,
+        item.has_prefight
     )
-    .bind(id)
-    .bind(&item.champion_class)
-    .bind(&item.image_url)
-    .bind(&item.alias)
-    .bind(item.is_7_stars_available)
-    .bind(item.is_ascendable)
-    .bind(item.has_prefight)
     .execute(executor)
     .await?;
     Ok(())
 }
 
 pub async fn insert_from_load(executor: impl PgExecutor<'_>, item: &ChampionLoadRequest) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO champion (id, name, champion_class, image_url, alias, \
          is_7_stars_available, is_ascendable, has_prefight) \
          VALUES ($1, $2, $3, $4, $5, COALESCE($6, true), $7, $8)",
+        Uuid::now_v7(),
+        &item.name,
+        &item.champion_class,
+        item.image_url.as_deref(),
+        item.alias.as_deref(),
+        item.is_7_stars_available,
+        item.is_ascendable.unwrap_or(false),
+        item.has_prefight.unwrap_or(false)
     )
-    .bind(Uuid::now_v7())
-    .bind(&item.name)
-    .bind(&item.champion_class)
-    .bind(&item.image_url)
-    .bind(&item.alias)
-    .bind(item.is_7_stars_available)
-    .bind(item.is_ascendable.unwrap_or(false))
-    .bind(item.has_prefight.unwrap_or(false))
     .execute(executor)
     .await?;
     Ok(())
 }
 
 pub async fn delete_saga_roles(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query("DELETE FROM champion_saga_role WHERE champion_id = $1").bind(id).execute(executor).await?;
+    sqlx::query!("DELETE FROM champion_saga_role WHERE champion_id = $1", id).execute(executor).await?;
     Ok(())
 }
 
 pub async fn delete(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query("DELETE FROM champion WHERE id = $1").bind(id).execute(executor).await?;
+    sqlx::query!("DELETE FROM champion WHERE id = $1", id).execute(executor).await?;
     Ok(())
 }

@@ -10,11 +10,11 @@ use crate::enums::game::{SeasonFormat, WarBoost};
 
 /// Alliances the user belongs to (any account) or visits (any account).
 pub async fn accessible_alliance_ids(executor: impl PgExecutor<'_>, user_id: Uuid) -> sqlx::Result<Vec<Uuid>> {
-    sqlx::query_scalar(
-        "SELECT alliance_id FROM game_account WHERE user_id = $1 AND alliance_id IS NOT NULL \
+    sqlx::query_scalar!(
+        "SELECT alliance_id AS \"alliance_id!\" FROM game_account WHERE user_id = $1 AND alliance_id IS NOT NULL \
          UNION SELECT v.alliance_id FROM alliance_visitor v JOIN game_account g ON g.id = v.game_account_id WHERE g.user_id = $1",
+        user_id
     )
-    .bind(user_id)
     .fetch_all(executor)
     .await
 }
@@ -216,22 +216,20 @@ pub struct TeamRow {
     pub unrecorded: bool,
 }
 
-const TEAM_SELECT: &str = "c.id AS champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars, cu.ascension, (cu.id IS NULL) AS unrecorded";
-
 pub async fn team_prefights(executor: impl PgExecutor<'_>, war_ids: &[Uuid]) -> sqlx::Result<Vec<TeamRow>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT x.war_id, x.battlegroup, x.id AS key, x.target_node_number AS node, {TEAM_SELECT} FROM war_prefight_attacker x \
-         JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid"
-    )))
-    .bind(war_ids).fetch_all(executor).await
+    sqlx::query_as!(
+        TeamRow,
+        r#"SELECT x.war_id, x.battlegroup, x.id AS key, x.target_node_number AS node, c.id AS champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars, cu.ascension, (cu.id IS NULL) AS "unrecorded!" FROM war_prefight_attacker x JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid"#,
+        war_ids
+    ).fetch_all(executor).await
 }
 
 pub async fn team_synergies(executor: impl PgExecutor<'_>, war_ids: &[Uuid]) -> sqlx::Result<Vec<TeamRow>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT x.war_id, x.battlegroup, x.target_champion_user_id AS key, NULL::int AS node, {TEAM_SELECT} FROM war_synergy_attacker x \
-         JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid"
-    )))
-    .bind(war_ids).fetch_all(executor).await
+    sqlx::query_as!(
+        TeamRow,
+        r#"SELECT x.war_id, x.battlegroup, x.target_champion_user_id AS key, NULL::int AS node, c.id AS champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars, cu.ascension, (cu.id IS NULL) AS "unrecorded!" FROM war_synergy_attacker x JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid"#,
+        war_ids
+    ).fetch_all(executor).await
 }
 
 /// The live note of a fight record, with its author and pending reports.
@@ -245,21 +243,25 @@ pub struct RecordNote {
 }
 
 pub async fn record_notes(executor: impl PgExecutor<'_>, record_ids: &[Uuid]) -> sqlx::Result<Vec<RecordNote>> {
-    sqlx::query_as::<_, RecordNote>(
-        "SELECT n.war_fight_record_id AS record, n.id, n.content, g.game_pseudo AS author, \
-         (SELECT count(*) FROM note_report r WHERE r.note_id = n.id AND r.status = 'PENDING') AS reports \
+    sqlx::query_as!(
+        RecordNote,
+        "SELECT n.war_fight_record_id AS \"record!\", n.id, n.content, g.game_pseudo AS \"author?\", \
+         (SELECT count(*) FROM note_report r WHERE r.note_id = n.id AND r.status = 'PENDING') AS \"reports!\" \
          FROM war_fight_note n LEFT JOIN game_account g ON g.id = n.updated_by_game_account_id \
          WHERE n.war_fight_record_id = ANY($1) AND n.deleted_at IS NULL ORDER BY n.ctid",
-    )
-    .bind(record_ids).fetch_all(executor).await
+        record_ids
+    ).fetch_all(executor).await
 }
 
 /// `(champion, defender, node, season)` of the alliance's imported fights.
 pub async fn import_keys(executor: impl PgExecutor<'_>, alliance_id: Uuid) -> sqlx::Result<Vec<ImportKey>> {
-    sqlx::query_as(
+    let rows = sqlx::query!(
         "SELECT champion_id, defender_champion_id, node_number, season_id FROM war_fight_record_import WHERE alliance_id = $1",
+        alliance_id
     )
-    .bind(alliance_id).fetch_all(executor).await
+    .fetch_all(executor)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.champion_id, r.defender_champion_id, r.node_number, r.season_id)).collect())
 }
 
 pub type ImportKey = (Uuid, Uuid, i32, Option<Uuid>);
@@ -271,12 +273,18 @@ pub async fn insert_import(
     ko_count: i32,
     imported_by: Uuid,
 ) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO war_fight_record_import (id, created_at, alliance_id, season_id, node_number, champion_id, defender_champion_id, ko_count, imported_by_id) \
          VALUES ($1, now(), $2, $3, $4, $5, $6, $7, $8)",
-    )
-    .bind(Uuid::now_v7()).bind(alliance_id).bind(season_id).bind(node_number).bind(champion_id)
-    .bind(defender_champion_id).bind(ko_count).bind(imported_by).execute(executor).await?;
+        Uuid::now_v7(),
+        alliance_id,
+        season_id,
+        node_number,
+        champion_id,
+        defender_champion_id,
+        ko_count,
+        imported_by
+    ).execute(executor).await?;
     Ok(())
 }
 
@@ -290,9 +298,9 @@ pub async fn ended_wars_of_season(executor: impl PgExecutor<'_>, alliance_id: Uu
 
 /// Elo the alliance won or lost in later seasons.
 pub async fn elo_after_season(executor: impl PgExecutor<'_>, alliance_id: Uuid, season_number: i32) -> sqlx::Result<i64> {
-    sqlx::query_scalar(
-        "SELECT COALESCE(SUM(w.elo_change), 0)::bigint FROM war w JOIN season s ON s.id = w.season_id \
-         WHERE w.alliance_id = $1 AND w.status = 'ENDED' AND s.number > $2",
-    )
-    .bind(alliance_id).bind(season_number).fetch_one(executor).await
+    sqlx::query_scalar!(
+        r#"SELECT COALESCE(SUM(w.elo_change), 0)::bigint AS "value!" FROM war w JOIN season s ON s.id = w.season_id WHERE w.alliance_id = $1 AND w.status = 'ENDED' AND s.number > $2"#,
+        alliance_id,
+        season_number
+    ).fetch_one(executor).await
 }

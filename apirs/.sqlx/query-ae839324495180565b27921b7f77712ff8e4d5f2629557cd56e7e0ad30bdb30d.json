@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE war_defense_placement SET assist_champion_user_id = NULL, assist_ko_count = 0 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ae839324495180565b27921b7f77712ff8e4d5f2629557cd56e7e0ad30bdb30d"
+}

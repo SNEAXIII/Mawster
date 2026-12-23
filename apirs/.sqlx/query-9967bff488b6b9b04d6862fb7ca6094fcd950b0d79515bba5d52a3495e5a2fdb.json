@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO game_account_mastery (id, game_account_id, mastery_id, unlocked, attack, defense) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (game_account_id, mastery_id) DO UPDATE SET unlocked = EXCLUDED.unlocked, attack = EXCLUDED.attack, defense = EXCLUDED.defense",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9967bff488b6b9b04d6862fb7ca6094fcd950b0d79515bba5d52a3495e5a2fdb"
+}

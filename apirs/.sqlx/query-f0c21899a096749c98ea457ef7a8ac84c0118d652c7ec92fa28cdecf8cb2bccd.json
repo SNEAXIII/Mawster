@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE defense_plan_node n SET champion_user_id = NULL FROM defense_plan p, champion_user cu WHERE p.id = n.plan_id AND cu.id = n.champion_user_id AND p.alliance_id = $1 AND cu.game_account_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f0c21899a096749c98ea457ef7a8ac84c0118d652c7ec92fa28cdecf8cb2bccd"
+}

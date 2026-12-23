@@ -26,21 +26,18 @@ const fn user_sort_column(field: UserSortField) -> &'static str {
 }
 
 pub async fn prediction_count(executor: impl PgExecutor<'_>) -> sqlx::Result<i64> {
-    sqlx::query_scalar("SELECT count(id) FROM vision_prediction").fetch_one(executor).await
+    sqlx::query_scalar!(r#"SELECT count(id) AS "value!" FROM vision_prediction"#).fetch_one(executor).await
 }
 
 pub async fn nth_lowest_confidence(executor: impl PgExecutor<'_>, offset: i64) -> sqlx::Result<f64> {
-    sqlx::query_scalar("SELECT confidence FROM vision_prediction ORDER BY confidence OFFSET $1 LIMIT 1")
-        .bind(offset)
+    sqlx::query_scalar!("SELECT confidence FROM vision_prediction ORDER BY confidence OFFSET $1 LIMIT 1", offset)
         .fetch_one(executor)
         .await
 }
 
 /// `(status, imports, screens)` since `start`.
 pub async fn imports_by_status(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Vec<(VisionImportStatus, i64, i64)>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT status, count(id), coalesce(sum(screens_total), 0)::bigint FROM vision_import WHERE {SINCE} GROUP BY status"
-    )))
+    sqlx::query_as(r#"SELECT status, count(id), coalesce(sum(screens_total), 0)::bigint FROM vision_import WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY status"#)
     .bind(start)
     .fetch_all(executor)
     .await
@@ -48,10 +45,7 @@ pub async fn imports_by_status(executor: impl PgExecutor<'_>, start: Since) -> s
 
 /// `(status, jobs, jobs with missing cells, missing cells)` since `start`.
 pub async fn jobs_by_status(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Vec<(VisionJobStatus, i64, i64, i64)>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT status, count(id), coalesce(sum(CASE WHEN missing_cells > 0 THEN 1 ELSE 0 END), 0)::bigint, \
-         coalesce(sum(missing_cells), 0)::bigint FROM vision_job WHERE {SINCE} GROUP BY status"
-    )))
+    sqlx::query_as(r#"SELECT status, count(id), coalesce(sum(CASE WHEN missing_cells > 0 THEN 1 ELSE 0 END), 0)::bigint, coalesce(sum(missing_cells), 0)::bigint FROM vision_job WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY status"#)
     .bind(start)
     .fetch_all(executor)
     .await
@@ -72,11 +66,11 @@ pub async fn prediction_summary(executor: impl PgExecutor<'_>, start: Since, thr
 }
 
 pub async fn avg_import_min_confidence(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Option<f64>> {
-    sqlx::query_scalar(
+    sqlx::query_scalar!(
         "SELECT avg(lowest) FROM (SELECT min(p.confidence) AS lowest FROM vision_prediction p \
          JOIN vision_job j ON j.id = p.job_id WHERE ($1::timestamptz IS NULL OR j.created_at >= $1) GROUP BY j.import_id) s",
+        start
     )
-    .bind(start)
     .fetch_one(executor)
     .await
 }
@@ -93,16 +87,12 @@ pub async fn distinct_importers(executor: impl PgExecutor<'_>, start: Since) -> 
 }
 
 pub async fn import_count(executor: impl PgExecutor<'_>) -> sqlx::Result<i64> {
-    sqlx::query_scalar("SELECT count(id) FROM vision_import").fetch_one(executor).await
+    sqlx::query_scalar!(r#"SELECT count(id) AS "value!" FROM vision_import"#).fetch_one(executor).await
 }
 
 /// `(day, imports, screens, confirmed)` per UTC day since `start`.
 pub async fn daily(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Vec<(NaiveDate, i64, i64, i64)>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT (created_at AT TIME ZONE 'UTC')::date AS day, count(id), coalesce(sum(screens_total), 0)::bigint, \
-         coalesce(sum(CASE WHEN status = 'CONFIRMED' THEN 1 ELSE 0 END), 0)::bigint \
-         FROM vision_import WHERE {SINCE} GROUP BY day ORDER BY day"
-    )))
+    sqlx::query_as(r#"SELECT (created_at AT TIME ZONE 'UTC')::date AS day, count(id), coalesce(sum(screens_total), 0)::bigint, coalesce(sum(CASE WHEN status = 'CONFIRMED' THEN 1 ELSE 0 END), 0)::bigint FROM vision_import WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY day ORDER BY day"#)
     .bind(start)
     .fetch_all(executor)
     .await
@@ -147,8 +137,7 @@ const USER_AGGREGATES: &str = "SELECT u.id, u.login, u.role, count(i.id) AS impo
     WHERE ($1::timestamptz IS NULL OR i.created_at >= $1) GROUP BY u.id, u.login, u.role";
 
 pub async fn importer_count(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<i64> {
-    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM ({USER_AGGREGATES}) s")))
-        .bind(start)
+    sqlx::query_scalar!(r#"SELECT count(*) AS "value!" FROM (SELECT u.id, u.login, u.role, count(i.id) AS imports_total, coalesce(sum(CASE WHEN i.status = 'CONFIRMED' THEN 1 ELSE 0 END), 0)::bigint AS imports_confirmed, coalesce(sum(CASE WHEN i.status = 'CANCELLED' THEN 1 ELSE 0 END), 0)::bigint AS imports_cancelled, coalesce(sum(CASE WHEN i.status = 'FAILED' THEN 1 ELSE 0 END), 0)::bigint AS imports_failed, coalesce(sum(i.screens_total), 0)::bigint AS screens_total, coalesce(sum(CASE WHEN i.share_dataset THEN 1 ELSE 0 END), 0)::bigint AS shared_dataset_imports, min(i.created_at) AS first_import_at, max(i.created_at) AS last_import_at FROM vision_import i JOIN game_account g ON g.id = i.game_account_id JOIN "user" u ON u.id = g.user_id WHERE ($1::timestamptz IS NULL OR i.created_at >= $1) GROUP BY u.id, u.login, u.role) s"#, start)
         .fetch_one(executor)
         .await
 }
@@ -200,30 +189,27 @@ pub struct ImportRow {
     pub share_dataset: bool,
 }
 
-const IMPORT_FILTERS: &str = "FROM vision_import i JOIN game_account g ON g.id = i.game_account_id \
-    JOIN \"user\" u ON u.id = g.user_id \
-    WHERE ($1::timestamptz IS NULL OR i.created_at >= $1) AND ($2::visionimportstatus IS NULL OR i.status = $2) \
-    AND ($3::uuid IS NULL OR g.user_id = $3)";
-
 pub async fn import_total(executor: impl PgExecutor<'_>, start: Since, q: &ImportsQuery) -> sqlx::Result<i64> {
-    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {IMPORT_FILTERS}")))
-        .bind(start)
-        .bind(q.status)
-        .bind(q.user_id)
+    sqlx::query_scalar!(
+        r#"SELECT count(*) AS "value!" FROM vision_import i JOIN game_account g ON g.id = i.game_account_id JOIN "user" u ON u.id = g.user_id WHERE ($1::timestamptz IS NULL OR i.created_at >= $1) AND ($2::visionimportstatus IS NULL OR i.status = $2) AND ($3::uuid IS NULL OR g.user_id = $3)"#,
+        start,
+        q.status,
+        q.user_id
+    )
         .fetch_one(executor)
         .await
 }
 
 pub async fn imports_page(executor: impl PgExecutor<'_>, start: Since, q: &ImportsQuery) -> sqlx::Result<Vec<ImportRow>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT i.id, i.created_at, i.status, u.id AS user_id, u.login, g.id AS game_account_id, g.game_pseudo, \
-         i.screens_total, i.screens_done, i.share_dataset {IMPORT_FILTERS} ORDER BY i.created_at DESC OFFSET $4 LIMIT $5"
-    )))
-    .bind(start)
-    .bind(q.status)
-    .bind(q.user_id)
-    .bind((q.page - 1) * q.size)
-    .bind(q.size)
+    sqlx::query_as!(
+        ImportRow,
+        r#"SELECT i.id, i.created_at, i.status, u.id AS user_id, u.login, g.id AS game_account_id, g.game_pseudo, i.screens_total, i.screens_done, i.share_dataset FROM vision_import i JOIN game_account g ON g.id = i.game_account_id JOIN "user" u ON u.id = g.user_id WHERE ($1::timestamptz IS NULL OR i.created_at >= $1) AND ($2::visionimportstatus IS NULL OR i.status = $2) AND ($3::uuid IS NULL OR g.user_id = $3) ORDER BY i.created_at DESC OFFSET $4 LIMIT $5"#,
+        start,
+        q.status,
+        q.user_id,
+        (q.page - 1) * q.size,
+        q.size
+    )
     .fetch_all(executor)
     .await
 }
@@ -243,13 +229,14 @@ pub async fn job_rollups(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::R
 pub type Rollup = (Uuid, i64, Option<f64>, Option<f64>, i64);
 
 pub async fn prediction_rollups(executor: impl PgExecutor<'_>, ids: &[Uuid], threshold: Option<f64>) -> sqlx::Result<Vec<Rollup>> {
-    sqlx::query_as::<_, Rollup>(
-        "SELECT j.import_id, count(p.id), min(p.confidence), avg(p.confidence), \
-         coalesce(sum(CASE WHEN p.confidence <= $2 THEN 1 ELSE 0 END), 0)::bigint \
-         FROM vision_job j JOIN vision_prediction p ON p.job_id = j.id WHERE j.import_id = ANY($1) GROUP BY j.import_id",
+    let rows = sqlx::query!(
+        r#"SELECT j.import_id, count(p.id) AS "predictions!", min(p.confidence) AS lowest, avg(p.confidence) AS mean,
+           coalesce(sum(CASE WHEN p.confidence <= $2 THEN 1 ELSE 0 END), 0)::bigint AS "low!"
+           FROM vision_job j JOIN vision_prediction p ON p.job_id = j.id WHERE j.import_id = ANY($1) GROUP BY j.import_id"#,
+        ids,
+        threshold
     )
-    .bind(ids)
-    .bind(threshold)
     .fetch_all(executor)
-    .await
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.import_id, r.predictions, r.lowest, r.mean, r.low)).collect())
 }

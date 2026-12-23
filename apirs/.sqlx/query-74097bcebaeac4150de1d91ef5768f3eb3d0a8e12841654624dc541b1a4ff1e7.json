@@ -1,0 +1,180 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT n.battlegroup, n.node_number, r.id, n.id AS note_id, n.alliance_id, a.name AS alliance_name, n.content AS note_content, (n.deleted_at IS NOT NULL) AS \"note_deleted!\", g.game_pseudo AS reporter_pseudo, r.reason, r.status, r.created_at FROM note_report r JOIN war_fight_note n ON n.id = r.note_id JOIN alliance a ON a.id = n.alliance_id JOIN game_account g ON g.id = r.reporter_game_account_id WHERE ($1::notereportstatus IS NULL OR r.status = $1) AND ($2::uuid IS NULL OR n.alliance_id = $2) ORDER BY r.created_at DESC OFFSET $3 LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "battlegroup",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_fight_note",
+            "name": "battlegroup"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "node_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_fight_note",
+            "name": "node_number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "note_report",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "note_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_fight_note",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "alliance_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_fight_note",
+            "name": "alliance_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "alliance_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "alliance",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "note_content",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "war_fight_note",
+            "name": "content"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "note_deleted!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "reporter_pseudo",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "game_pseudo"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "note_report",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "status",
+        "type_info": {
+          "Custom": {
+            "name": "notereportstatus",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "RESOLVED",
+                "DISMISSED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "note_report",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "note_report",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "notereportstatus",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "RESOLVED",
+                "DISMISSED"
+              ]
+            }
+          }
+        },
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "74097bcebaeac4150de1d91ef5768f3eb3d0a8e12841654624dc541b1a4ff1e7"
+}

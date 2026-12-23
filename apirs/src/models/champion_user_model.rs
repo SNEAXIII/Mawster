@@ -23,12 +23,3 @@ impl ChampionUser {
     }
 }
 
-#[macro_export]
-macro_rules! champion_user_columns {
-    ($p:literal) => {
-        concat!(
-            $p, ".id, ", $p, ".game_account_id, ", $p, ".champion_id, ", $p, ".stars, ",
-            $p, ".rank, ", $p, ".signature, ", $p, ".ascension, ", $p, ".attack_preference"
-        )
-    };
-}

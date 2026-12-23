@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO requested_upgrade (id, created_at, champion_user_id, requester_game_account_id, requested_stars, requested_rank) VALUES ($1, now(), $2, $3, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "96f8af43a5230946a0700f78b364208ce5c9d80e12188453e2d7919ccae83265"
+}

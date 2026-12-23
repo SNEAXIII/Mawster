@@ -3,3 +3,15 @@
 # The Postgres enum is `roles` (Alembic owns the schema): the macros type-check it without `as _`.
 [macros.type-overrides]
 'role' = "crate::enums::role::Role"
+'attackpreference' = "crate::enums::game::AttackPreference"
+'fightstatus' = "crate::enums::game::FightStatus"
+'invitationstatus' = "crate::enums::game::InvitationStatus"
+'invitationtype' = "crate::enums::game::InvitationType"
+'logineventkind' = "crate::enums::game::LoginEventKind"
+'notereportstatus' = "crate::enums::game::NoteReportStatus"
+'seasonformat' = "crate::enums::game::SeasonFormat"
+'seasonstatus' = "crate::enums::game::SeasonStatus"
+'visionimportstatus' = "crate::enums::game::VisionImportStatus"
+'visionjobstatus' = "crate::enums::game::VisionJobStatus"
+'warboost' = "crate::enums::game::WarBoost"
+'warstatus' = "crate::enums::game::WarStatus"

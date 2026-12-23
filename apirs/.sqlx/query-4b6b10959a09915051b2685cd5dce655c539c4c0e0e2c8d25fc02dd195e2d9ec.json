@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO champion_user (id, game_account_id, champion_id, stars, rank, signature, ascension, attack_preference) VALUES ($1, $2, $3, 7, 3, 0, 0, 'NEUTRAL')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4b6b10959a09915051b2685cd5dce655c539c4c0e0e2c8d25fc02dd195e2d9ec"
+}

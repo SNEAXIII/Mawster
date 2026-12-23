@@ -7,13 +7,9 @@ use uuid::Uuid;
 use crate::dto::moderation_dto::{MuteResponse, NoteReportResponse, ReportsQuery, WarnResponse};
 use crate::enums::game::NoteReportStatus;
 
-const ACTIVE_MUTE: &str = "lifted_at IS NULL AND (expires_at IS NULL OR expires_at > now())";
-
 /// `(reason, expires_at)` of the user's active mute.
 pub async fn active_mute(executor: impl PgExecutor<'_>, user_id: Uuid) -> sqlx::Result<Option<(String, Option<DateTime<Utc>>)>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT reason, expires_at FROM user_mute WHERE user_id = $1 AND {ACTIVE_MUTE} LIMIT 1"
-    )))
+    sqlx::query_as(r#"SELECT reason, expires_at FROM user_mute WHERE user_id = $1 AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > now()) LIMIT 1"#)
     .bind(user_id)
     .fetch_optional(executor)
     .await
@@ -28,27 +24,34 @@ pub struct NodeNote {
 }
 
 pub async fn placement_id(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32, node: i32) -> sqlx::Result<Option<Uuid>> {
-    sqlx::query_scalar(
+    sqlx::query_scalar!(
         "SELECT id FROM war_defense_placement WHERE war_id = $1 AND battlegroup = $2 AND node_number = $3",
-    )
-    .bind(war_id).bind(bg).bind(node).fetch_optional(executor).await
+        war_id,
+        bg,
+        node
+    ).fetch_optional(executor).await
 }
 
 /// The node's note, deleted or not.
 pub async fn node_note(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32, node: i32) -> sqlx::Result<Option<NodeNote>> {
-    sqlx::query_as(
+    sqlx::query_as!(
+        NodeNote,
         "SELECT id, content, deleted_at FROM war_fight_note WHERE war_id = $1 AND battlegroup = $2 AND node_number = $3 ORDER BY ctid LIMIT 1",
-    )
-    .bind(war_id).bind(bg).bind(node).fetch_optional(executor).await
+        war_id,
+        bg,
+        node
+    ).fetch_optional(executor).await
 }
 
 /// New content: back from deletion, and reviewable again.
 pub async fn rewrite_note(executor: impl PgExecutor<'_>, id: Uuid, content: &str, account: Uuid) -> sqlx::Result<()> {
-        sqlx::query(
+        sqlx::query!(
             "UPDATE war_fight_note SET content = $2, updated_by_game_account_id = $3, updated_at = now(), whitelisted_at = NULL, \
              whitelisted_by_id = NULL, deleted_at = NULL, deleted_by_id = NULL WHERE id = $1",
-        )
-        .bind(id).bind(content).bind(account).execute(executor).await?;
+            id,
+            content,
+            account
+        ).execute(executor).await?;
     Ok(())
 }
 
@@ -61,23 +64,33 @@ pub async fn insert_note(
     content: &str,
     account: Uuid,
 ) -> sqlx::Result<()> {
-        sqlx::query(
+        sqlx::query!(
             "INSERT INTO war_fight_note (id, war_defense_placement_id, war_id, alliance_id, battlegroup, node_number, content, \
              created_by_game_account_id, updated_by_game_account_id, created_at, updated_at) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, now(), now())",
+            id,
+            placement,
+            war.id,
+            war.alliance_id,
+            bg,
+            node,
+            content,
+            account
         )
-        .bind(id).bind(placement).bind(war.id).bind(war.alliance_id).bind(bg).bind(node).bind(content).bind(account)
         .execute(executor).await?;
     Ok(())
 }
 
 /// A player's edit in the note's history.
 pub async fn insert_revision(executor: impl PgExecutor<'_>, id: Uuid, content: &str, account: Uuid) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO war_fight_note_revision (id, note_id, content, edited_by_game_account_id, is_deletion, edited_at) \
          VALUES ($1, $2, $3, $4, false, now())",
-    )
-    .bind(Uuid::now_v7()).bind(id).bind(content).bind(account).execute(executor).await?;
+        Uuid::now_v7(),
+        id,
+        content,
+        account
+    ).execute(executor).await?;
     Ok(())
 }
 
@@ -90,25 +103,34 @@ pub async fn note_stamp(executor: impl PgExecutor<'_>, id: Uuid, account: Uuid) 
 }
 
 pub async fn live_node_note(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32, node: i32) -> sqlx::Result<Option<NodeNote>> {
-    sqlx::query_as(
+    sqlx::query_as!(
+        NodeNote,
         "SELECT id, content, deleted_at FROM war_fight_note WHERE war_id = $1 AND battlegroup = $2 AND node_number = $3 \
          AND deleted_at IS NULL ORDER BY ctid LIMIT 1",
-    )
-    .bind(war_id).bind(bg).bind(node).fetch_optional(executor).await
+        war_id,
+        bg,
+        node
+    ).fetch_optional(executor).await
 }
 
 pub async fn soft_delete_note(executor: impl PgExecutor<'_>, id: Uuid, by: Uuid) -> sqlx::Result<()> {
-    sqlx::query("UPDATE war_fight_note SET deleted_at = now(), deleted_by_id = $2 WHERE id = $1")
-        .bind(id).bind(by).execute(executor).await?;
+    sqlx::query!(
+        "UPDATE war_fight_note SET deleted_at = now(), deleted_by_id = $2 WHERE id = $1",
+        id,
+        by
+    ).execute(executor).await?;
     Ok(())
 }
 
 /// A deletion snapshot in the note's history.
 pub async fn insert_deletion_revision(executor: impl PgExecutor<'_>, id: Uuid, content: &str, by: Uuid) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO war_fight_note_revision (id, note_id, content, edited_by_user_id, is_deletion, edited_at) VALUES ($1, $2, $3, $4, true, now())",
-    )
-    .bind(Uuid::now_v7()).bind(id).bind(content).bind(by).execute(executor).await?;
+        Uuid::now_v7(),
+        id,
+        content,
+        by
+    ).execute(executor).await?;
     Ok(())
 }
 
@@ -124,28 +146,33 @@ pub struct ReportedNote {
 }
 
 pub async fn reported_note(executor: impl PgExecutor<'_>, note_id: Uuid) -> sqlx::Result<Option<ReportedNote>> {
-    sqlx::query_as(
+    sqlx::query_as!(
+        ReportedNote,
         "SELECT id, alliance_id, battlegroup, node_number, content, deleted_at, whitelisted_at FROM war_fight_note WHERE id = $1",
-    )
-    .bind(note_id).fetch_optional(executor).await
+        note_id
+    ).fetch_optional(executor).await
 }
 
 /// The user's first account in the alliance, deleted ones included.
 pub async fn account_in_alliance(executor: impl PgExecutor<'_>, user_id: Uuid, alliance_id: Uuid) -> sqlx::Result<Option<Uuid>> {
-    sqlx::query_scalar("SELECT id FROM game_account WHERE user_id = $1 AND alliance_id = $2 ORDER BY ctid LIMIT 1")
-        .bind(user_id).bind(alliance_id).fetch_optional(executor).await
+    sqlx::query_scalar!(
+        "SELECT id FROM game_account WHERE user_id = $1 AND alliance_id = $2 ORDER BY ctid LIMIT 1",
+        user_id,
+        alliance_id
+    ).fetch_optional(executor).await
 }
 
 /// The user's first account, deleted ones included.
 pub async fn first_account(executor: impl PgExecutor<'_>, user_id: Uuid) -> sqlx::Result<Option<Uuid>> {
-    sqlx::query_scalar("SELECT id FROM game_account WHERE user_id = $1 ORDER BY ctid LIMIT 1").bind(user_id).fetch_optional(executor).await
+    sqlx::query_scalar!("SELECT id FROM game_account WHERE user_id = $1 ORDER BY ctid LIMIT 1", user_id).fetch_optional(executor).await
 }
 
 pub async fn has_pending_report(executor: impl PgExecutor<'_>, note_id: Uuid, account: Uuid) -> sqlx::Result<bool> {
-    sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM note_report WHERE note_id = $1 AND reporter_game_account_id = $2 AND status = 'PENDING')",
-    )
-    .bind(note_id).bind(account).fetch_one(executor).await
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS(SELECT 1 FROM note_report WHERE note_id = $1 AND reporter_game_account_id = $2 AND status = 'PENDING') AS "value!""#,
+        note_id,
+        account
+    ).fetch_one(executor).await
 }
 
 pub async fn insert_report(executor: impl PgExecutor<'_>, note_id: Uuid, account: Uuid, reason: Option<&str>) -> sqlx::Result<(Uuid, DateTime<Utc>)> {
@@ -157,53 +184,63 @@ pub async fn insert_report(executor: impl PgExecutor<'_>, note_id: Uuid, account
 }
 
 pub async fn report_note_id(executor: impl PgExecutor<'_>, report_id: Uuid) -> sqlx::Result<Option<Uuid>> {
-    sqlx::query_scalar("SELECT note_id FROM note_report WHERE id = $1").bind(report_id).fetch_optional(executor).await
+    sqlx::query_scalar!("SELECT note_id FROM note_report WHERE id = $1", report_id).fetch_optional(executor).await
 }
 
 /// The note's current content as an admin's deletion revision.
 pub async fn snapshot_deletion(executor: impl PgExecutor<'_>, note_id: Uuid, admin: Uuid) -> sqlx::Result<()> {
-        sqlx::query(
+        sqlx::query!(
             "INSERT INTO war_fight_note_revision (id, note_id, content, edited_by_user_id, is_deletion, edited_at) \
              SELECT $1, id, content, $2, true, now() FROM war_fight_note WHERE id = $3",
-        )
-        .bind(Uuid::now_v7()).bind(admin).bind(note_id).execute(executor).await?;
+            Uuid::now_v7(),
+            admin,
+            note_id
+        ).execute(executor).await?;
     Ok(())
 }
 
 /// Reviewed: unreportable until its next edit.
 pub async fn whitelist_note(executor: impl PgExecutor<'_>, note_id: Uuid, admin: Uuid) -> sqlx::Result<()> {
-        sqlx::query("UPDATE war_fight_note SET whitelisted_at = now(), whitelisted_by_id = $2 WHERE id = $1")
-            .bind(note_id).bind(admin).execute(executor).await?;
+        sqlx::query!(
+            "UPDATE war_fight_note SET whitelisted_at = now(), whitelisted_by_id = $2 WHERE id = $1",
+            note_id,
+            admin
+        ).execute(executor).await?;
     Ok(())
 }
 
 /// Close every pending report of the note.
 pub async fn resolve_reports(executor: impl PgExecutor<'_>, note_id: Uuid, status: NoteReportStatus, admin: Uuid) -> sqlx::Result<()> {
-    sqlx::query("UPDATE note_report SET status = $2, resolved_by_id = $3, resolved_at = now() WHERE note_id = $1 AND status = 'PENDING'")
-        .bind(note_id).bind(status).bind(admin).execute(executor).await?;
+    sqlx::query!(
+        "UPDATE note_report SET status = $2, resolved_by_id = $3, resolved_at = now() WHERE note_id = $1 AND status = 'PENDING'",
+        note_id,
+        status,
+        admin
+    ).execute(executor).await?;
     Ok(())
 }
 
-const REPORTS_BASE: &str = "FROM note_report r JOIN war_fight_note n ON n.id = r.note_id JOIN alliance a ON a.id = n.alliance_id \
-        JOIN game_account g ON g.id = r.reporter_game_account_id WHERE ($1::notereportstatus IS NULL OR r.status = $1) \
-        AND ($2::uuid IS NULL OR n.alliance_id = $2)";
-
 pub async fn count_reports(executor: impl PgExecutor<'_>, q: &ReportsQuery) -> sqlx::Result<i64> {
-    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {REPORTS_BASE}")))
-        .bind(q.status).bind(q.alliance_id).fetch_one(executor).await
+    sqlx::query_scalar!(
+        r#"SELECT count(*) AS "value!" FROM note_report r JOIN war_fight_note n ON n.id = r.note_id JOIN alliance a ON a.id = n.alliance_id JOIN game_account g ON g.id = r.reporter_game_account_id WHERE ($1::notereportstatus IS NULL OR r.status = $1) AND ($2::uuid IS NULL OR n.alliance_id = $2)"#,
+        q.status,
+        q.alliance_id
+    ).fetch_one(executor).await
 }
 
 pub async fn reports_page(executor: impl PgExecutor<'_>, q: &ReportsQuery) -> sqlx::Result<Vec<NoteReportResponse>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT n.battlegroup, n.node_number, r.id, n.id AS note_id, n.alliance_id, a.name AS alliance_name, \
-         n.content AS note_content, (n.deleted_at IS NOT NULL) AS note_deleted, g.game_pseudo AS reporter_pseudo, r.reason, \
-         r.status, r.created_at {REPORTS_BASE} ORDER BY r.created_at DESC OFFSET $3 LIMIT $4"
-    )))
-    .bind(q.status).bind(q.alliance_id).bind((q.page - 1) * q.size).bind(q.size).fetch_all(executor).await
+    sqlx::query_as!(
+        NoteReportResponse,
+        r#"SELECT n.battlegroup, n.node_number, r.id, n.id AS note_id, n.alliance_id, a.name AS alliance_name, n.content AS note_content, (n.deleted_at IS NOT NULL) AS "note_deleted!", g.game_pseudo AS reporter_pseudo, r.reason, r.status, r.created_at FROM note_report r JOIN war_fight_note n ON n.id = r.note_id JOIN alliance a ON a.id = n.alliance_id JOIN game_account g ON g.id = r.reporter_game_account_id WHERE ($1::notereportstatus IS NULL OR r.status = $1) AND ($2::uuid IS NULL OR n.alliance_id = $2) ORDER BY r.created_at DESC OFFSET $3 LIMIT $4"#,
+        q.status,
+        q.alliance_id,
+        (q.page - 1) * q.size,
+        q.size
+    ).fetch_all(executor).await
 }
 
 pub async fn was_reported(executor: impl PgExecutor<'_>, note_id: Uuid) -> sqlx::Result<bool> {
-    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM note_report WHERE note_id = $1)").bind(note_id).fetch_one(executor).await
+    sqlx::query_scalar!(r#"SELECT EXISTS(SELECT 1 FROM note_report WHERE note_id = $1) AS "value!""#, note_id).fetch_one(executor).await
 }
 
 /// One revision with who made it: a player's account or an admin.
@@ -220,12 +257,13 @@ pub struct RevisionRow {
 
 /// Newest first.
 pub async fn revisions(executor: impl PgExecutor<'_>, note_id: Uuid) -> sqlx::Result<Vec<RevisionRow>> {
-    sqlx::query_as(
-        "SELECT v.id, v.content, v.is_deletion, v.edited_at, g.user_id AS account_user_id, g.game_pseudo AS account_pseudo, \
-         u.login AS admin_login FROM war_fight_note_revision v LEFT JOIN game_account g ON g.id = v.edited_by_game_account_id \
+    sqlx::query_as!(
+        RevisionRow,
+        "SELECT v.id, v.content, v.is_deletion, v.edited_at, g.user_id AS \"account_user_id?\", g.game_pseudo AS \"account_pseudo?\", \
+         u.login AS \"admin_login?\" FROM war_fight_note_revision v LEFT JOIN game_account g ON g.id = v.edited_by_game_account_id \
          LEFT JOIN \"user\" u ON u.id = v.edited_by_user_id WHERE v.note_id = $1 ORDER BY v.edited_at DESC",
-    )
-    .bind(note_id).fetch_all(executor).await
+        note_id
+    ).fetch_all(executor).await
 }
 
 const MUTE_SELECT: &str = "SELECT m.id, m.user_id, u.login AS user_login, m.reason, m.created_at, m.expires_at, m.lifted_at, \
@@ -233,26 +271,42 @@ const MUTE_SELECT: &str = "SELECT m.id, m.user_id, u.login AS user_login, m.reas
 
 /// Lift the user's active mute, if any.
 pub async fn lift_mutes(executor: impl PgExecutor<'_>, user_id: Uuid, admin: Uuid) -> sqlx::Result<()> {
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "UPDATE user_mute SET lifted_at = now(), lifted_by_id = $2 WHERE user_id = $1 AND {ACTIVE_MUTE}"
-    )))
-    .bind(user_id).bind(admin).execute(executor).await?;
+    sqlx::query!(
+        r#"UPDATE user_mute SET lifted_at = now(), lifted_by_id = $2 WHERE user_id = $1 AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > now())"#,
+        user_id,
+        admin
+    ).execute(executor).await?;
     Ok(())
 }
 
 pub async fn insert_mute(executor: impl PgExecutor<'_>, id: Uuid, user_id: Uuid, reason: &str, admin: Uuid, expires_at: Option<DateTime<Utc>>) -> sqlx::Result<()> {
-    sqlx::query("INSERT INTO user_mute (id, created_at, user_id, reason, muted_by_id, expires_at) VALUES ($1, now(), $2, $3, $4, $5)")
-        .bind(id).bind(user_id).bind(reason).bind(admin).bind(expires_at).execute(executor).await?;
+    sqlx::query!(
+        "INSERT INTO user_mute (id, created_at, user_id, reason, muted_by_id, expires_at) VALUES ($1, now(), $2, $3, $4, $5)",
+        id,
+        user_id,
+        reason,
+        admin,
+        expires_at
+    ).execute(executor).await?;
     Ok(())
 }
 
 pub async fn mute(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<MuteResponse> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!("{MUTE_SELECT} WHERE m.id = $1"))).bind(id).fetch_one(executor).await
+    sqlx::query_as!(
+        MuteResponse,
+        r#"SELECT m.id, m.user_id, u.login AS user_login, m.reason, m.created_at, m.expires_at, m.lifted_at, a.login AS muted_by_login FROM user_mute m JOIN "user" u ON u.id = m.user_id LEFT JOIN "user" a ON a.id = m.muted_by_id WHERE m.id = $1"#,
+        id
+    ).fetch_one(executor).await
 }
 
 pub async fn insert_warn(executor: impl PgExecutor<'_>, id: Uuid, user_id: Uuid, reason: &str, admin: Uuid) -> sqlx::Result<()> {
-    sqlx::query("INSERT INTO user_warn (id, created_at, user_id, reason, warned_by_id) VALUES ($1, now(), $2, $3, $4)")
-        .bind(id).bind(user_id).bind(reason).bind(admin).execute(executor).await?;
+    sqlx::query!(
+        "INSERT INTO user_warn (id, created_at, user_id, reason, warned_by_id) VALUES ($1, now(), $2, $3, $4)",
+        id,
+        user_id,
+        reason,
+        admin
+    ).execute(executor).await?;
     Ok(())
 }
 

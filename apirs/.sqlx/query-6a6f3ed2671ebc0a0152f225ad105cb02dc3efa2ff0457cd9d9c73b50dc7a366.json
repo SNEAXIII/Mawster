@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE war_fight_note SET whitelisted_at = now(), whitelisted_by_id = $2 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6a6f3ed2671ebc0a0152f225ad105cb02dc3efa2ff0457cd9d9c73b50dc7a366"
+}

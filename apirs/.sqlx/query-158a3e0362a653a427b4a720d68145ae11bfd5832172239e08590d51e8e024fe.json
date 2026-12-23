@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM war_synergy_attacker WHERE id = $1 AND war_id = $2 AND battlegroup = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "158a3e0362a653a427b4a720d68145ae11bfd5832172239e08590d51e8e024fe"
+}
