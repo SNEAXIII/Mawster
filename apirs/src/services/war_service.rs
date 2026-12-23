@@ -12,6 +12,7 @@ use validator::Validate;
 use crate::dto::champion_dto::ChampionResponse;
 use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat, WarBoost, WarStatus, rarity};
 use crate::models::champion_model::Champion;
+use crate::repositories::{alliance_repository, season_repository, war_repository as repo};
 use crate::services::access_service::{self, Rank};
 use crate::services::roster_service;
 use crate::services::season_service::{self, Season, for_format};
@@ -28,24 +29,12 @@ pub fn unprocessable(message: impl Into<String>) -> ApiError {
 
 pub use crate::models::war_model::War;
 
-const WAR_COLUMNS: &str = "id, alliance_id, season_id, opponent_name, status, created_by_id, win, \
-    opponent_deaths, elo_change, tier, snapshotted_at, created_at";
 
 pub async fn find(pool: &PgPool, id: Uuid) -> sqlx::Result<Option<War>> {
-    let war: Option<War> = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {WAR_COLUMNS} FROM war WHERE id = $1")))
-        .bind(id)
-        .fetch_optional(pool)
-        .await?;
-    let Some(mut war) = war else { return Ok(None) };
-    war.bans = sqlx::query_scalar("SELECT champion_id FROM war_ban WHERE war_id = $1 ORDER BY ctid")
-        .bind(id)
-        .fetch_all(pool)
-        .await?;
+    let Some(mut war) = repo::find(pool, id).await? else { return Ok(None) };
+    war.bans = repo::bans(pool, id).await?;
     if let Some(season_id) = war.season_id {
-        war.season = sqlx::query_as("SELECT id, number, status, format FROM season WHERE id = $1")
-            .bind(season_id)
-            .fetch_optional(pool)
-            .await?;
+        war.season = season_repository::find(pool, season_id).await?;
     }
     Ok(Some(war))
 }
@@ -78,9 +67,7 @@ pub async fn display_season(pool: &PgPool) -> sqlx::Result<Option<Season>> {
     if let Some(active) = season_service::active(pool).await? {
         return Ok(Some(active));
     }
-    sqlx::query_as("SELECT id, number, status, format FROM season WHERE status = 'ENDED' ORDER BY number DESC LIMIT 1")
-        .fetch_optional(pool)
-        .await
+    repo::latest_ended_season(pool).await
 }
 
 // ─── ClosedWarPolicy ───────────────────────────────────────────
@@ -135,19 +122,7 @@ pub struct WarEndRequest {
     pub elo_change: Option<i32>,
 }
 
-#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
-pub struct WarPlacementCreateRequest {
-    #[validate(range(min = 1, max = 50))]
-    pub node_number: i32,
-    pub champion_id: Uuid,
-    #[validate(range(min = 6, max = 7))]
-    pub stars: i32,
-    #[validate(range(min = 1, max = 6))]
-    pub rank: i32,
-    #[serde(default)]
-    #[validate(range(min = 0, max = 4))]
-    pub ascension: i32,
-}
+pub use crate::dto::war_dto::WarPlacementCreateRequest;
 
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct WarBgReadyRequest {
@@ -186,16 +161,8 @@ pub async fn war_response(pool: &PgPool, war: &War) -> ApiResult<WarResponse> {
 
 async fn war_dto(pool: &PgPool, war: &War, latest: Option<&Season>, format: SeasonFormat) -> ApiResult<WarResponse> {
     let params = for_format(format);
-    let created_by: String = sqlx::query_scalar("SELECT game_pseudo FROM game_account WHERE id = $1")
-        .bind(war.created_by_id)
-        .fetch_one(pool)
-        .await?;
-    let bans: Vec<Champion> = sqlx::query_as(concat!(
-        "SELECT ", crate::champion_columns!("c"), " FROM war_ban b JOIN champion c ON c.id = b.champion_id WHERE b.war_id = $1 ORDER BY b.ctid"
-    ))
-    .bind(war.id)
-    .fetch_all(pool)
-    .await?;
+    let created_by = repo::pseudo(pool, war.created_by_id).await?;
+    let bans = repo::banned_champions(pool, war.id).await?;
     Ok(WarResponse {
         id: war.id,
         alliance_id: war.alliance_id,
@@ -237,52 +204,34 @@ async fn check_bans(pool: &PgPool, bans: &[Uuid]) -> ApiResult<()> {
 
 pub async fn create(pool: &PgPool, alliance_id: Uuid, opponent_name: &str, created_by: Uuid, bans: &[Uuid]) -> ApiResult<WarResponse> {
     check_bans(pool, bans).await?;
-    let active: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM war WHERE alliance_id = $1 AND status = 'ACTIVE')")
-        .bind(alliance_id)
-        .fetch_one(pool)
-        .await?;
+    let active = repo::has_active(pool, alliance_id).await?;
     if active {
         return Err(conflict("An active war already exists for this alliance"));
     }
     let season = season_service::active(pool).await?;
     let id = Uuid::now_v7();
     let mut tx = pool.begin().await?;
-    sqlx::query(
-        "INSERT INTO war (id, created_at, alliance_id, season_id, opponent_name, status, created_by_id) \
-         VALUES ($1, now(), $2, $3, $4, 'ACTIVE', $5)",
-    )
-    .bind(id).bind(alliance_id).bind(season.map(|s| s.id)).bind(opponent_name).bind(created_by)
-    .execute(&mut *tx).await?;
-    insert_bans(&mut tx, id, bans).await?;
+    repo::insert(&mut *tx, id, alliance_id, season.map(|s| s.id), opponent_name, created_by).await?;
+    repo::insert_bans(&mut tx, id, bans).await?;
     tx.commit().await?;
     war_response(pool, &load(pool, id).await?).await
 }
 
-async fn insert_bans(tx: &mut PgConnection, war_id: Uuid, bans: &[Uuid]) -> sqlx::Result<()> {
-    for champion_id in bans {
-        sqlx::query("INSERT INTO war_ban (id, war_id, champion_id) VALUES ($1, $2, $3)")
-            .bind(Uuid::now_v7()).bind(war_id).bind(champion_id).execute(&mut *tx).await?;
-    }
-    Ok(())
-}
 
 pub async fn update(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, opponent_name: &str, bans: &[Uuid]) -> ApiResult<WarResponse> {
     let war = get(pool, war_id, alliance_id).await?;
     assert_open(&war)?;
     check_bans(pool, bans).await?;
     let mut tx = pool.begin().await?;
-    sqlx::query("UPDATE war SET opponent_name = $2 WHERE id = $1").bind(war_id).bind(opponent_name).execute(&mut *tx).await?;
-    sqlx::query("DELETE FROM war_ban WHERE war_id = $1").bind(war_id).execute(&mut *tx).await?;
-    insert_bans(&mut tx, war_id, bans).await?;
+    repo::set_opponent(&mut *tx, war_id, opponent_name).await?;
+    repo::delete_bans(&mut *tx, war_id).await?;
+    repo::insert_bans(&mut tx, war_id, bans).await?;
     tx.commit().await?;
     war_response(pool, &load(pool, war_id).await?).await
 }
 
 pub async fn list(pool: &PgPool, alliance_id: Uuid) -> ApiResult<Vec<WarResponse>> {
-    let ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM war WHERE alliance_id = $1 ORDER BY created_at DESC")
-        .bind(alliance_id)
-        .fetch_all(pool)
-        .await?;
+    let ids = repo::ids_of_alliance(pool, alliance_id).await?;
     let latest = display_season(pool).await?;
     let current = season_service::current_format(pool).await?;
     let mut out = Vec::with_capacity(ids.len());
@@ -298,10 +247,7 @@ pub async fn list(pool: &PgPool, alliance_id: Uuid) -> ApiResult<Vec<WarResponse
 }
 
 pub async fn current(pool: &PgPool, alliance_id: Uuid) -> ApiResult<WarResponse> {
-    let id: Option<Uuid> = sqlx::query_scalar("SELECT id FROM war WHERE alliance_id = $1 AND status = 'ACTIVE' LIMIT 1")
-        .bind(alliance_id)
-        .fetch_optional(pool)
-        .await?;
+    let id = repo::active_id(pool, alliance_id).await?;
     let id = id.ok_or_else(|| not_found("No active war for this alliance"))?;
     war_response(pool, &load(pool, id).await?).await
 }
@@ -309,17 +255,14 @@ pub async fn current(pool: &PgPool, alliance_id: Uuid) -> ApiResult<WarResponse>
 /// Correctable on an ended war too: nothing tracked it before the field existed.
 pub async fn set_opponent_deaths(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, deaths: Option<i32>) -> ApiResult<WarResponse> {
     get(pool, war_id, alliance_id).await?;
-    sqlx::query("UPDATE war SET opponent_deaths = $2 WHERE id = $1").bind(war_id).bind(deaths).execute(pool).await?;
+    repo::set_opponent_deaths(pool, war_id, deaths).await?;
     war_response(pool, &load(pool, war_id).await?).await
 }
 
 pub async fn end(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, body: &WarEndRequest) -> ApiResult<WarResponse> {
     let war = get(pool, war_id, alliance_id).await?;
     assert_open(&war)?;
-    let (elo, tier): (i32, i32) = sqlx::query_as("SELECT elo, tier FROM alliance WHERE id = $1")
-        .bind(alliance_id)
-        .fetch_one(pool)
-        .await?;
+    let (elo, tier) = repo::alliance_elo_tier(pool, alliance_id).await?;
     let mut tx = pool.begin().await?;
     if war.season_id.is_some() {
         let Some(change) = body.elo_change else {
@@ -331,15 +274,10 @@ pub async fn end(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, body: &WarEndRe
         if !body.win && change > 0 {
             return Err(unprocessable("elo_change must be negative on a loss"));
         }
-        sqlx::query("UPDATE war SET elo_change = $2 WHERE id = $1").bind(war_id).bind(change).execute(&mut *tx).await?;
-        sqlx::query("UPDATE alliance SET elo = $2 WHERE id = $1")
-            .bind(alliance_id)
-            .bind((elo + change).clamp(0, 4500))
-            .execute(&mut *tx)
-            .await?;
+        repo::set_elo_change(&mut *tx, war_id, change).await?;
+        alliance_repository::set_elo(&mut *tx, alliance_id, (elo + change).clamp(0, 4500)).await?;
     }
-    sqlx::query("UPDATE war SET status = 'ENDED', win = $2, opponent_deaths = $3, tier = $4 WHERE id = $1")
-        .bind(war_id).bind(body.win).bind(body.opponent_deaths).bind(tier).execute(&mut *tx).await?;
+    repo::close(&mut *tx, war_id, body.win, body.opponent_deaths, tier).await?;
     tx.commit().await?;
     snapshot(pool, &load(pool, war_id).await?).await?;
     war_response(pool, &load(pool, war_id).await?).await
@@ -352,69 +290,25 @@ pub async fn snapshot(pool: &PgPool, war: &War) -> ApiResult<()> {
     if war.snapshotted_at.is_some() {
         return Ok(());
     }
-    let ids: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM war_defense_placement WHERE war_id = $1 AND attacker_champion_user_id IS NOT NULL \
-         AND fight_status <> 'NOT_DONE' ORDER BY ctid",
-    )
-    .bind(war.id)
-    .fetch_all(pool)
-    .await?;
+    let ids = repo::fought_placements(pool, war.id).await?;
     let mut tx = pool.begin().await?;
     for id in ids {
-        create_record(&mut tx, id).await?;
+        repo::create_record(&mut tx, id).await?;
     }
-    sqlx::query("UPDATE war SET snapshotted_at = now() WHERE id = $1").bind(war.id).execute(&mut *tx).await?;
+    repo::mark_snapshotted(&mut *tx, war.id).await?;
     tx.commit().await?;
     Ok(())
 }
 
-async fn create_record(tx: &mut PgConnection, placement_id: Uuid) -> sqlx::Result<()> {
-    let record_id = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO war_fight_record (id, created_at, war_defense_placement_id, rank, ascension) \
-         SELECT $1, now(), p.id, cu.rank, cu.ascension FROM war_defense_placement p \
-         JOIN champion_user cu ON cu.id = p.attacker_champion_user_id WHERE p.id = $2",
-    )
-    .bind(record_id)
-    .bind(placement_id)
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query(
-        "UPDATE war_fight_note n SET war_fight_record_id = $1 FROM war_defense_placement p \
-         WHERE p.id = $2 AND n.id = (SELECT n2.id FROM war_fight_note n2 WHERE n2.war_id = p.war_id \
-         AND n2.battlegroup = p.battlegroup AND n2.node_number = p.node_number ORDER BY n2.ctid LIMIT 1)",
-    )
-    .bind(record_id)
-    .bind(placement_id)
-    .execute(&mut *tx)
-    .await?;
-    Ok(())
-}
 
 pub async fn drop_node_record(tx: &mut PgConnection, placement_id: Uuid) -> sqlx::Result<()> {
-    let record: Option<Uuid> = sqlx::query_scalar("SELECT id FROM war_fight_record WHERE war_defense_placement_id = $1")
-        .bind(placement_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-    if let Some(record) = record {
-        sqlx::query("UPDATE war_fight_note SET war_fight_record_id = NULL WHERE war_fight_record_id = $1")
-            .bind(record).execute(&mut *tx).await?;
-        sqlx::query("DELETE FROM war_fight_record WHERE id = $1").bind(record).execute(&mut *tx).await?;
-    }
-    Ok(())
+    repo::drop_node_record(tx, placement_id).await
 }
 
 /// Keep a snapshotted war's record of a node in step with its placement.
 pub async fn sync_node(pool: &PgPool, placement_id: Uuid, refreeze: bool) -> ApiResult<()> {
-    let (war_id, attacker, status): (Uuid, Option<Uuid>, FightStatus) =
-        sqlx::query_as("SELECT war_id, attacker_champion_user_id, fight_status FROM war_defense_placement WHERE id = $1")
-            .bind(placement_id)
-            .fetch_one(pool)
-            .await?;
-    let snapshotted: Option<Option<DateTime<Utc>>> = sqlx::query_scalar("SELECT snapshotted_at FROM war WHERE id = $1")
-        .bind(war_id)
-        .fetch_optional(pool)
-        .await?;
+    let (war_id, attacker, status) = repo::placement_fight(pool, placement_id).await?;
+    let snapshotted = repo::snapshotted_at(pool, war_id).await?;
     if snapshotted.flatten().is_none() {
         return Ok(());
     }
@@ -422,16 +316,11 @@ pub async fn sync_node(pool: &PgPool, placement_id: Uuid, refreeze: bool) -> Api
     if attacker.is_none() || status == FightStatus::NotDone {
         drop_node_record(&mut tx, placement_id).await?;
     } else {
-        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM war_fight_record WHERE war_defense_placement_id = $1)")
-            .bind(placement_id).fetch_one(&mut *tx).await?;
+        let exists = repo::has_record(&mut *tx, placement_id).await?;
         if !exists {
-            create_record(&mut tx, placement_id).await?;
+            repo::create_record(&mut tx, placement_id).await?;
         } else if refreeze {
-            sqlx::query(
-                "UPDATE war_fight_record r SET rank = cu.rank, ascension = cu.ascension FROM war_defense_placement p \
-                 JOIN champion_user cu ON cu.id = p.attacker_champion_user_id WHERE p.id = $1 AND r.war_defense_placement_id = p.id",
-            )
-            .bind(placement_id).execute(&mut *tx).await?;
+            repo::refreeze_record(&mut *tx, placement_id).await?;
         }
     }
     tx.commit().await?;
@@ -440,79 +329,23 @@ pub async fn sync_node(pool: &PgPool, placement_id: Uuid, refreeze: bool) -> Api
 
 // ─── Placements ────────────────────────────────────────────────
 
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct Placement {
-    pub id: Uuid,
-    pub war_id: Uuid,
-    pub battlegroup: i32,
-    pub node_number: i32,
-    pub champion_id: Uuid,
-    pub stars: i32,
-    pub rank: i32,
-    pub ascension: i32,
-    pub placed_by_id: Option<Uuid>,
-    pub created_at: DateTime<Utc>,
-    pub attacker_champion_user_id: Option<Uuid>,
-    pub assist_champion_user_id: Option<Uuid>,
-    pub ko_count: i32,
-    pub assist_ko_count: i32,
-    pub war_boost: Option<WarBoost>,
-    pub has_defense_boost: bool,
-    pub has_power_boost: bool,
-    pub has_specials_boost: bool,
-    pub is_planning_error: bool,
-    pub fight_status: FightStatus,
+pub use crate::models::war_model::Placement;
+
+async fn fighters(pool: &PgPool, ids: &[Uuid]) -> sqlx::Result<HashMap<Uuid, Fighter>> {
+    Ok(repo::fighters(pool, ids).await?.into_iter().map(|f| (f.cu_id, f)).collect())
 }
 
-const PLACEMENT_COLUMNS: &str = "p.id, p.war_id, p.battlegroup, p.node_number, p.champion_id, p.stars, p.rank, \
-    p.ascension, p.placed_by_id, p.created_at, p.attacker_champion_user_id, p.assist_champion_user_id, p.ko_count, \
-    p.assist_ko_count, p.war_boost, p.has_defense_boost, p.has_power_boost, p.has_specials_boost, \
-    p.is_planning_error, p.fight_status";
 
 pub async fn placement_by_node(pool: &PgPool, war_id: Uuid, battlegroup: i32, node: i32) -> sqlx::Result<Option<Placement>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {PLACEMENT_COLUMNS} FROM war_defense_placement p WHERE p.war_id = $1 AND p.battlegroup = $2 AND p.node_number = $3"
-    )))
-    .bind(war_id)
-    .bind(battlegroup)
-    .bind(node)
-    .fetch_optional(pool)
-    .await
+    repo::placement_by_node(pool, war_id, battlegroup, node).await
 }
 
 pub async fn require_placement(pool: &PgPool, war_id: Uuid, battlegroup: i32, node: i32) -> ApiResult<Placement> {
     placement_by_node(pool, war_id, battlegroup, node).await?.ok_or_else(|| not_found(NO_DEFENDER_ON_NODE))
 }
 
-#[derive(Debug, Clone, sqlx::FromRow)]
-struct Fighter {
-    cu_id: Uuid,
-    champion_id: Uuid,
-    game_account_id: Uuid,
-    pseudo: String,
-    alliance_id: Option<Uuid>,
-    alliance_group: Option<i32>,
-    champion_name: String,
-    champion_class: String,
-    image_url: Option<String>,
-    stars: i32,
-    rank: i32,
-    ascension: i32,
-    attack_preference: AttackPreference,
-}
+use crate::models::war_model::Fighter;
 
-async fn fighters(pool: &PgPool, ids: &[Uuid]) -> sqlx::Result<HashMap<Uuid, Fighter>> {
-    let rows: Vec<Fighter> = sqlx::query_as(
-        "SELECT cu.id AS cu_id, cu.champion_id, cu.game_account_id, g.game_pseudo AS pseudo, g.alliance_id, g.alliance_group, \
-         c.name AS champion_name, c.champion_class, c.image_url, cu.stars, cu.rank, cu.ascension, cu.attack_preference \
-         FROM champion_user cu JOIN game_account g ON g.id = cu.game_account_id JOIN champion c ON c.id = cu.champion_id \
-         WHERE cu.id = ANY($1)",
-    )
-    .bind(ids)
-    .fetch_all(pool)
-    .await?;
-    Ok(rows.into_iter().map(|f| (f.cu_id, f)).collect())
-}
 
 /// `ClosedWarPolicy.is_attacker_locked`: an ended war's fight by a player who left the battlegroup.
 fn locked(war: &War, placement: &Placement, attacker: Option<&Fighter>) -> bool {
@@ -600,22 +433,13 @@ pub async fn placement_dtos(pool: &PgPool, placements: &[Placement], notes: &Has
     let saga = roster_service::current_saga(pool).await?;
     let war = load(pool, placements[0].war_id).await?;
     let champion_ids: Vec<Uuid> = placements.iter().map(|p| p.champion_id).collect();
-    let champions: HashMap<Uuid, Champion> = sqlx::query_as::<_, Champion>(concat!(
-        "SELECT ", crate::champion_columns!("c"), " FROM champion c WHERE c.id = ANY($1)"
-    ))
-    .bind(&champion_ids)
-    .fetch_all(pool)
+    let champions: HashMap<Uuid, Champion> = repo::champions(pool, &champion_ids)
     .await?
     .into_iter()
     .map(|c| (c.id, c))
     .collect();
     let placed_by_ids: Vec<Uuid> = placements.iter().filter_map(|p| p.placed_by_id).collect();
-    let pseudos: HashMap<Uuid, String> = sqlx::query_as::<_, (Uuid, String)>("SELECT id, game_pseudo FROM game_account WHERE id = ANY($1)")
-        .bind(&placed_by_ids)
-        .fetch_all(pool)
-        .await?
-        .into_iter()
-        .collect();
+    let pseudos: HashMap<Uuid, String> = alliance_repository::pseudos(pool, &placed_by_ids).await?.into_iter().collect();
     let cu_ids: Vec<Uuid> = placements
         .iter()
         .flat_map(|p| [p.attacker_champion_user_id, p.assist_champion_user_id])
@@ -684,12 +508,7 @@ pub async fn placement_dtos(pool: &PgPool, placements: &[Placement], notes: &Has
 }
 
 pub async fn placement_response(pool: &PgPool, placement_id: Uuid) -> ApiResult<WarPlacementResponse> {
-    let placement: Placement = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {PLACEMENT_COLUMNS} FROM war_defense_placement p WHERE p.id = $1"
-    )))
-    .bind(placement_id)
-    .fetch_one(pool)
-    .await?;
+    let placement = repo::placement(pool, placement_id).await?;
     Ok(placement_dtos(pool, &[placement], &HashMap::new()).await?.remove(0))
 }
 
@@ -721,31 +540,14 @@ pub struct WarDefenseSummaryResponse {
 
 pub async fn war_defense(pool: &PgPool, war_id: Uuid, battlegroup: i32) -> ApiResult<WarDefenseSummaryResponse> {
     // ponytail: no ORDER BY in Python either; heap order.
-    let placements: Vec<Placement> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {PLACEMENT_COLUMNS} FROM war_defense_placement p WHERE p.war_id = $1 AND p.battlegroup = $2 ORDER BY p.ctid"
-    )))
-    .bind(war_id)
-    .bind(battlegroup)
-    .fetch_all(pool)
-    .await?;
-    let notes: Vec<(Uuid, i32, String, i64)> = sqlx::query_as(
-        "SELECT n.id, n.node_number, n.content, (SELECT count(*) FROM note_report r WHERE r.note_id = n.id AND r.status = 'PENDING') \
-         FROM war_fight_note n WHERE n.war_id = $1 AND n.battlegroup = $2 AND n.deleted_at IS NULL ORDER BY n.ctid",
-    )
-    .bind(war_id)
-    .bind(battlegroup)
-    .fetch_all(pool)
-    .await?;
+    let placements = repo::placements_of_bg(pool, war_id, battlegroup).await?;
+    let notes = repo::bg_notes(pool, war_id, battlegroup).await?;
     let mut by_node = HashMap::new();
     for (id, node, content, reports) in notes {
         let blocked = reports >= AUTO_BLOCK_THRESHOLD;
         by_node.insert(node, NoteInfo { content: (!blocked).then_some(content), id: Some(id), blocked });
     }
-    let ready: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM war_ready_battlegroup WHERE war_id = $1 AND battlegroup = $2)")
-        .bind(war_id)
-        .bind(battlegroup)
-        .fetch_one(pool)
-        .await?;
+    let ready = repo::bg_ready(pool, war_id, battlegroup).await?;
     Ok(WarDefenseSummaryResponse {
         war_id,
         battlegroup,
@@ -759,13 +561,7 @@ pub async fn war_defense(pool: &PgPool, war_id: Uuid, battlegroup: i32) -> ApiRe
 pub async fn progress(pool: &PgPool, war_id: Uuid) -> ApiResult<WarProgressResponse> {
     let war = load(pool, war_id).await?;
     let node_count = for_format(war_format(pool, Some(&war)).await?).node_count;
-    let rows: Vec<(i32, i64, i64)> = sqlx::query_as(
-        "SELECT battlegroup, COALESCE(SUM(CASE WHEN fight_status <> 'PENDING' THEN 1 ELSE 0 END), 0)::bigint, \
-         COALESCE(SUM(ko_count + assist_ko_count), 0)::bigint FROM war_defense_placement WHERE war_id = $1 GROUP BY battlegroup",
-    )
-    .bind(war_id)
-    .fetch_all(pool)
-    .await?;
+    let rows = repo::progress(pool, war_id).await?;
     let totals: HashMap<i32, (i64, i64)> = rows.into_iter().map(|(bg, c, k)| (bg, (c, k))).collect();
     let battlegroups: Vec<WarBgProgressResponse> = (1..=3)
         .map(|bg| {
@@ -781,14 +577,9 @@ pub async fn progress(pool: &PgPool, war_id: Uuid) -> ApiResult<WarProgressRespo
 pub async fn set_ready(pool: &PgPool, war: &War, battlegroup: i32, ready: bool) -> ApiResult<bool> {
     assert_open(war)?;
     if ready {
-        sqlx::query(
-            "INSERT INTO war_ready_battlegroup (id, war_id, battlegroup) SELECT $1, $2, $3 \
-             WHERE NOT EXISTS (SELECT 1 FROM war_ready_battlegroup WHERE war_id = $2 AND battlegroup = $3)",
-        )
-        .bind(Uuid::now_v7()).bind(war.id).bind(battlegroup).execute(pool).await?;
+        repo::mark_ready(pool, war.id, battlegroup).await?;
     } else {
-        sqlx::query("DELETE FROM war_ready_battlegroup WHERE war_id = $1 AND battlegroup = $2")
-            .bind(war.id).bind(battlegroup).execute(pool).await?;
+        repo::unmark_ready(pool, war.id, battlegroup).await?;
     }
     Ok(ready)
 }
@@ -801,24 +592,7 @@ pub async fn cleanup_attacker_associations(
     node: Option<i32>,
     attacker: Option<Uuid>,
 ) -> sqlx::Result<()> {
-    if let Some(cu) = attacker {
-        let still: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM war_defense_placement WHERE war_id = $1 AND battlegroup = $2 AND attacker_champion_user_id = $3)",
-        )
-        .bind(war_id).bind(battlegroup).bind(cu).fetch_one(&mut *tx).await?;
-        if !still {
-            sqlx::query(
-                "DELETE FROM war_synergy_attacker WHERE war_id = $1 AND battlegroup = $2 \
-                 AND (champion_user_id = $3 OR target_champion_user_id = $3)",
-            )
-            .bind(war_id).bind(battlegroup).bind(cu).execute(&mut *tx).await?;
-        }
-    }
-    if let Some(node) = node {
-        sqlx::query("DELETE FROM war_prefight_attacker WHERE war_id = $1 AND battlegroup = $2 AND target_node_number = $3")
-            .bind(war_id).bind(battlegroup).bind(node).execute(&mut *tx).await?;
-    }
-    Ok(())
+    repo::cleanup_attacker_associations(tx, war_id, battlegroup, node, attacker).await
 }
 
 pub async fn place_defender(pool: &PgPool, war_id: Uuid, battlegroup: i32, body: &WarPlacementCreateRequest, placed_by: Uuid) -> ApiResult<WarPlacementResponse> {
@@ -831,25 +605,16 @@ pub async fn place_defender(pool: &PgPool, war_id: Uuid, battlegroup: i32, body:
     if let Some(old) = &old {
         assert_attacker_unlocked(pool, old).await?;
         if old.champion_id == body.champion_id {
-            sqlx::query("UPDATE war_defense_placement SET stars = $2, rank = $3, ascension = $4, placed_by_id = $5 WHERE id = $1")
-                .bind(old.id).bind(body.stars).bind(body.rank).bind(body.ascension).bind(placed_by)
-                .execute(&mut *tx).await?;
+            repo::restate_defender(&mut *tx, old.id, body, placed_by).await?;
             tx.commit().await?;
             return placement_response(pool, old.id).await;
         }
         old_attacker = old.attacker_champion_user_id;
         drop_node_record(&mut tx, old.id).await?;
-        sqlx::query("DELETE FROM war_defense_placement WHERE id = $1").bind(old.id).execute(&mut *tx).await?;
+        repo::delete_placement(&mut *tx, old.id).await?;
     }
     let id = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO war_defense_placement (id, created_at, war_id, battlegroup, node_number, champion_id, stars, rank, ascension, \
-         placed_by_id, ko_count, assist_ko_count, has_defense_boost, has_power_boost, has_specials_boost, is_planning_error, fight_status) \
-         VALUES ($1, now(), $2, $3, $4, $5, $6, $7, $8, $9, 0, 0, false, false, false, false, 'PENDING')",
-    )
-    .bind(id).bind(war_id).bind(battlegroup).bind(body.node_number).bind(body.champion_id)
-    .bind(body.stars).bind(body.rank).bind(body.ascension).bind(placed_by)
-    .execute(&mut *tx).await?;
+    repo::insert_defender(&mut *tx, id, (war_id, battlegroup), body, placed_by).await?;
     if old.is_some() {
         cleanup_attacker_associations(&mut tx, war_id, battlegroup, Some(body.node_number), old_attacker).await?;
     }
@@ -862,7 +627,7 @@ pub async fn remove_defender(pool: &PgPool, war_id: Uuid, battlegroup: i32, node
     assert_attacker_unlocked(pool, &placement).await?;
     let mut tx = pool.begin().await?;
     drop_node_record(&mut tx, placement.id).await?;
-    sqlx::query("DELETE FROM war_defense_placement WHERE id = $1").bind(placement.id).execute(&mut *tx).await?;
+    repo::delete_placement(&mut *tx, placement.id).await?;
     cleanup_attacker_associations(&mut tx, war_id, battlegroup, Some(node), placement.attacker_champion_user_id).await?;
     tx.commit().await?;
     Ok(())
@@ -871,10 +636,7 @@ pub async fn remove_defender(pool: &PgPool, war_id: Uuid, battlegroup: i32, node
 pub async fn clear_bg(pool: &PgPool, war: &War, battlegroup: i32) -> ApiResult<u64> {
     assert_open(war)?;
     let mut tx = pool.begin().await?;
-    let deleted = sqlx::query("DELETE FROM war_defense_placement WHERE war_id = $1 AND battlegroup = $2")
-        .bind(war.id).bind(battlegroup).execute(&mut *tx).await?.rows_affected();
-    sqlx::query("DELETE FROM war_synergy_attacker WHERE war_id = $1 AND battlegroup = $2").bind(war.id).bind(battlegroup).execute(&mut *tx).await?;
-    sqlx::query("DELETE FROM war_prefight_attacker WHERE war_id = $1 AND battlegroup = $2").bind(war.id).bind(battlegroup).execute(&mut *tx).await?;
+    let deleted = repo::clear_bg(&mut tx, war.id, battlegroup).await?;
     tx.commit().await?;
     Ok(deleted)
 }
@@ -882,28 +644,18 @@ pub async fn clear_bg(pool: &PgPool, war: &War, battlegroup: i32) -> ApiResult<u
 /// Detach every attacker whose fight is not completed, with what hangs off it.
 pub async fn clear_unfinished_attackers(pool: &PgPool, war: &War, battlegroup: i32) -> ApiResult<usize> {
     assert_open(war)?;
-    let rows: Vec<(Uuid, i32, Uuid)> = sqlx::query_as(
-        "SELECT id, node_number, attacker_champion_user_id FROM war_defense_placement WHERE war_id = $1 AND battlegroup = $2 \
-         AND attacker_champion_user_id IS NOT NULL AND fight_status <> 'COMPLETED'",
-    )
-    .bind(war.id).bind(battlegroup).fetch_all(pool).await?;
+    let rows = repo::unfinished_attacks(pool, war.id, battlegroup).await?;
     if rows.is_empty() {
         return Ok(0);
     }
     let mut tx = pool.begin().await?;
     let ids: Vec<Uuid> = rows.iter().map(|r| r.0).collect();
-    sqlx::query(
-        "UPDATE war_defense_placement SET attacker_champion_user_id = NULL, assist_champion_user_id = NULL, ko_count = 0, \
-         assist_ko_count = 0, war_boost = NULL, has_defense_boost = false, has_power_boost = false, has_specials_boost = false \
-         WHERE id = ANY($1)",
-    )
-    .bind(&ids).execute(&mut *tx).await?;
+    repo::detach_attacks(&mut *tx, &ids).await?;
     for (_, _, cu) in &rows {
         cleanup_attacker_associations(&mut tx, war.id, battlegroup, None, Some(*cu)).await?;
     }
     let nodes: Vec<i32> = rows.iter().map(|r| r.1).collect();
-    sqlx::query("DELETE FROM war_prefight_attacker WHERE war_id = $1 AND battlegroup = $2 AND target_node_number = ANY($3)")
-        .bind(war.id).bind(battlegroup).bind(&nodes).execute(&mut *tx).await?;
+    repo::delete_prefights_on(&mut *tx, war.id, battlegroup, &nodes).await?;
     tx.commit().await?;
     for id in &ids {
         sync_node(pool, *id, false).await?;
