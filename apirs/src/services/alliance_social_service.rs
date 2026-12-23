@@ -35,6 +35,18 @@ pub async fn for_user(pool: &PgPool, user_id: Uuid) -> ApiResult<Vec<AllianceInv
     .await?)
 }
 
+/// `get_invitations_for_user` narrowed to one of the user's accounts.
+pub async fn for_player(pool: &PgPool, user_id: Uuid, game_account_id: Uuid) -> ApiResult<Vec<AllianceInvitationResponse>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{INVITATION_SELECT} WHERE g.user_id = $1 AND g.deleted_at IS NULL AND i.status = 'PENDING' \
+         AND i.game_account_id = $2 ORDER BY i.ctid"
+    )))
+    .bind(user_id)
+    .bind(game_account_id)
+    .fetch_all(pool)
+    .await?)
+}
+
 pub async fn for_alliance(pool: &PgPool, alliance_id: Uuid) -> ApiResult<Vec<AllianceInvitationResponse>> {
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{INVITATION_SELECT} WHERE i.alliance_id = $1 AND i.status = 'PENDING' ORDER BY i.ctid"

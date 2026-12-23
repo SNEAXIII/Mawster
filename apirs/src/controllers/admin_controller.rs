@@ -1,4 +1,4 @@
-//! `/admin/users`, `/admin/wars`, `/admin/logins`, `/admin/audit-entries` — all audited.
+//! `/admin/users`, `/admin/wars`, `/admin/logins`, `/admin/audit-entries`, `/admin/vision` — all audited.
 
 use axum::extract::State;
 use axum::routing::{delete, get, patch, post};
@@ -12,6 +12,7 @@ use crate::services::admin_service::{self as service, AuditQuery, LoginStatsQuer
 use crate::shared::audit::{Audit, NoBody};
 use crate::shared::error::ApiResult;
 use crate::shared::extract::{Path, Query};
+use crate::services::vision_stats_service::{self as vision, ImportsQuery, StatsQuery, UsersQuery as VisionUsersQuery};
 use crate::state::AppState;
 
 pub fn router(a: &Audit) -> Router<AppState> {
@@ -27,6 +28,9 @@ pub fn router(a: &Audit) -> Router<AppState> {
         .route("/admin/logins/stats", audit::<NoBody>(a, get(login_stats)))
         .route("/admin/audit-entries", audit::<NoBody>(a, get(audit_entries).delete(purge)))
         .route("/admin/audit-entries/filters", audit::<NoBody>(a, get(audit_filters)))
+        .route("/admin/vision/stats", audit::<NoBody>(a, get(vision_stats)))
+        .route("/admin/vision/users", audit::<NoBody>(a, get(vision_users)))
+        .route("/admin/vision/imports", audit::<NoBody>(a, get(vision_imports)))
 }
 
 type JsonResult = ApiResult<Json<Value>>;
@@ -88,3 +92,14 @@ async fn purge(SuperAdminUser(_): SuperAdminUser, State(s): State<AppState>, Que
     Ok(Json(service::purge(&s.pool, &q).await?))
 }
 
+async fn vision_stats(AdminUser(_): AdminUser, State(s): State<AppState>, Query(q): Query<StatsQuery>) -> JsonResult {
+    Ok(Json(vision::stats(&s.pool, q.days).await?))
+}
+
+async fn vision_users(AdminUser(_): AdminUser, State(s): State<AppState>, Query(q): Query<VisionUsersQuery>) -> JsonResult {
+    Ok(Json(vision::user_stats(&s.pool, &q).await?))
+}
+
+async fn vision_imports(AdminUser(_): AdminUser, State(s): State<AppState>, Query(q): Query<ImportsQuery>) -> JsonResult {
+    Ok(Json(vision::recent_imports(&s.pool, &q).await?))
+}

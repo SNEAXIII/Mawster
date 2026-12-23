@@ -20,6 +20,7 @@ use utoipa_swagger_ui::SwaggerUi;
 
 use crate::controllers;
 use crate::shared::audit::Audit;
+use crate::shared::metrics;
 use crate::shared::openapi::SecurityAddon;
 use crate::state::AppState;
 
@@ -47,7 +48,11 @@ pub fn build_app(state: AppState) -> Result<Router> {
         .routes(routes!(get_health))
         .merge(controllers::router(is_dev, &Audit::new(state.pool.clone())))
         .split_for_parts();
-    let router = router.with_state(state).merge(docs_router(openapi));
+    let router = router
+        .route("/metrics", axum::routing::get(metrics::render))
+        .layer(axum::middleware::from_fn(metrics::track))
+        .with_state(state)
+        .merge(docs_router(openapi));
 
     // Outermost first: the request is traced, CORS is answered, slow work is cut off.
     Ok(router
