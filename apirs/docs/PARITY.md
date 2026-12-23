@@ -48,9 +48,15 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 
 - `PATCH /user/login`, `DELETE /user/delete`: singular resource and verbs in the path.
 - `DELETE /user/delete` answers 200 with no body instead of 204.
+- `GET`/`PUT /game-accounts/{id}` and `/restore` answer `alliance_tag`/`alliance_name` null:
+  the relation is never loaded. Only the list loads it.
+- `PUT /game-accounts/{id}` with `is_primary: false` on the only primary leaves the user without one.
+- `GET /game-accounts` orders by `is_primary` only; apirs breaks ties on `created_at, id`.
+- Login rules differ: Python 4–15 alphanumerics after `strip()`, apirs 3–30.
 - A refresh token on an access route gets a 403 "role insuffisant" (it carries no role), not a 401.
 
 ## Progress
 
 | Domain | Routes | Status |
 | --- | --- | --- |
+| game-accounts + masteries | 9 | ✅ `game_account_test`, `mastery_test` |
