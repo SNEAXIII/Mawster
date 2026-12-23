@@ -22,7 +22,7 @@ pub fn trimmed<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::
     Ok(String::deserialize(deserializer)?.trim().to_owned())
 }
 
-#[derive(Debug, Deserialize, Serialize, Validate)]
+#[derive(Debug, Deserialize, Serialize, Validate, utoipa::ToSchema)]
 pub struct AllianceUpdateRequest {
     #[serde(deserialize_with = "trimmed")]
     #[validate(length(min = 3, max = 25), regex(path = *NAME_RE))]
@@ -32,7 +32,7 @@ pub struct AllianceUpdateRequest {
     pub tag: String,
 }
 
-#[derive(Debug, Deserialize, Serialize, Validate)]
+#[derive(Debug, Deserialize, Serialize, Validate, utoipa::ToSchema)]
 pub struct AllianceCreateRequest {
     #[serde(deserialize_with = "trimmed")]
     #[validate(length(min = 3, max = 25), regex(path = *NAME_RE))]
@@ -43,37 +43,37 @@ pub struct AllianceCreateRequest {
     pub owner_id: Uuid,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct GameAccountIdRequest {
     pub game_account_id: Uuid,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct AllianceSetGroupRequest {
     #[serde(default)]
     #[validate(range(min = 1, max = 3))]
     pub group: Option<i32>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct AllianceUpdateEloRequest {
     #[validate(range(min = 0, max = 4500))]
     pub elo: i32,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct AllianceUpdateTierRequest {
     #[validate(range(min = 1, max = 20))]
     pub tier: i32,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct AllianceDeleteRequest {
     #[validate(length(min = 3, max = 50))]
     pub name: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct AllianceMemberResponse {
     pub id: Uuid,
     pub game_pseudo: String,
@@ -83,7 +83,7 @@ pub struct AllianceMemberResponse {
     pub is_strategist: bool,
 }
 
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct AllianceOfficerResponse {
     pub game_account_id: Uuid,
     pub game_pseudo: String,
@@ -92,7 +92,7 @@ pub struct AllianceOfficerResponse {
 }
 
 /// What an alliance shows to whoever holds no rank in it.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct AllianceListingResponse {
     pub id: Uuid,
     pub name: String,
@@ -103,7 +103,7 @@ pub struct AllianceListingResponse {
     pub member_count: usize,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct AllianceResponse {
     #[serde(flatten)]
     pub public: AllianceListingResponse,
@@ -113,7 +113,7 @@ pub struct AllianceResponse {
     pub members: Vec<AllianceMemberResponse>,
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize)]
+#[derive(Debug, Clone, Copy, Default, Serialize, utoipa::ToSchema)]
 pub struct AllianceRoleEntry {
     pub is_owner: bool,
     pub is_officer: bool,
@@ -122,20 +122,20 @@ pub struct AllianceRoleEntry {
     pub can_place: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct AllianceMyRolesResponse {
     pub roles: BTreeMap<String, AllianceRoleEntry>,
     pub roles_by_account: BTreeMap<String, AllianceRoleEntry>,
     pub my_account_ids: Vec<String>,
 }
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct InvitableAccountResponse {
     pub id: Uuid,
     pub game_pseudo: String,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct AllianceInvitationCreateRequest {
     pub game_account_id: Uuid,
     #[serde(default = "member", rename = "type")]
@@ -146,7 +146,7 @@ const fn member() -> InvitationType {
     InvitationType::Member
 }
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct AllianceInvitationResponse {
     pub id: Uuid,
     pub alliance_id: Uuid,
@@ -164,7 +164,7 @@ pub struct AllianceInvitationResponse {
     pub responded_at: Option<DateTime<Utc>>,
 }
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct AllianceVisitorResponse {
     pub game_account_id: Uuid,
     pub game_pseudo: String,
@@ -173,7 +173,7 @@ pub struct AllianceVisitorResponse {
     pub visited_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct AllianceRosterEntryResponse {
     pub game_account_id: Uuid,
     pub game_pseudo: String,

@@ -37,6 +37,7 @@ use crate::state::AppState;
         // (name = "Service", description = "Process-level endpoints"),
     ),
     modifiers(&SecurityAddon),
+    security(("bearer" = [])),
 )]
 struct ApiDoc;
 
@@ -45,6 +46,7 @@ pub fn build_app(state: AppState) -> Result<Router> {
     let is_dev = state.config.environment.is_dev();
 
     let (router, openapi) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .routes(routes!(get_root))
         .routes(routes!(get_health))
         .merge(controllers::router(is_dev, &Audit::new(state.pool.clone())))
         .split_for_parts();
@@ -77,6 +79,25 @@ fn docs_router(openapi: utoipa::openapi::OpenApi) -> Router {
     ))
 }
 
+/// Answer of `GET /`.
+#[derive(Debug, Serialize, ToSchema)]
+struct RootResponse {
+    #[schema(example = "world")]
+    hello: &'static str,
+}
+
+/// `api/`'s placeholder root route, kept for parity.
+#[utoipa::path(
+    get,
+    path = "/",
+    tag = "Service",
+    security(()),
+    responses((status = 200, description = "Always `{\"hello\": \"world\"}`", body = RootResponse)),
+)]
+async fn get_root() -> Json<RootResponse> {
+    Json(RootResponse { hello: "world" })
+}
+
 /// Answer of `GET /health`.
 #[derive(Debug, Serialize, ToSchema)]
 struct HealthResponse {
@@ -89,6 +110,7 @@ struct HealthResponse {
     get,
     path = "/health",
     tag = "Service",
+    security(()),
     responses((status = 200, description = "The process is up", body = HealthResponse)),
 )]
 async fn get_health() -> Json<HealthResponse> {

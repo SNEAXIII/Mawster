@@ -2,8 +2,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use serde::Deserialize;
-use serde_json::{Value, json};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use uuid::Uuid;
 use validator::{Validate, ValidationError};
@@ -12,7 +12,7 @@ use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat, WarBoost};
 use crate::services::roster_service;
 use crate::services::season_service::for_format;
 use crate::services::war_service::{
-    self as war, Placement, War, assert_attacker_unlocked, cleanup_attacker_associations, placement_response,
+    self as war, Placement, War, WarPlacementResponse, assert_attacker_unlocked, cleanup_attacker_associations, placement_response,
     require_placement, sync_node, unprocessable,
 };
 use crate::shared::error::{ApiResult, bad_request, conflict, forbidden, not_found};
@@ -24,12 +24,12 @@ const KO_COUNT_NO_ATTACKER_ASSIGNED: &str = "Cannot update KO count: no attacker
 
 // ─── Requests ──────────────────────────────────────────────────
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct WarAttackerAssignRequest {
     pub champion_user_id: Uuid,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct WarBoostUpdateRequest {
     #[serde(default)]
     pub war_boost: Option<WarBoost>,
@@ -41,7 +41,7 @@ pub struct WarBoostUpdateRequest {
     pub has_specials_boost: bool,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct WarKoUpdateRequest {
     #[validate(range(min = 0, max = 10))]
     pub ko_count: i32,
@@ -54,7 +54,7 @@ fn exactly_one(champion_user_id: Option<Uuid>, champion_id: Option<Uuid>) -> Res
     Ok(())
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[validate(schema(function = "synergy_provider"))]
 pub struct WarSynergyCreateRequest {
     #[serde(default)]
@@ -68,7 +68,7 @@ fn synergy_provider(body: &WarSynergyCreateRequest) -> Result<(), ValidationErro
     exactly_one(body.champion_user_id, body.champion_id)
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[validate(schema(function = "prefight_provider"))]
 pub struct WarPrefightCreateRequest {
     #[serde(default)]
@@ -90,7 +90,7 @@ fn prefight_provider(body: &WarPrefightCreateRequest) -> Result<(), ValidationEr
     Ok(())
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct AvailableAttackersQuery {
     pub attacker_id: Option<Uuid>,
     pub node_number: Option<i32>,
@@ -99,7 +99,7 @@ pub struct AvailableAttackersQuery {
     pub assist_node_number: Option<i32>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct AvailablePrefightQuery {
     #[serde(default, deserialize_with = "crate::shared::extract::py_bool::default_false")]
     pub include_defense: bool,
@@ -295,7 +295,26 @@ async fn assert_node_on_map(pool: &PgPool, war: &War, node: i32) -> ApiResult<()
 
 // ─── Available attackers ───────────────────────────────────────
 
-pub async fn available_attackers(pool: &PgPool, alliance_id: Uuid, bg: i32, war: &War, q: &AvailableAttackersQuery) -> ApiResult<Vec<Value>> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct AvailableAttackerResponse {
+    pub game_account_id: Uuid,
+    pub game_pseudo: String,
+    pub champion_name: String,
+    pub champion_class: String,
+    pub image_url: Option<String>,
+    pub champion_id: Uuid,
+    pub is_saga_attacker: bool,
+    pub is_saga_defender: bool,
+    pub champion_user_id: Uuid,
+    pub champion_alias: Option<String>,
+    pub rarity: String,
+    pub ascension: i32,
+    pub signature: i32,
+    pub attack_preference: AttackPreference,
+    pub is_on_defense: bool,
+}
+
+pub async fn available_attackers(pool: &PgPool, alliance_id: Uuid, bg: i32, war: &War, q: &AvailableAttackersQuery) -> ApiResult<Vec<AvailableAttackerResponse>> {
     let format = war::war_format(pool, Some(war)).await?;
     let params = for_format(format);
     let members: Vec<(Uuid, String)> = sqlx::query_as(
@@ -361,20 +380,46 @@ pub async fn available_attackers(pool: &PgPool, alliance_id: Uuid, bg: i32, war:
                 continue;
             }
             let (a, d) = saga.get(&cu.champion_id).copied().unwrap_or_default();
-            out.push(json!({
-                "game_account_id": account, "game_pseudo": pseudo, "champion_name": cu.name, "champion_class": cu.champion_class,
-                "image_url": cu.image_url, "champion_id": cu.champion_id, "is_saga_attacker": a, "is_saga_defender": d,
-                "champion_user_id": cu.id, "champion_alias": cu.alias, "rarity": format!("{}r{}", cu.stars, cu.rank),
-                "ascension": cu.ascension, "signature": cu.signature, "attack_preference": cu.attack_preference,
-                "is_on_defense": is_on_defense,
-            }));
+            out.push(AvailableAttackerResponse {
+                game_account_id: *account,
+                game_pseudo: pseudo.clone(),
+                champion_name: cu.name.clone(),
+                champion_class: cu.champion_class.clone(),
+                image_url: cu.image_url.clone(),
+                champion_id: cu.champion_id,
+                is_saga_attacker: a,
+                is_saga_defender: d,
+                champion_user_id: cu.id,
+                champion_alias: cu.alias.clone(),
+                rarity: format!("{}r{}", cu.stars, cu.rank),
+                ascension: cu.ascension,
+                signature: cu.signature,
+                attack_preference: cu.attack_preference,
+                is_on_defense,
+            });
         }
     }
     Ok(out)
 }
 
 /// One copy per player and prefight champion: off defense first, then the strongest.
-pub async fn available_prefight(pool: &PgPool, alliance_id: Uuid, bg: i32, war: &War, q: &AvailablePrefightQuery) -> ApiResult<Vec<Value>> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct AvailablePrefightAttackerResponse {
+    pub game_account_id: Uuid,
+    pub game_pseudo: String,
+    pub is_saga_attacker: bool,
+    pub is_saga_defender: bool,
+    pub champion_user_id: Uuid,
+    pub champion_id: Uuid,
+    pub champion_name: String,
+    pub champion_class: String,
+    pub champion_alias: Option<String>,
+    pub image_url: Option<String>,
+    pub attack_preference: AttackPreference,
+    pub is_on_defense: bool,
+}
+
+pub async fn available_prefight(pool: &PgPool, alliance_id: Uuid, bg: i32, war: &War, q: &AvailablePrefightQuery) -> ApiResult<Vec<AvailablePrefightAttackerResponse>> {
     let format = war::war_format(pool, Some(war)).await?;
     let providing = if q.node_number.is_some() { provider_nodes_by_account(pool, war.id, bg).await? } else { HashMap::new() };
     let on_defense = defender_ids(pool, alliance_id, format, bg).await?;
@@ -431,19 +476,27 @@ pub async fn available_prefight(pool: &PgPool, alliance_id: Uuid, bg: i32, war: 
             }
         }
         let (a, d) = saga.get(&r.champion_id).copied().unwrap_or_default();
-        out.push(json!({
-            "game_account_id": r.game_account_id, "game_pseudo": r.game_pseudo, "is_saga_attacker": a, "is_saga_defender": d,
-            "champion_user_id": r.id, "champion_id": r.champion_id, "champion_name": r.name, "champion_class": r.champion_class,
-            "champion_alias": r.alias, "image_url": r.image_url, "attack_preference": r.attack_preference,
-            "is_on_defense": on_defense.contains(&r.id),
-        }));
+        out.push(AvailablePrefightAttackerResponse {
+            game_account_id: r.game_account_id,
+            game_pseudo: r.game_pseudo.clone(),
+            is_saga_attacker: a,
+            is_saga_defender: d,
+            champion_user_id: r.id,
+            champion_id: r.champion_id,
+            champion_name: r.name.clone(),
+            champion_class: r.champion_class.clone(),
+            champion_alias: r.alias.clone(),
+            image_url: r.image_url.clone(),
+            attack_preference: r.attack_preference,
+            is_on_defense: on_defense.contains(&r.id),
+        });
     }
     Ok(out)
 }
 
 // ─── Attackers on a node ───────────────────────────────────────
 
-pub async fn assign_attacker(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32, node: i32, cu_id: Uuid) -> ApiResult<Value> {
+pub async fn assign_attacker(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32, node: i32, cu_id: Uuid) -> ApiResult<WarPlacementResponse> {
     let war = war::load(pool, war_id).await?;
     assert_node_on_map(pool, &war, node).await?;
     let placement = war::placement_by_node(pool, war_id, bg, node)
@@ -479,7 +532,7 @@ pub async fn assign_attacker(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg:
     placement_response(pool, placement.id).await
 }
 
-pub async fn remove_attacker(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> ApiResult<Value> {
+pub async fn remove_attacker(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> ApiResult<WarPlacementResponse> {
     let placement = require_placement(pool, war_id, bg, node).await?;
     let Some(removed) = placement.attacker_champion_user_id else {
         return Err(not_found(NO_ATTACKER_ASSIGNED_ON_NODE));
@@ -507,7 +560,7 @@ async fn require_active_attacker(pool: &PgPool, war_id: Uuid, bg: i32, node: i32
     Ok(placement)
 }
 
-pub async fn update_boosts(pool: &PgPool, war_id: Uuid, bg: i32, node: i32, b: &WarBoostUpdateRequest) -> ApiResult<Value> {
+pub async fn update_boosts(pool: &PgPool, war_id: Uuid, bg: i32, node: i32, b: &WarBoostUpdateRequest) -> ApiResult<WarPlacementResponse> {
     let p = require_active_attacker(pool, war_id, bg, node, "Cannot set boosts: no attacker assigned to this node").await?;
     sqlx::query("UPDATE war_defense_placement SET war_boost = $2, has_defense_boost = $3, has_power_boost = $4, has_specials_boost = $5 WHERE id = $1")
         .bind(p.id).bind(b.war_boost).bind(b.has_defense_boost).bind(b.has_power_boost).bind(b.has_specials_boost)
@@ -524,14 +577,14 @@ async fn assert_ko_total_fits(pool: &PgPool, war_id: Uuid, total: i32) -> ApiRes
     Ok(())
 }
 
-pub async fn update_ko(pool: &PgPool, war_id: Uuid, bg: i32, node: i32, ko: i32) -> ApiResult<Value> {
+pub async fn update_ko(pool: &PgPool, war_id: Uuid, bg: i32, node: i32, ko: i32) -> ApiResult<WarPlacementResponse> {
     let p = require_active_attacker(pool, war_id, bg, node, KO_COUNT_NO_ATTACKER_ASSIGNED).await?;
     assert_ko_total_fits(pool, war_id, ko + p.assist_ko_count).await?;
     sqlx::query("UPDATE war_defense_placement SET ko_count = $2 WHERE id = $1").bind(p.id).bind(ko).execute(pool).await?;
     placement_response(pool, p.id).await
 }
 
-pub async fn update_assist_ko(pool: &PgPool, war_id: Uuid, bg: i32, node: i32, ko: i32) -> ApiResult<Value> {
+pub async fn update_assist_ko(pool: &PgPool, war_id: Uuid, bg: i32, node: i32, ko: i32) -> ApiResult<WarPlacementResponse> {
     let p = require_active_attacker(pool, war_id, bg, node, KO_COUNT_NO_ATTACKER_ASSIGNED).await?;
     if p.assist_champion_user_id.is_none() {
         return Err(bad_request("Cannot update assist KO count: no assistor on this node"));
@@ -541,7 +594,7 @@ pub async fn update_assist_ko(pool: &PgPool, war_id: Uuid, bg: i32, node: i32, k
     placement_response(pool, p.id).await
 }
 
-pub async fn toggle_completed(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> ApiResult<Value> {
+pub async fn toggle_completed(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> ApiResult<WarPlacementResponse> {
     let p = require_placement(pool, war_id, bg, node).await?;
     if p.attacker_champion_user_id.is_none() {
         return Err(unprocessable(NO_ATTACKER_ASSIGNED_ON_NODE));
@@ -554,7 +607,7 @@ pub async fn toggle_completed(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -
     placement_response(pool, p.id).await
 }
 
-pub async fn toggle_not_done(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> ApiResult<Value> {
+pub async fn toggle_not_done(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> ApiResult<WarPlacementResponse> {
     let p = require_placement(pool, war_id, bg, node).await?;
     if p.attacker_champion_user_id.is_none() {
         return Err(unprocessable("Cannot flag this node: no attacker assigned"));
@@ -570,7 +623,7 @@ pub async fn toggle_not_done(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) ->
     placement_response(pool, p.id).await
 }
 
-pub async fn toggle_planning_error(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> ApiResult<Value> {
+pub async fn toggle_planning_error(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> ApiResult<WarPlacementResponse> {
     let p = require_placement(pool, war_id, bg, node).await?;
     if !p.is_planning_error && p.fight_status == FightStatus::NotDone {
         return Err(conflict("Cannot mark as planning error: fight is already marked as not done — untoggle it first"));
@@ -579,7 +632,7 @@ pub async fn toggle_planning_error(pool: &PgPool, war_id: Uuid, bg: i32, node: i
     placement_response(pool, p.id).await
 }
 
-pub async fn assign_assist(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32, node: i32, cu_id: Uuid) -> ApiResult<Value> {
+pub async fn assign_assist(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32, node: i32, cu_id: Uuid) -> ApiResult<WarPlacementResponse> {
     let p = require_placement(pool, war_id, bg, node).await?;
     let Some(attacker) = p.attacker_champion_user_id else {
         return Err(unprocessable("Cannot assign assist: no attacker assigned to this node"));
@@ -605,7 +658,7 @@ pub async fn assign_assist(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i
     placement_response(pool, p.id).await
 }
 
-pub async fn remove_assist(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> ApiResult<Value> {
+pub async fn remove_assist(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> ApiResult<WarPlacementResponse> {
     let p = require_placement(pool, war_id, bg, node).await?;
     if p.assist_champion_user_id.is_none() {
         return Err(not_found("No assist assigned to this node"));
@@ -632,7 +685,7 @@ struct Entry {
     stars: Option<i32>,
     rank: Option<i32>,
     ascension: Option<i32>,
-    created_at: chrono::DateTime<chrono::Utc>,
+    created_at: DateTime<Utc>,
     #[sqlx(default)]
     target_champion_user_id: Option<Uuid>,
     #[sqlx(default)]
@@ -652,10 +705,68 @@ const PREFIGHT_SELECT: &str = "SELECT s.id, s.war_id, s.battlegroup, s.game_acco
     FROM war_prefight_attacker s JOIN game_account g ON g.id = s.game_account_id \
     JOIN champion c ON c.id = s.champion_id LEFT JOIN champion_user cu ON cu.id = s.champion_user_id";
 
-async fn entry_dtos(pool: &PgPool, rows: Vec<Entry>, alliance_id: Uuid, war: &War, bg: i32) -> ApiResult<Vec<Value>> {
+/// Why an entry has no roster copy: the player lacks it, or the copy sits elsewhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum UnrecordedReason {
+    NotInRoster,
+    OnDefense,
+    RecordedCopyFree,
+}
+
+/// The part synergies and prefights share (Python's `_WarEntryResponse`).
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct WarEntryResponse {
+    pub game_account_id: Uuid,
+    pub game_pseudo: String,
+    pub champion_name: String,
+    pub champion_class: String,
+    pub image_url: Option<String>,
+    pub is_saga_attacker: bool,
+    pub is_saga_defender: bool,
+    pub id: Uuid,
+    pub war_id: Uuid,
+    pub battlegroup: i32,
+    pub champion_id: Uuid,
+    /// `null` for a champion brought without a roster copy.
+    pub champion_user_id: Option<Uuid>,
+    pub rarity: Option<String>,
+    pub ascension: Option<i32>,
+    pub unrecorded_reason: Option<UnrecordedReason>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct WarSynergyResponse {
+    #[serde(flatten)]
+    pub entry: WarEntryResponse,
+    pub target_champion_user_id: Uuid,
+    pub target_champion_name: String,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct WarPrefightResponse {
+    #[serde(flatten)]
+    pub entry: WarEntryResponse,
+    pub target_node_number: i32,
+}
+
+fn synergy_dto((entry, row): (WarEntryResponse, Entry)) -> WarSynergyResponse {
+    WarSynergyResponse {
+        entry,
+        target_champion_user_id: row.target_champion_user_id.unwrap_or_default(),
+        target_champion_name: row.target_champion_name.unwrap_or_default(),
+    }
+}
+
+fn prefight_dto((entry, row): (WarEntryResponse, Entry)) -> WarPrefightResponse {
+    WarPrefightResponse { entry, target_node_number: row.target_node_number.unwrap_or_default() }
+}
+
+async fn entry_dtos(pool: &PgPool, rows: Vec<Entry>, alliance_id: Uuid, war: &War, bg: i32) -> ApiResult<Vec<(WarEntryResponse, Entry)>> {
     let saga = roster_service::current_saga(pool).await?;
     let keys: HashSet<(Uuid, Uuid)> = rows.iter().filter(|r| r.champion_user_id.is_none()).map(|r| (r.game_account_id, r.champion_id)).collect();
-    let mut reasons: HashMap<(Uuid, Uuid), &str> = keys.iter().map(|k| (*k, "not_in_roster")).collect();
+    let mut reasons: HashMap<(Uuid, Uuid), UnrecordedReason> = keys.iter().map(|k| (*k, UnrecordedReason::NotInRoster)).collect();
     if !keys.is_empty() {
         let format = war::war_format(pool, Some(war)).await?;
         let on_defense = defender_ids(pool, alliance_id, format, bg).await?;
@@ -668,10 +779,10 @@ async fn entry_dtos(pool: &PgPool, rows: Vec<Entry>, alliance_id: Uuid, war: &Wa
         for (cu, account, champion) in copies {
             let key = (account, champion);
             match reasons.get(&key) {
-                None | Some(&"recorded_copy_free") => continue,
+                None | Some(UnrecordedReason::RecordedCopyFree) => continue,
                 _ => {}
             }
-            reasons.insert(key, if on_defense.contains(&cu) { "on_defense" } else { "recorded_copy_free" });
+            reasons.insert(key, if on_defense.contains(&cu) { UnrecordedReason::OnDefense } else { UnrecordedReason::RecordedCopyFree });
         }
     }
     Ok(rows
@@ -679,46 +790,48 @@ async fn entry_dtos(pool: &PgPool, rows: Vec<Entry>, alliance_id: Uuid, war: &Wa
         .map(|r| {
             let (a, d) = saga.get(&r.champion_id).copied().unwrap_or_default();
             let reason = r.champion_user_id.is_none().then(|| reasons.get(&(r.game_account_id, r.champion_id)).copied()).flatten();
-            let mut v = json!({
-                "game_account_id": r.game_account_id, "game_pseudo": r.game_pseudo, "champion_name": r.champion_name,
-                "champion_class": r.champion_class, "image_url": r.image_url, "is_saga_attacker": a, "is_saga_defender": d,
-                "id": r.id, "war_id": r.war_id, "battlegroup": r.battlegroup, "champion_id": r.champion_id,
-                "champion_user_id": r.champion_user_id, "rarity": r.stars.zip(r.rank).map(|(s, k)| format!("{s}r{k}")),
-                "ascension": r.ascension, "unrecorded_reason": reason, "created_at": r.created_at,
-            });
-            if let Some(map) = v.as_object_mut() {
-                if let Some(t) = r.target_champion_user_id {
-                    map.insert("target_champion_user_id".into(), json!(t));
-                    map.insert("target_champion_name".into(), json!(r.target_champion_name));
-                }
-                if let Some(n) = r.target_node_number {
-                    map.insert("target_node_number".into(), json!(n));
-                }
-            }
-            v
+            let entry = WarEntryResponse {
+                game_account_id: r.game_account_id,
+                game_pseudo: r.game_pseudo.clone(),
+                champion_name: r.champion_name.clone(),
+                champion_class: r.champion_class.clone(),
+                image_url: r.image_url.clone(),
+                is_saga_attacker: a,
+                is_saga_defender: d,
+                id: r.id,
+                war_id: r.war_id,
+                battlegroup: r.battlegroup,
+                champion_id: r.champion_id,
+                champion_user_id: r.champion_user_id,
+                rarity: r.stars.zip(r.rank).map(|(s, k)| format!("{s}r{k}")),
+                ascension: r.ascension,
+                unrecorded_reason: reason,
+                created_at: r.created_at,
+            };
+            (entry, r)
         })
         .collect())
 }
 
-pub async fn synergies(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32) -> ApiResult<Vec<Value>> {
+pub async fn synergies(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32) -> ApiResult<Vec<WarSynergyResponse>> {
     let war = war::load(pool, war_id).await?;
     let rows: Vec<Entry> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SYNERGY_SELECT} WHERE s.war_id = $1 AND s.battlegroup = $2 ORDER BY s.ctid")))
         .bind(war_id).bind(bg).fetch_all(pool).await?;
-    entry_dtos(pool, rows, alliance_id, &war, bg).await
+    Ok(entry_dtos(pool, rows, alliance_id, &war, bg).await?.into_iter().map(synergy_dto).collect())
 }
 
-pub async fn prefights(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32) -> ApiResult<Vec<Value>> {
+pub async fn prefights(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32) -> ApiResult<Vec<WarPrefightResponse>> {
     let war = war::load(pool, war_id).await?;
     let rows: Vec<Entry> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{PREFIGHT_SELECT} WHERE s.war_id = $1 AND s.battlegroup = $2 ORDER BY s.ctid")))
         .bind(war_id).bind(bg).fetch_all(pool).await?;
-    entry_dtos(pool, rows, alliance_id, &war, bg).await
+    Ok(entry_dtos(pool, rows, alliance_id, &war, bg).await?.into_iter().map(prefight_dto).collect())
 }
 
 fn is_unique_violation(error: &sqlx::Error) -> bool {
     error.as_database_error().is_some_and(|e| e.code().as_deref() == Some("23505"))
 }
 
-pub async fn add_synergy(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32, body: &WarSynergyCreateRequest) -> ApiResult<Value> {
+pub async fn add_synergy(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32, body: &WarSynergyCreateRequest) -> ApiResult<WarSynergyResponse> {
     let target = load_copy(pool, body.target_champion_user_id, "Target champion user not found").await?;
     let (account, alliance, group, champion_id, copy) = if let Some(cu_id) = body.champion_user_id {
         if cu_id == body.target_champion_user_id {
@@ -764,7 +877,7 @@ pub async fn add_synergy(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32
         return Err(if is_unique_violation(&error) { conflict("This champion is already a synergy provider in this war+BG") } else { error.into() });
     }
     let rows: Vec<Entry> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SYNERGY_SELECT} WHERE s.id = $1"))).bind(id).fetch_all(pool).await?;
-    Ok(entry_dtos(pool, rows, alliance_id, &war, bg).await?.remove(0))
+    Ok(synergy_dto(entry_dtos(pool, rows, alliance_id, &war, bg).await?.remove(0)))
 }
 
 pub async fn remove_synergy(pool: &PgPool, war_id: Uuid, bg: i32, id: Uuid) -> ApiResult<()> {
@@ -776,7 +889,7 @@ pub async fn remove_synergy(pool: &PgPool, war_id: Uuid, bg: i32, id: Uuid) -> A
     Ok(())
 }
 
-pub async fn add_prefight(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32, body: &WarPrefightCreateRequest) -> ApiResult<Value> {
+pub async fn add_prefight(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32, body: &WarPrefightCreateRequest) -> ApiResult<WarPrefightResponse> {
     let war = war::load(pool, war_id).await?;
     assert_node_on_map(pool, &war, body.target_node_number).await?;
     let (account, alliance, group, champion_id, has_prefight, copy) = if let Some(cu_id) = body.champion_user_id {
@@ -826,7 +939,7 @@ pub async fn add_prefight(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i3
         return Err(if is_unique_violation(&error) { conflict("This champion is already assigned as pre-fight on this node") } else { error.into() });
     }
     let rows: Vec<Entry> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{PREFIGHT_SELECT} WHERE s.id = $1"))).bind(id).fetch_all(pool).await?;
-    Ok(entry_dtos(pool, rows, alliance_id, &war, bg).await?.remove(0))
+    Ok(prefight_dto(entry_dtos(pool, rows, alliance_id, &war, bg).await?.remove(0)))
 }
 
 pub async fn remove_prefight(pool: &PgPool, war_id: Uuid, bg: i32, id: Uuid) -> ApiResult<()> {

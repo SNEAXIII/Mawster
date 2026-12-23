@@ -3,18 +3,17 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Postgres, QueryBuilder};
 use uuid::Uuid;
 use validator::Validate;
 
 use crate::dto::champion_dto::SortOrder;
-use crate::enums::game::{SeasonFormat, WarBoost};
+use crate::enums::game::{SeasonFormat, SeasonStatus, WarBoost};
 use crate::services::war_service::AUTO_BLOCK_THRESHOLD;
 use crate::shared::error::ApiResult;
 
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, Default, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
     #[default]
@@ -23,7 +22,7 @@ pub enum Source {
     NonImported,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SeasonSelector {
     All,
@@ -33,7 +32,7 @@ pub enum SeasonSelector {
     Specific,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, Default, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SortField {
     #[default]
@@ -48,7 +47,7 @@ pub enum SortField {
     AllianceName,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct FightRecordsQuery {
     pub champion_id: Option<Uuid>,
     pub defender_champion_id: Option<Uuid>,
@@ -249,14 +248,144 @@ fn push_union(sql: &mut QueryBuilder<Postgres>, ids: &[Uuid], q: &FightRecordsQu
     true
 }
 
-pub async fn list(pool: &PgPool, ids: &[Uuid], q: &FightRecordsQuery) -> ApiResult<Value> {
-    let empty = json!({ "items": [], "total": 0, "page": q.page, "size": q.size, "pages": 1 });
+/// A synergy or pre-fight champion as it stood in the fight.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct ChampionUserSnapshotResponse {
+    pub champion_name: String,
+    pub champion_class: String,
+    pub image_url: Option<String>,
+    pub champion_id: Uuid,
+    pub stars: Option<i32>,
+    pub ascension: Option<i32>,
+    /// Brought without a roster copy.
+    pub is_unrecorded: bool,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[allow(clippy::struct_excessive_bools)] // the wire shape of `api/`'s WarFightRecordResponse
+pub struct WarFightRecordResponse {
+    pub champion_name: String,
+    pub champion_class: String,
+    pub image_url: Option<String>,
+    pub champion_id: Uuid,
+    pub id: Uuid,
+    pub is_imported: bool,
+    pub war_id: Option<Uuid>,
+    pub alliance_id: Uuid,
+    pub season_id: Option<Uuid>,
+    pub season_number: Option<i32>,
+    pub season_format: Option<SeasonFormat>,
+    pub game_account_pseudo: Option<String>,
+    pub battlegroup: Option<i32>,
+    pub node_number: i32,
+    pub tier: Option<i32>,
+    pub alliance_name: String,
+    pub alliance_tag: Option<String>,
+    pub stars: Option<i32>,
+    pub rank: Option<i32>,
+    pub ascension: Option<i32>,
+    /// `null` on imported records.
+    pub is_saga_attacker: Option<bool>,
+    pub defender_champion_id: Uuid,
+    pub defender_champion_name: String,
+    pub defender_champion_class: String,
+    pub defender_image_url: Option<String>,
+    pub defender_stars: Option<i32>,
+    pub defender_rank: Option<i32>,
+    pub defender_ascension: Option<i32>,
+    pub defender_is_saga_defender: Option<bool>,
+    pub ko_count: i32,
+    pub assist_ko_count: i32,
+    pub is_planning_error: bool,
+    pub assisted: bool,
+    pub war_boost: Option<WarBoost>,
+    pub has_defense_boost: bool,
+    pub has_power_boost: bool,
+    pub has_specials_boost: bool,
+    pub synergies: Vec<ChampionUserSnapshotResponse>,
+    pub prefights: Vec<ChampionUserSnapshotResponse>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub note: Option<String>,
+    pub note_id: Option<Uuid>,
+    pub note_blocked: bool,
+    pub note_author: Option<String>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct PaginatedFightRecordsResponse {
+    pub items: Vec<WarFightRecordResponse>,
+    pub total: i64,
+    pub page: i64,
+    pub size: i64,
+    pub pages: i64,
+}
+
+/// The knowledge base: fights of every alliance, for anyone who belongs to or visits one.
+/// The row as stored; saga roles, team and note are filled in afterwards for regular records.
+impl From<Row> for WarFightRecordResponse {
+    fn from(r: Row) -> Self {
+        Self {
+        champion_name: r.champion_name,
+        champion_class: r.champion_class,
+        image_url: r.image_url,
+        champion_id: r.champion_id,
+        id: r.id,
+        is_imported: r.is_imported,
+        war_id: r.war_id,
+        alliance_id: r.alliance_id,
+        season_id: r.season_id,
+        season_number: r.season_number,
+        season_format: r.season_format,
+        game_account_pseudo: r.game_account_pseudo,
+        battlegroup: r.battlegroup,
+        node_number: r.node_number,
+        tier: r.tier,
+        alliance_name: r.alliance_name,
+        alliance_tag: r.alliance_tag,
+        stars: r.stars,
+        rank: r.rank,
+        ascension: r.ascension,
+        is_saga_attacker: None,
+        defender_champion_id: r.defender_champion_id,
+        defender_champion_name: r.defender_champion_name,
+        defender_champion_class: r.defender_champion_class,
+        defender_image_url: r.defender_image_url,
+        defender_stars: r.defender_stars,
+        defender_rank: r.defender_rank,
+        defender_ascension: r.defender_ascension,
+        defender_is_saga_defender: None,
+        ko_count: r.ko_count,
+        assist_ko_count: r.assist_ko_count,
+        is_planning_error: r.is_planning_error,
+        assisted: r.assisted,
+        war_boost: r.war_boost,
+        has_defense_boost: r.has_defense_boost,
+        has_power_boost: r.has_power_boost,
+        has_specials_boost: r.has_specials_boost,
+        synergies: vec![],
+        prefights: vec![],
+        created_at: r.created_at,
+        note: None,
+        note_id: None,
+        note_blocked: false,
+        note_author: None,
+        }
+    }
+}
+
+pub async fn list(pool: &PgPool, user_id: Uuid, q: &FightRecordsQuery) -> ApiResult<PaginatedFightRecordsResponse> {
+    let ids = accessible_alliance_ids(pool, user_id).await?;
     if ids.is_empty() {
-        return Ok(empty);
+        return Err(crate::shared::error::forbidden("User must belong to or visit an alliance"));
+    }
+    let ids = ids.as_slice();
+    let empty = || PaginatedFightRecordsResponse { items: vec![], total: 0, page: q.page, size: q.size, pages: 1 };
+    if ids.is_empty() {
+        return Ok(empty());
     }
     let mut count = QueryBuilder::<Postgres>::new("SELECT count(*) FROM (");
     if !push_union(&mut count, ids, q) {
-        return Ok(empty);
+        return Ok(empty());
     }
     count.push(") base");
     let total: i64 = count.build_query_scalar().fetch_one(pool).await?;
@@ -312,10 +441,15 @@ pub async fn list(pool: &PgPool, ids: &[Uuid], q: &FightRecordsQuery) -> ApiResu
          JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid"
     )))
     .bind(&war_ids).fetch_all(pool).await?;
-    let snapshot = |t: &TeamRow| json!({
-        "champion_name": t.champion_name, "champion_class": t.champion_class, "image_url": t.image_url,
-        "champion_id": t.champion_id, "stars": t.stars, "ascension": t.ascension, "is_unrecorded": t.unrecorded,
-    });
+    let snapshot = |t: &TeamRow| ChampionUserSnapshotResponse {
+        champion_name: t.champion_name.clone(),
+        champion_class: t.champion_class.clone(),
+        image_url: t.image_url.clone(),
+        champion_id: t.champion_id,
+        stars: t.stars,
+        ascension: t.ascension,
+        is_unrecorded: t.unrecorded,
+    };
     let record_ids: Vec<Uuid> = regular.iter().map(|r| r.id).collect();
     #[derive(sqlx::FromRow)]
     struct NoteRow {
@@ -333,54 +467,44 @@ pub async fn list(pool: &PgPool, ids: &[Uuid], q: &FightRecordsQuery) -> ApiResu
     )
     .bind(&record_ids).fetch_all(pool).await?.into_iter().map(|n| (n.record, n)).collect();
 
-    let items: Vec<Value> = rows
-        .iter()
+    let items: Vec<WarFightRecordResponse> = rows
+        .into_iter()
         .map(|r| {
-            let mut v = json!({
-                "champion_name": r.champion_name, "champion_class": r.champion_class, "image_url": r.image_url,
-                "champion_id": r.champion_id, "id": r.id, "is_imported": r.is_imported, "war_id": r.war_id,
-                "alliance_id": r.alliance_id, "season_id": r.season_id, "season_number": r.season_number,
-                "season_format": r.season_format, "game_account_pseudo": r.game_account_pseudo, "battlegroup": r.battlegroup,
-                "node_number": r.node_number, "tier": r.tier, "alliance_name": r.alliance_name, "alliance_tag": r.alliance_tag,
-                "stars": r.stars, "rank": r.rank, "ascension": r.ascension, "is_saga_attacker": null,
-                "defender_champion_id": r.defender_champion_id, "defender_champion_name": r.defender_champion_name,
-                "defender_champion_class": r.defender_champion_class, "defender_image_url": r.defender_image_url,
-                "defender_stars": r.defender_stars, "defender_rank": r.defender_rank, "defender_ascension": r.defender_ascension,
-                "defender_is_saga_defender": null, "ko_count": r.ko_count, "assist_ko_count": r.assist_ko_count,
-                "is_planning_error": r.is_planning_error, "assisted": r.assisted, "war_boost": r.war_boost,
-                "has_defense_boost": r.has_defense_boost, "has_power_boost": r.has_power_boost,
-                "has_specials_boost": r.has_specials_boost, "synergies": [], "prefights": [], "created_at": r.created_at,
-                "note": null, "note_id": null, "note_blocked": false, "note_author": null,
-            });
-            if !r.is_imported
-                && let Some(map) = v.as_object_mut()
-            {
-                let roles = r.season_id.and_then(|s| saga.get(&s));
-                map.insert("is_saga_attacker".into(), json!(roles.and_then(|m| m.get(&r.champion_id)).is_some_and(|x| x.0)));
-                map.insert("defender_is_saga_defender".into(), json!(roles.and_then(|m| m.get(&r.defender_champion_id)).is_some_and(|x| x.1)));
-                let pf: Vec<Value> = prefights.iter().filter(|t| Some(t.war_id) == r.war_id && Some(t.battlegroup) == r.battlegroup && t.node == Some(r.node_number)).map(snapshot).collect();
-                let syn: Vec<Value> = synergies.iter().filter(|t| Some(t.war_id) == r.war_id && Some(t.battlegroup) == r.battlegroup && Some(t.key) == r.attacker_champion_user_id).map(snapshot).collect();
-                map.insert("prefights".into(), json!(pf));
-                map.insert("synergies".into(), json!(syn));
-                if let Some(n) = notes.get(&r.id) {
+            let attacker = r.attacker_champion_user_id;
+            let mut item = WarFightRecordResponse::from(r);
+            if !item.is_imported {
+                let roles = item.season_id.and_then(|s| saga.get(&s));
+                item.is_saga_attacker = Some(roles.and_then(|m| m.get(&item.champion_id)).is_some_and(|x| x.0));
+                item.defender_is_saga_defender = Some(roles.and_then(|m| m.get(&item.defender_champion_id)).is_some_and(|x| x.1));
+                item.prefights = prefights
+                    .iter()
+                    .filter(|t| Some(t.war_id) == item.war_id && Some(t.battlegroup) == item.battlegroup && t.node == Some(item.node_number))
+                    .map(snapshot)
+                    .collect();
+                item.synergies = synergies
+                    .iter()
+                    .filter(|t| Some(t.war_id) == item.war_id && Some(t.battlegroup) == item.battlegroup && Some(t.key) == attacker)
+                    .map(snapshot)
+                    .collect();
+                if let Some(n) = notes.get(&item.id) {
                     let blocked = n.reports >= AUTO_BLOCK_THRESHOLD;
-                    map.insert("note_id".into(), json!(n.id));
-                    map.insert("note_author".into(), json!(n.author));
-                    map.insert("note_blocked".into(), json!(blocked));
-                    map.insert("note".into(), json!(if blocked { None } else { Some(&n.content) }));
+                    item.note_id = Some(n.id);
+                    item.note_author.clone_from(&n.author);
+                    item.note_blocked = blocked;
+                    item.note = (!blocked).then(|| n.content.clone());
                 }
             }
-            v
+            item
         })
         .collect();
     let pages = ((total + q.size - 1) / q.size).max(1);
-    Ok(json!({ "items": items, "total": total, "page": q.page, "size": q.size, "pages": pages }))
+    Ok(PaginatedFightRecordsResponse { items, total, page: q.page, size: q.size, pages })
 }
 
 
 // ─── Import ────────────────────────────────────────────────────
 
-#[derive(Debug, Deserialize, serde::Serialize, Validate)]
+#[derive(Debug, Deserialize, serde::Serialize, Validate, utoipa::ToSchema)]
 pub struct ImportRow {
     pub champion_id: Uuid,
     pub defender_champion_id: Uuid,
@@ -392,7 +516,7 @@ pub struct ImportRow {
     pub ko_count: i32,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct FightRecordImportRequest {
     #[validate(length(min = 1), nested)]
     pub rows: Vec<ImportRow>,
@@ -411,7 +535,13 @@ async fn resolve_season(pool: &PgPool, name: &str) -> ApiResult<crate::services:
         .ok_or_else(|| unprocessable(format!("Season not found: '{name}'")))
 }
 
-pub async fn import(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rows: &[ImportRow]) -> ApiResult<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct FightRecordImportResponse {
+    pub imported: i64,
+    pub skipped: i64,
+}
+
+pub async fn import(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rows: &[ImportRow]) -> ApiResult<FightRecordImportResponse> {
     use crate::services::access_service::{Rank, require_rank_account};
     let account = require_rank_account(pool, alliance_id, user_id, Rank::Officer).await?;
     let mut seasons = HashMap::new();
@@ -448,12 +578,28 @@ pub async fn import(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rows: &[Imp
         imported += 1;
     }
     tx.commit().await?;
-    Ok(json!({ "imported": imported, "skipped": skipped }))
+    Ok(FightRecordImportResponse { imported, skipped })
 }
 
 // ─── Ranking history ───────────────────────────────────────────
 
-pub async fn ranking_history(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, season_id: Option<Uuid>) -> ApiResult<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct RankingHistoryPoint {
+    pub war_number: usize,
+    pub opponent_name: String,
+    pub tier: Option<i32>,
+    pub elo_after: i64,
+    pub win: Option<bool>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct RankingHistoryResponse {
+    pub season_number: Option<i32>,
+    pub season_status: Option<SeasonStatus>,
+    pub points: Vec<RankingHistoryPoint>,
+}
+
+pub async fn ranking_history(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, season_id: Option<Uuid>) -> ApiResult<RankingHistoryResponse> {
     use crate::services::access_service::{ALLIANCE_NOT_FOUND, is_visitor};
     use crate::shared::error::not_found;
     let elo: Option<i32> = sqlx::query_scalar("SELECT elo FROM alliance WHERE id = $1").bind(alliance_id).fetch_optional(pool).await?;
@@ -470,7 +616,7 @@ pub async fn ranking_history(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, se
         None => crate::services::war_service::display_season(pool).await?,
     };
     let Some(season) = season else {
-        return Ok(json!({ "season_number": null, "season_status": null, "points": [] }));
+        return Ok(RankingHistoryResponse { season_number: None, season_status: None, points: vec![] });
     };
     let wars: Vec<(String, Option<i32>, Option<i32>, Option<bool>)> = sqlx::query_as(
         "SELECT opponent_name, tier, elo_change, win FROM war WHERE alliance_id = $1 AND season_id = $2 AND status = 'ENDED' ORDER BY created_at",
@@ -487,11 +633,11 @@ pub async fn ranking_history(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, se
         after[i] = running;
         running -= i64::from(war.2.unwrap_or(0));
     }
-    let points: Vec<Value> = wars
-        .iter()
+    let points = wars
+        .into_iter()
         .zip(after)
         .enumerate()
-        .map(|(i, (w, a))| json!({ "war_number": i + 1, "opponent_name": w.0, "tier": w.1, "elo_after": a, "win": w.3 }))
+        .map(|(i, (w, elo_after))| RankingHistoryPoint { war_number: i + 1, opponent_name: w.0, tier: w.1, elo_after, win: w.3 })
         .collect();
-    Ok(json!({ "season_number": season.number, "season_status": season.status, "points": points }))
+    Ok(RankingHistoryResponse { season_number: Some(season.number), season_status: Some(season.status), points })
 }

@@ -9,7 +9,7 @@ use crate::shared::extract::py_bool;
 
 pub const CHAMPION_CLASSES: [&str; 6] = ["Science", "Cosmic", "Mutant", "Skill", "Tech", "Mystic"];
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ChampionResponse {
     pub is_saga_attacker: bool,
     pub is_saga_defender: bool,
@@ -40,7 +40,7 @@ impl ChampionResponse {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ChampionPaginatedResponse {
     pub champions: Vec<ChampionResponse>,
     pub total_champions: i64,
@@ -48,14 +48,14 @@ pub struct ChampionPaginatedResponse {
     pub current_page: i64,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ChampionOrderBy {
     Name,
     ChampionClass,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, Default, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SortOrder {
     #[default]
@@ -70,7 +70,7 @@ const fn default_size() -> i64 {
     20
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct ChampionListQuery {
     #[serde(default = "default_page")]
     #[validate(range(min = 1))]
@@ -95,14 +95,14 @@ pub struct ChampionListQuery {
     pub order_dir: Option<SortOrder>,
 }
 
-#[derive(Debug, Deserialize, Serialize, Validate)]
+#[derive(Debug, Deserialize, Serialize, Validate, utoipa::ToSchema)]
 pub struct ChampionUpdateAliasRequest {
     #[serde(default)]
     #[validate(length(max = 500))]
     pub alias: Option<String>,
 }
 
-#[derive(Debug, Deserialize, Serialize, Validate)]
+#[derive(Debug, Deserialize, Serialize, Validate, utoipa::ToSchema)]
 pub struct ChampionLoadRequest {
     #[validate(length(max = 100))]
     pub name: String,
@@ -120,4 +120,31 @@ pub struct ChampionLoadRequest {
     #[serde(default)]
     #[validate(length(max = 500))]
     pub alias: Option<String>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct ChampionAscendableResponse {
+    pub message: String,
+    pub is_ascendable: bool,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct ChampionSevenStarsResponse {
+    pub message: String,
+    pub is_7_stars_available: bool,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct ChampionPrefightResponse {
+    pub message: String,
+    pub has_prefight: bool,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct ChampionLoadResponse {
+    pub message: String,
+    pub created: i64,
+    pub updated: i64,
+    /// Entries whose class is unknown.
+    pub skipped: i64,
 }

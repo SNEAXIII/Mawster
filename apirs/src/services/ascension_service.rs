@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::services::champion_service;
 use crate::shared::error::{ApiResult, conflict, not_found};
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct AscensionRequestResponse {
     pub id: Uuid,
     pub champion_name: String,

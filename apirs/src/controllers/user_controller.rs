@@ -12,14 +12,17 @@ use crate::dto::user_dto::{RenameRequest, UserProfile};
 use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::user_service;
 use crate::shared::error::ApiResult;
-use crate::shared::openapi::ErrorResponse;
+use crate::shared::openapi::{ErrorResponse, Tagged};
 use crate::shared::validation::ValidatedJson;
 use crate::state::AppState;
+
+const TAG: &str = "Users";
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(patch_me))
         .routes(routes!(delete_user))
+        .tagged(TAG)
 }
 
 /// `PATCH /users/me` — a new pseudo; the tokens carry only the id, so the session stays as it is.
@@ -27,8 +30,6 @@ pub fn router() -> OpenApiRouter<AppState> {
     patch,
     // ponytail renommer users avec un s et remplacer login par me
     path = "/user/login",
-    tag = "Users",
-    security(("bearer" = [])),
     request_body = RenameRequest,
     responses(
         (status = 200, description = "Renamed: the updated profile", body = UserProfile),
@@ -51,8 +52,6 @@ async fn patch_me(
     delete,
     // ponytail renommer users avec un s et retirer le verbe http
     path = "/user/delete",
-    tag = "Users",
-    security(("bearer" = [])),
     responses(
         (status = 204, description = "Account deleted"),
         (status = 400, description = "Account already deleted", body = ErrorResponse),

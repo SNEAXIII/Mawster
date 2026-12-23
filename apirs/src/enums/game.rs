@@ -5,7 +5,7 @@ macro_rules! db_enum {
     ($name:ident, $db:literal, [$($variant:ident = $wire:literal),+ $(,)?]) => {
         #[derive(
             Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord,
-            serde::Serialize, serde::Deserialize, sqlx::Type,
+            serde::Serialize, serde::Deserialize, sqlx::Type, utoipa::ToSchema,
         )]
         #[sqlx(type_name = $db, rename_all = "SCREAMING_SNAKE_CASE")]
         pub enum $name {

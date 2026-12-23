@@ -9,8 +9,10 @@ use crate::dto::champion_user_dto::{ChampionUserBulkEntry, ChampionUserDetailRes
 use crate::enums::game::{AttackPreference, MAX_ASCENSION, RARITIES, parse_rarity, rarity};
 use crate::models::champion_model::Champion;
 use crate::models::champion_user_model::ChampionUser;
+use crate::services::access_service::{self, Rank};
 use crate::services::champion_service;
-use crate::shared::error::{ApiResult, bad_request, conflict, not_found};
+use crate::services::game_account_service::{self, GAME_ACCOUNT_NOT_FOUND};
+use crate::shared::error::{ApiResult, bad_request, conflict, forbidden, not_found};
 use crate::{champion_columns, champion_user_columns};
 
 pub const CHAMPION_USER_NOT_FOUND: &str = "Champion user not found";
@@ -442,4 +444,53 @@ pub async fn create_upgrade_request(
     .await?;
     tx.commit().await?;
     Ok(id)
+}
+
+/// `POST /champion-users/upgrade-requests`: on one's own entry, or as an officer of the owner's alliance.
+pub async fn request_upgrade(pool: &PgPool, user_id: Uuid, champion_user_id: Uuid, requested_rarity: &str) -> ApiResult<Uuid> {
+    let entry = find(pool, champion_user_id)
+        .await?
+        .ok_or_else(|| not_found(CHAMPION_USER_NOT_FOUND))?;
+    let target = game_account_service::find(pool, entry.game_account_id, false)
+        .await?
+        .ok_or_else(|| not_found(GAME_ACCOUNT_NOT_FOUND))?;
+    // ponytail: every account of the caller counts here, deleted ones included.
+    let mine: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(
+        "SELECT id, alliance_id FROM game_account WHERE user_id = $1 ORDER BY created_at, id",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    if target.user_id != user_id {
+        let Some(alliance_id) = target.alliance_id else {
+            return Err(forbidden("Target is not in an alliance"));
+        };
+        access_service::require_rank(pool, alliance_id, user_id, Rank::Officer).await?;
+    }
+    let requester = target
+        .alliance_id
+        .and_then(|alliance_id| mine.iter().find(|(_, a)| *a == Some(alliance_id)))
+        .or_else(|| mine.first())
+        .map(|(id, _)| *id)
+        .ok_or_else(|| bad_request("No game account found"))?;
+    create_upgrade_request(pool, champion_user_id, requester, requested_rarity).await
+}
+
+/// Officers of the entry owner's alliance only.
+pub async fn cancel_upgrade_request(pool: &PgPool, user_id: Uuid, request_id: Uuid) -> ApiResult<()> {
+    let champion_user_id: Uuid = sqlx::query_scalar("SELECT champion_user_id FROM requested_upgrade WHERE id = $1")
+        .bind(request_id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| not_found("Upgrade request not found"))?;
+    let entry = find(pool, champion_user_id)
+        .await?
+        .ok_or_else(|| not_found(CHAMPION_USER_NOT_FOUND))?;
+    let target = game_account_service::find(pool, entry.game_account_id, false).await?;
+    let Some(alliance_id) = target.and_then(|target| target.alliance_id) else {
+        return Err(forbidden("Not authorized to cancel this upgrade request"));
+    };
+    access_service::require_rank(pool, alliance_id, user_id, Rank::Officer).await?;
+    sqlx::query("DELETE FROM requested_upgrade WHERE id = $1").bind(request_id).execute(pool).await?;
+    Ok(())
 }

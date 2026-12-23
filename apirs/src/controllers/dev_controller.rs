@@ -2,83 +2,83 @@
 
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::routing::{get, post};
-use axum::{Form, Json as AxumJson, Router};
-use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
-use sqlx::postgres::PgConnectOptions;
+use axum::{Form, Json as AxumJson};
+use serde::Deserialize;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 use uuid::Uuid;
 use validator::Validate;
 
 use crate::dto::user_dto::UserProfile;
-use crate::services::dev_service::{self as service, BulkFillWarAttackersRequest, PromoteRequest, SetupUserSpec};
-use crate::repositories::user_repository;
+use crate::services::dev_service::{
+    self as service, BatchSetupResponse, BulkFillResponse, BulkFillWarAttackersRequest, DevActionResponse,
+    DevLoginResponse, DevMasteryResponse, DevUserResponse, EnvInfoResponse, MarkerEvent, PromoteRequest,
+    SetupUserSpec,
+};
 use crate::services::user_service;
-use crate::shared::error::{ApiResult, not_found};
+use crate::shared::error::ApiResult;
 use crate::shared::extract::{Json, ValidList};
+use crate::shared::openapi::{ErrorResponse, MessageResponse, OkResponse, Tagged, ValidationErrorResponse};
 use crate::state::AppState;
 
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/dev/session", post(session))
-        .route("/dev/users", get(users))
-        .route("/dev/login", post(login))
-        .route("/dev/token", post(token))
-        .route("/dev/login-by-pseudo", post(login_by_pseudo))
-        .route("/dev/truncate", post(truncate))
-        .route("/dev/fixtures", post(fixtures))
-        .route("/dev/force-join-alliance", post(force_join))
-        .route("/dev/promote", post(promote))
-        .route("/dev/batch-setup", post(batch_setup))
-        .route("/dev/env-info", get(env_info))
-        .route("/dev/masteries", post(create_mastery))
-        .route("/dev/bulk-fill-war-attackers", post(bulk_fill))
-        .route("/dev/log-marker", post(log_marker))
+const TAG: &str = "Dev";
+
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(session))
+        .routes(routes!(users))
+        .routes(routes!(login))
+        .routes(routes!(token))
+        .routes(routes!(login_by_pseudo))
+        .routes(routes!(truncate))
+        .routes(routes!(fixtures))
+        .routes(routes!(force_join))
+        .routes(routes!(promote))
+        .routes(routes!(batch_setup))
+        .routes(routes!(env_info))
+        .routes(routes!(create_mastery))
+        .routes(routes!(bulk_fill))
+        .routes(routes!(log_marker))
+        .tagged(TAG)
 }
 
-type JsonResult = ApiResult<AxumJson<Value>>;
-
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 struct TokenBody {
+    /// An access or a refresh token.
     token: String,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 struct DevLoginRequest {
     user_id: Uuid,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 struct DevLoginByPseudoRequest {
     game_pseudo: String,
 }
 
-#[derive(Debug, Deserialize)]
+/// OAuth2 password form, as Swagger's "Authorize" sends it; only `username` is read.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 struct TokenForm {
+    /// A game pseudo, else a user login.
     username: String,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 struct DevJoinAllianceRequest {
     game_account_id: Uuid,
     alliance_id: Uuid,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 struct DevCreateMasteryRequest {
     name: String,
     max_value: i32,
     order: i32,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum MarkerEvent {
-    Start,
-    End,
-}
-
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 struct LogMarkerRequest {
     event: MarkerEvent,
     title: String,
@@ -86,122 +86,228 @@ struct LogMarkerRequest {
     passed: Option<bool>,
 }
 
-#[derive(Debug, Serialize)]
-struct LoginResponse {
-    token_type: &'static str,
-    access_token: String,
-    refresh_token: String,
-}
-
-fn tokens(state: &AppState, user: &crate::models::user_model::User) -> ApiResult<AxumJson<LoginResponse>> {
-    Ok(AxumJson(LoginResponse {
-        token_type: "bearer",
-        access_token: state.jwt_codec.access_token(user.id, user.role)?,
-        refresh_token: state.jwt_codec.refresh_token(user.id)?,
-    }))
-}
-
-/// Python's `decode_jwt` takes either token type: it only needs the `user_id`.
+/// The profile behind a token, whichever its type.
+#[utoipa::path(
+    post,
+    path = "/dev/session",
+    security(()),
+    request_body = TokenBody,
+    responses(
+        (status = 200, description = "Profile", body = UserProfile),
+        (status = 401, description = "Invalid token, or unknown or unavailable account", body = ErrorResponse),
+        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
+    ),
+)]
 async fn session(State(s): State<AppState>, Json(body): Json<TokenBody>) -> ApiResult<AxumJson<UserProfile>> {
-    let user_id = match s.jwt_codec.decode_access(&body.token) {
-        Ok(claims) => claims.sub,
-        Err(_) => s.jwt_codec.decode_refresh(&body.token)?.sub,
-    };
-    Ok(AxumJson(UserProfile::from(user_service::load_active(&s.pool, user_id).await?)))
+    Ok(AxumJson(UserProfile::from(service::session_user(&s.pool, &s.jwt_codec, &body.token).await?)))
 }
 
-async fn users(State(s): State<AppState>) -> ApiResult<AxumJson<Vec<Value>>> {
+/// Every user, for the dev-login picker.
+#[utoipa::path(
+    get,
+    path = "/dev/users",
+    security(()),
+    responses((status = 200, description = "Users", body = Vec<DevUserResponse>)),
+)]
+async fn users(State(s): State<AppState>) -> ApiResult<AxumJson<Vec<DevUserResponse>>> {
     Ok(AxumJson(service::list_users(&s.pool).await?))
 }
 
-async fn login(State(s): State<AppState>, Json(body): Json<DevLoginRequest>) -> ApiResult<AxumJson<LoginResponse>> {
+/// Tokens for any user, without OAuth.
+#[utoipa::path(
+    post,
+    path = "/dev/login",
+    security(()),
+    request_body = DevLoginRequest,
+    responses(
+        (status = 200, description = "Tokens", body = DevLoginResponse),
+        (status = 401, description = "Unknown or unavailable account", body = ErrorResponse),
+        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
+    ),
+)]
+async fn login(State(s): State<AppState>, Json(body): Json<DevLoginRequest>) -> ApiResult<AxumJson<DevLoginResponse>> {
     let user = user_service::load_active(&s.pool, body.user_id).await?;
     tracing::warn!(user = user.login, "DEV LOGIN");
-    tokens(&s, &user)
+    Ok(AxumJson(service::tokens(&s.jwt_codec, &user)?))
 }
 
-async fn token(State(s): State<AppState>, Form(form): Form<TokenForm>) -> ApiResult<AxumJson<LoginResponse>> {
-    let user = match service::owner_of_pseudo(&s.pool, &form.username).await? {
-        Some(owner) => user_service::load_active(&s.pool, owner).await?,
-        // ponytail: a user found by login skips the validity check a pseudo goes through, as in Python.
-        None => user_repository::find_by_login(&s.pool, &form.username)
-            .await?
-            .ok_or_else(|| not_found("No game account or user found"))?,
-    };
-    tokens(&s, &user)
+#[utoipa::path(
+    post,
+    path = "/dev/token",
+    security(()),
+    request_body(content = TokenForm, content_type = "application/x-www-form-urlencoded"),
+    responses(
+        (status = 200, description = "Tokens", body = DevLoginResponse),
+        (status = 401, description = "Unavailable account", body = ErrorResponse),
+        (status = 404, description = "No game account or user with that name", body = ErrorResponse),
+    ),
+)]
+async fn token(State(s): State<AppState>, Form(form): Form<TokenForm>) -> ApiResult<AxumJson<DevLoginResponse>> {
+    let user = service::user_for_username(&s.pool, &form.username).await?;
+    Ok(AxumJson(service::tokens(&s.jwt_codec, &user)?))
 }
 
-async fn login_by_pseudo(State(s): State<AppState>, Json(body): Json<DevLoginByPseudoRequest>) -> ApiResult<AxumJson<LoginResponse>> {
-    let owner = service::owner_of_pseudo(&s.pool, &body.game_pseudo)
-        .await?
-        .ok_or_else(|| not_found("Game account not found"))?;
-    tokens(&s, &user_service::load_active(&s.pool, owner).await?)
+#[utoipa::path(
+    post,
+    path = "/dev/login-by-pseudo",
+    security(()),
+    request_body = DevLoginByPseudoRequest,
+    responses(
+        (status = 200, description = "Tokens of the pseudo's owner", body = DevLoginResponse),
+        (status = 401, description = "Unavailable account", body = ErrorResponse),
+        (status = 404, description = "Unknown pseudo", body = ErrorResponse),
+        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
+    ),
+)]
+async fn login_by_pseudo(
+    State(s): State<AppState>,
+    Json(body): Json<DevLoginByPseudoRequest>,
+) -> ApiResult<AxumJson<DevLoginResponse>> {
+    let user = service::user_for_pseudo(&s.pool, &body.game_pseudo).await?;
+    Ok(AxumJson(service::tokens(&s.jwt_codec, &user)?))
 }
 
-async fn truncate(State(s): State<AppState>) -> JsonResult {
+/// Empty every table.
+#[utoipa::path(
+    post,
+    path = "/dev/truncate",
+    security(()),
+    responses((status = 200, description = "Tables emptied", body = MessageResponse)),
+)]
+async fn truncate(State(s): State<AppState>) -> ApiResult<AxumJson<MessageResponse>> {
     service::empty_all_tables(&s.pool).await?;
-    Ok(AxumJson(json!({ "message": "All tables truncated" })))
+    Ok(AxumJson(MessageResponse::new("All tables truncated")))
+}
+
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+struct FixturesResponse {
+    message: String,
+    #[schema(value_type = Object)]
+    results: serde_json::Map<String, serde_json::Value>,
 }
 
 /// ponytail: Python runs every `api/fixtures/*.py`; apirs has none to run and only empties the tables.
-async fn fixtures(State(s): State<AppState>) -> JsonResult {
+#[utoipa::path(
+    post,
+    path = "/dev/fixtures",
+    security(()),
+    responses((status = 200, description = "Tables emptied, `results` always empty", body = FixturesResponse)),
+)]
+async fn fixtures(State(s): State<AppState>) -> ApiResult<AxumJson<FixturesResponse>> {
     service::empty_all_tables(&s.pool).await?;
-    Ok(AxumJson(json!({ "message": "Fixtures loaded", "results": {} })))
+    Ok(AxumJson(FixturesResponse { message: "Fixtures loaded".into(), results: serde_json::Map::new() }))
 }
 
-async fn force_join(State(s): State<AppState>, Json(body): Json<DevJoinAllianceRequest>) -> JsonResult {
+/// Put an account in an alliance, bypassing invitations.
+#[utoipa::path(
+    post,
+    path = "/dev/force-join-alliance",
+    security(()),
+    request_body = DevJoinAllianceRequest,
+    responses(
+        (status = 200, description = "Joined; an unknown alliance is a 500, as in Python", body = DevActionResponse),
+        (status = 404, description = "Unknown account", body = ErrorResponse),
+        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
+    ),
+)]
+async fn force_join(State(s): State<AppState>, Json(body): Json<DevJoinAllianceRequest>) -> ApiResult<AxumJson<DevActionResponse>> {
     Ok(AxumJson(service::force_join(&s.pool, body.game_account_id, body.alliance_id).await?))
 }
 
-async fn promote(State(s): State<AppState>, Json(body): Json<PromoteRequest>) -> JsonResult {
+#[utoipa::path(
+    post,
+    path = "/dev/promote",
+    security(()),
+    request_body = PromoteRequest,
+    responses(
+        (status = 200, description = "Role set", body = DevActionResponse),
+        (status = 404, description = "Unknown user", body = ErrorResponse),
+        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
+    ),
+)]
+async fn promote(State(s): State<AppState>, Json(body): Json<PromoteRequest>) -> ApiResult<AxumJson<DevActionResponse>> {
     Ok(AxumJson(service::promote(&s.pool, &body).await?))
 }
 
-async fn batch_setup(State(s): State<AppState>, Json(ValidList(specs)): Json<ValidList<SetupUserSpec>>) -> JsonResult {
+/// Users, accounts, alliances, champions, seasons, rosters and wars in one call.
+#[utoipa::path(
+    post,
+    path = "/dev/batch-setup",
+    security(()),
+    request_body = Vec<SetupUserSpec>,
+    responses(
+        (status = 200, description = "What was created", body = BatchSetupResponse),
+        (status = 401, description = "Empty Discord token", body = ErrorResponse),
+        (status = 409, description = "Account disabled or deleted", body = ErrorResponse),
+        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
+    ),
+)]
+async fn batch_setup(
+    State(s): State<AppState>,
+    Json(ValidList(specs)): Json<ValidList<SetupUserSpec>>,
+) -> ApiResult<AxumJson<BatchSetupResponse>> {
     Ok(AxumJson(service::batch_setup(&s.pool, &s.jwt_codec, &specs).await?))
 }
 
-async fn env_info(State(s): State<AppState>) -> JsonResult {
-    let db: PgConnectOptions = s.config.database_url.parse().map_err(anyhow::Error::from)?;
-    Ok(AxumJson(json!({
-        "mode": std::env::var("MODE").unwrap_or_else(|_| "dev".to_owned()),
-        "api_port": s.config.bind_addr.port(),
-        "db_host": db.get_host(),
-        "db_port": db.get_port(),
-        "db_name": db.get_database().unwrap_or_default(),
-        "db_user": db.get_username(),
-    })))
+#[utoipa::path(
+    get,
+    path = "/dev/env-info",
+    security(()),
+    responses((status = 200, description = "Port and database", body = EnvInfoResponse)),
+)]
+async fn env_info(State(s): State<AppState>) -> ApiResult<AxumJson<EnvInfoResponse>> {
+    Ok(AxumJson(service::env_info(&s.config)?))
 }
 
-async fn create_mastery(State(s): State<AppState>, Json(body): Json<DevCreateMasteryRequest>) -> ApiResult<(StatusCode, AxumJson<Value>)> {
+#[utoipa::path(
+    post,
+    path = "/dev/masteries",
+    security(()),
+    request_body = DevCreateMasteryRequest,
+    responses(
+        (status = 201, description = "Mastery", body = DevMasteryResponse),
+        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
+    ),
+)]
+async fn create_mastery(
+    State(s): State<AppState>,
+    Json(body): Json<DevCreateMasteryRequest>,
+) -> ApiResult<(StatusCode, AxumJson<DevMasteryResponse>)> {
     let mastery = service::create_mastery(&s.pool, &body.name, body.max_value, body.order).await?;
     Ok((StatusCode::CREATED, AxumJson(mastery)))
 }
 
-async fn bulk_fill(State(s): State<AppState>, Json(body): Json<BulkFillWarAttackersRequest>) -> JsonResult {
+/// A dummy attacker on nodes 1..=count, bypassing the war rules.
+#[utoipa::path(
+    post,
+    path = "/dev/bulk-fill-war-attackers",
+    security(()),
+    request_body = BulkFillWarAttackersRequest,
+    responses(
+        (status = 200, description = "Nodes filled", body = BulkFillResponse),
+        (status = 404, description = "No champion to use", body = ErrorResponse),
+        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
+    ),
+)]
+async fn bulk_fill(
+    State(s): State<AppState>,
+    Json(body): Json<BulkFillWarAttackersRequest>,
+) -> ApiResult<AxumJson<BulkFillResponse>> {
     Ok(AxumJson(service::bulk_fill_war_attackers(&s.pool, &body).await?))
 }
 
-const MAX_LOG_TITLE: usize = 200;
-
-/// Collapse whitespace runs, drop C0/DEL/C1 control characters, cap the length.
-fn printable_title(title: &str) -> String {
-    let collapsed = title.split_whitespace().collect::<Vec<_>>().join(" ");
-    collapsed
-        .chars()
-        .filter(|c| !matches!(u32::from(*c), 0..=31 | 127..=159))
-        .take(MAX_LOG_TITLE)
-        .collect()
-}
-
-async fn log_marker(Json(body): Json<LogMarkerRequest>) -> JsonResult {
-    let title = printable_title(&body.title);
-    match body.event {
-        MarkerEvent::Start => tracing::info!("===TEST_START=== {title}"),
-        MarkerEvent::End => {
-            let state = if body.passed == Some(true) { "PASS" } else { "FAIL" };
-            tracing::info!("===TEST_END=== {title} {state}");
-        }
-    }
-    Ok(AxumJson(json!({ "ok": true })))
+/// A test start or end line in the server log.
+#[utoipa::path(
+    post,
+    path = "/dev/log-marker",
+    security(()),
+    request_body = LogMarkerRequest,
+    responses(
+        (status = 200, description = "Logged", body = OkResponse),
+        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
+    ),
+)]
+async fn log_marker(Json(body): Json<LogMarkerRequest>) -> AxumJson<OkResponse> {
+    service::log_marker(&body.event, &body.title, body.passed);
+    AxumJson(OkResponse::new())
 }
