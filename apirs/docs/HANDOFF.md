@@ -21,30 +21,17 @@ make integ TESTS=tests/integration/endpoints/<dir or file> ARGS="-q -rfE"
 The full suite takes ~4 min; redirect to a file and grep `^(FAILED|ERROR)`.
 A 500 has its cause in the server log printed in the same output (`grep -a ERROR`).
 
-## Done (~1150 tests green)
+## Done — every route of `api/` (full run 2026-12-23: 1372 passed, 8 failed, 46 skipped)
 
-auth, users, game-accounts, masteries, champions (+admin), audit layer, ascension requests,
-champion-users, upgrade requests, alliances (core, members, ranks, invitations, visitors, roster),
-seasons, saga, defense, wars (placements, attackers, assists, synergies, prefights, ready), notes,
-moderation, admin users / snapshots / login stats / audit entries, fight records, import,
-ranking history, statistics (alliance + player).
+The 8 failures are the untestable / deliberate cases listed in `PARITY.md` (monkeypatched Python,
+`NaN` / surrogate bodies). The 46 skips are `auth/`, which apirs implements its own way.
 
-## Left to port (python file → route)
+## Left (phase 1 is otherwise complete)
 
-| Route(s) | Python source |
-| --- | --- |
-| `GET /me/dashboard` | `controllers/account/me_dashboard_controller.py`, `services/account/PlayerDashboardService.py` (2 tests in `player_dashboard_test.py`) |
-| `GET /stats/public` | `stats_controller.py`, `services/StatsService.py` |
-| `GET /catalog/champions`, `/catalog/seasons` | `catalog_controller.py`, `services/CatalogService.py` |
-| `GET /metrics` | `main.py` (Prometheus text) — `metrics_test.py` |
-| `/vision/*` (10 routes) | `controllers/account/game/vision_controller.py`, `services/account/game/Vision*Service.py`, `src/storage`, `src/messaging` (S3 presigned URLs + RabbitMQ publish) — ~42 tests in `vision_import_test.py`, 8 in `service/vision_result_service_test.py` |
-| `/admin/vision/stats`, `/users`, `/imports` | `controllers/admin/vision_stats_controller.py`, `services/admin/VisionStatsService.py` — ~25 tests |
-| `/dev/*` (14 routes) | `controllers/dev_controller.py` — 21 tests in `dev_test.py` |
-
-Vision is the hard one: check how the tests stub storage and the broker before designing it —
-over HTTP they cannot patch Python, so the harness may need a fake (env-configured) backend.
-
-Last: a full run, then go through the residual failures listed in `PARITY.md` as untestable.
+- Vision backends: `services/vision_infra.rs` is in-memory only. Real RustFS (S3, presigned URLs
+  signed on the public endpoint) and RabbitMQ (`vision.jobs` publish, `vision.results` consumer
+  feeding a port of `VisionResultService.handle`), then `VisionReaperService`.
+- OpenAPI (utoipa) on the ported routes; the residual ponytails of `PARITY.md`.
 
 ## How the port is written
 

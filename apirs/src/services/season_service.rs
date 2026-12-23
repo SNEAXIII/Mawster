@@ -127,6 +127,20 @@ pub async fn all(pool: &PgPool) -> sqlx::Result<Vec<Season>> {
         .await
 }
 
+pub async fn regular_seasons(pool: &PgPool) -> sqlx::Result<Vec<Season>> {
+    sqlx::query_as("SELECT id, number, status, format FROM season WHERE format = 'REGULAR' ORDER BY number DESC")
+        .fetch_all(pool)
+        .await
+}
+
+pub async fn by_number(pool: &PgPool, number: i32) -> ApiResult<Season> {
+    sqlx::query_as("SELECT id, number, status, format FROM season WHERE number = $1")
+        .bind(number)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| not_found(SEASON_NOT_FOUND))
+}
+
 async fn get(pool: &PgPool, id: Uuid) -> ApiResult<Season> {
     sqlx::query_as("SELECT id, number, status, format FROM season WHERE id = $1")
         .bind(id)

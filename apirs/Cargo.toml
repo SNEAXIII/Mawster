@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-axum = { version = "0.8", features = ["macros", "query"] }
+axum = { version = "0.8", features = ["macros", "query", "multipart"] }
 tokio = { version = "1", features = [
     "rt-multi-thread",
     "macros",

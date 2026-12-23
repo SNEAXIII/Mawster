@@ -93,6 +93,28 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 - `/statistics/current_season/{id}` answers an outsider 404, the two other alliance stats 403 "Forbidden".
 - `ratio_percent` relies on SQLAlchemy's `round(x, 1)`; apirs casts to `numeric` (Postgres has no `round(float8, int)`).
 - A refresh token on an access route gets a 403 "role insuffisant" (it carries no role), not a 401.
+- `/metrics` is hand-rolled (`shared::metrics`): only `http_requests_total` and
+  `http_request_duration_seconds`, not every series of `prometheus-fastapi-instrumentator`.
+- `GET /me/dashboard` answers another user's account 404, where `/game-accounts/{id}` answers 403.
+- `/dev/batch-setup`: a spec with `create_alliance`, a resolvable `join_alliance_token` or `battlegroup`
+  but no `game_pseudo` reads an unbound `acc` (NameError, 500). Specs commit one by one: a failing
+  spec leaves the earlier ones (and the champions / seasons) in the database.
+- `/dev/force-join-alliance` never checks the alliance: an unknown id is an FK violation (500).
+- `/dev/token` checks the account's validity when found by pseudo, not when found by login.
+- `/dev/token`, `/dev/login-by-pseudo`: the pseudo lookup includes deleted accounts.
+- `/dev/session` accepts a refresh token as well as an access one.
+- `/admin/vision/users`: `game_pseudos` lists deleted accounts too; `top_errors` ties come in no set order.
+- `/admin/vision/stats` daily buckets: Python's `DATE(created_at)` follows the DB session zone while the
+  zero-fill uses UTC days; apirs buckets in UTC.
+- `/vision/*` archive: a confirmed row's `prediction_id` from another import is archived (dataset),
+  while the corrections skip it.
+- `/vision/*`: `VisionProgressService.sync` rewrites the status from the counters whatever it was, so
+  retrying a job of a cancelled import un-cancels it.
+- `/vision/*` storage and broker are in-memory only (`vision_infra`), vision is on in dev and a 503
+  elsewhere; the harness drives them through `/dev/vision/*` (`tests/utils/utils_vision_remote.py`).
+- `service/vision_result_service_test.py` and `models/vision_models_test.py` run Python code on
+  `mawster_rs`: they pass, but prove nothing about apirs.
+- `/dev/fixtures`: Python runs `api/fixtures/*.py`; apirs only empties the tables (divergence).
 
 ## Progress
 
@@ -110,3 +132,7 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 | admin users, war snapshots, login stats, audit entries | 12 | ✅ |
 | fight records, import, ranking history | 3 | ✅ |
 | statistics (alliance + player) | 6 | ✅ |
+| dashboard, public stats, catalog, metrics | 5 | ✅ |
+| dev helpers (`/dev/*`) | 14 | ✅ |
+| admin vision stats | 3 | ✅ |
+| vision imports (+ `/dev/vision/*` test seams) | 10 | ✅ |

@@ -7,3 +7,4 @@ pub mod openapi;
 pub mod validation;
 pub mod audit;
 pub mod pyjson;
+pub mod metrics;
