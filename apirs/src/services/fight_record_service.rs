@@ -4,248 +4,21 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{PgPool, Postgres, QueryBuilder};
+use sqlx::PgPool;
 use uuid::Uuid;
 use validator::Validate;
 
-use crate::dto::champion_dto::SortOrder;
+
 use crate::enums::game::{SeasonFormat, SeasonStatus, WarBoost};
+use crate::repositories::{alliance_repository, fight_record_repository as repo, season_repository};
 use crate::services::war_service::AUTO_BLOCK_THRESHOLD;
 use crate::shared::error::ApiResult;
 
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, Default, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Source {
-    #[default]
-    All,
-    Imported,
-    NonImported,
-}
-
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SeasonSelector {
-    All,
-    AllSeasons,
-    Current,
-    OffSeason,
-    Specific,
-}
-
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, Default, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SortField {
-    #[default]
-    CreatedAt,
-    SeasonNumber,
-    KoCount,
-    Tier,
-    NodeNumber,
-    Battlegroup,
-    ChampionName,
-    DefenderChampionName,
-    AllianceName,
-}
-
-#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
-pub struct FightRecordsQuery {
-    pub champion_id: Option<Uuid>,
-    pub defender_champion_id: Option<Uuid>,
-    #[validate(range(min = 1, max = 50))]
-    pub node_number: Option<i32>,
-    pub tier: Option<i32>,
-    pub season_selector: Option<SeasonSelector>,
-    pub season_id: Option<Uuid>,
-    pub season_format: Option<SeasonFormat>,
-    pub alliance_id: Option<Uuid>,
-    #[validate(range(min = 1, max = 3))]
-    pub battlegroup: Option<i32>,
-    pub game_account_pseudo: Option<String>,
-    #[serde(default, deserialize_with = "crate::shared::extract::py_bool::option")]
-    pub planning_error_only: Option<bool>,
-    #[serde(default = "one")]
-    #[validate(range(min = 1))]
-    pub page: i64,
-    #[serde(default = "twenty")]
-    #[validate(range(min = 1, max = 100))]
-    pub size: i64,
-    #[serde(default)]
-    pub source: Source,
-    #[serde(default)]
-    pub sort_by: SortField,
-    #[serde(default = "desc")]
-    pub sort_order: SortOrder,
-}
-
-const fn one() -> i64 {
-    1
-}
-const fn twenty() -> i64 {
-    20
-}
-const fn desc() -> SortOrder {
-    SortOrder::Desc
-}
+pub use crate::dto::fight_record_dto::{FightRecordsQuery, SeasonSelector, SortField, Source};
 
 /// Alliances the user belongs to (any account) or visits (any account).
 pub async fn accessible_alliance_ids(pool: &PgPool, user_id: Uuid) -> sqlx::Result<Vec<Uuid>> {
-    sqlx::query_scalar(
-        "SELECT alliance_id FROM game_account WHERE user_id = $1 AND alliance_id IS NOT NULL \
-         UNION SELECT v.alliance_id FROM alliance_visitor v JOIN game_account g ON g.id = v.game_account_id WHERE g.user_id = $1",
-    )
-    .bind(user_id)
-    .fetch_all(pool)
-    .await
-}
-
-fn push_season(sql: &mut QueryBuilder<Postgres>, table: &str, q: &FightRecordsQuery) {
-    match q.season_selector {
-        Some(SeasonSelector::AllSeasons) => {
-            sql.push(format_args!(" AND {table}.season_id IS NOT NULL"));
-        }
-        Some(SeasonSelector::OffSeason) => {
-            sql.push(format_args!(" AND {table}.season_id IS NULL"));
-        }
-        Some(SeasonSelector::Current) => {
-            sql.push(format_args!(" AND {table}.season_id IN (SELECT id FROM season WHERE status = 'ACTIVE')"));
-        }
-        _ => {
-            if let Some(id) = q.season_id {
-                sql.push(format_args!(" AND {table}.season_id = ")).push_bind(id);
-            }
-        }
-    }
-    if let Some(format) = q.season_format {
-        sql.push(format_args!(" AND {table}.season_id IN (SELECT id FROM season WHERE format = ")).push_bind(format).push(")");
-    }
-}
-
-#[derive(Debug, sqlx::FromRow)]
-struct Row {
-    id: Uuid,
-    alliance_id: Uuid,
-    season_id: Option<Uuid>,
-    season_number: Option<i32>,
-    season_format: Option<SeasonFormat>,
-    node_number: i32,
-    champion_id: Uuid,
-    defender_champion_id: Uuid,
-    ko_count: i32,
-    assist_ko_count: i32,
-    created_at: Option<DateTime<Utc>>,
-    war_id: Option<Uuid>,
-    battlegroup: Option<i32>,
-    tier: Option<i32>,
-    stars: Option<i32>,
-    rank: Option<i32>,
-    ascension: Option<i32>,
-    attacker_champion_user_id: Option<Uuid>,
-    defender_stars: Option<i32>,
-    defender_rank: Option<i32>,
-    defender_ascension: Option<i32>,
-    is_planning_error: bool,
-    assisted: bool,
-    war_boost: Option<WarBoost>,
-    has_defense_boost: bool,
-    has_power_boost: bool,
-    has_specials_boost: bool,
-    is_imported: bool,
-    alliance_name: String,
-    alliance_tag: Option<String>,
-    champion_name: String,
-    champion_class: String,
-    image_url: Option<String>,
-    defender_champion_name: String,
-    defender_champion_class: String,
-    defender_image_url: Option<String>,
-    game_account_pseudo: Option<String>,
-}
-
-fn push_union(sql: &mut QueryBuilder<Postgres>, ids: &[Uuid], q: &FightRecordsQuery) -> bool {
-    let regular = matches!(q.source, Source::NonImported | Source::All);
-    let imported = matches!(q.source, Source::Imported | Source::All) && q.game_account_pseudo.is_none() && q.tier.is_none();
-    if !regular && !imported {
-        return false;
-    }
-    if regular {
-        sql.push(
-            "SELECT r.id, w.alliance_id, w.season_id, s.number AS season_number, s.format AS season_format, p.node_number, \
-             cu.champion_id, p.champion_id AS defender_champion_id, p.ko_count, p.assist_ko_count, r.created_at, w.id AS war_id, \
-             p.battlegroup, w.tier, cu.stars, r.rank, r.ascension, cu.id AS attacker_champion_user_id, p.stars AS defender_stars, \
-             p.rank AS defender_rank, p.ascension AS defender_ascension, p.is_planning_error, \
-             (p.assist_champion_user_id IS NOT NULL) AS assisted, p.war_boost, p.has_defense_boost, p.has_power_boost, \
-             p.has_specials_boost, false AS is_imported, a.name AS alliance_name, a.tag AS alliance_tag, ac.name AS champion_name, \
-             ac.champion_class, ac.image_url, dc.name AS defender_champion_name, dc.champion_class AS defender_champion_class, \
-             dc.image_url AS defender_image_url, g.game_pseudo AS game_account_pseudo \
-             FROM war_fight_record r JOIN war_defense_placement p ON p.id = r.war_defense_placement_id JOIN war w ON w.id = p.war_id \
-             JOIN champion_user cu ON cu.id = p.attacker_champion_user_id JOIN alliance a ON a.id = w.alliance_id \
-             JOIN champion ac ON ac.id = cu.champion_id JOIN champion dc ON dc.id = p.champion_id \
-             JOIN game_account g ON g.id = cu.game_account_id LEFT JOIN season s ON s.id = w.season_id \
-             WHERE p.fight_status <> 'NOT_DONE' AND w.alliance_id = ANY(",
-        )
-        .push_bind(ids.to_vec())
-        .push(")");
-        if let Some(id) = q.champion_id {
-            sql.push(" AND cu.champion_id = ").push_bind(id);
-        }
-        if let Some(id) = q.defender_champion_id {
-            sql.push(" AND p.champion_id = ").push_bind(id);
-        }
-        if let Some(n) = q.node_number {
-            sql.push(" AND p.node_number = ").push_bind(n);
-        }
-        if let Some(t) = q.tier {
-            sql.push(" AND w.tier = ").push_bind(t);
-        }
-        if let Some(bg) = q.battlegroup {
-            sql.push(" AND p.battlegroup = ").push_bind(bg);
-        }
-        if let Some(pe) = q.planning_error_only {
-            sql.push(" AND p.is_planning_error = ").push_bind(pe);
-        }
-        if let Some(pseudo) = &q.game_account_pseudo {
-            sql.push(" AND g.game_pseudo ILIKE ").push_bind(format!("%{pseudo}%"));
-        }
-        if let Some(id) = q.alliance_id {
-            sql.push(" AND w.alliance_id = ").push_bind(id);
-        }
-        push_season(sql, "w", q);
-    }
-    if regular && imported {
-        sql.push(" UNION ALL ");
-    }
-    if imported {
-        // ponytail: battlegroup and planning_error_only never filter the imported rows, as in Python.
-        sql.push(
-            "SELECT i.id, i.alliance_id, i.season_id, s.number AS season_number, s.format AS season_format, i.node_number, \
-             i.champion_id, i.defender_champion_id, i.ko_count, 0 AS assist_ko_count, i.created_at, NULL::uuid AS war_id, \
-             NULL::int AS battlegroup, NULL::int AS tier, NULL::int AS stars, NULL::int AS rank, NULL::int AS ascension, \
-             NULL::uuid AS attacker_champion_user_id, NULL::int AS defender_stars, NULL::int AS defender_rank, \
-             NULL::int AS defender_ascension, false AS is_planning_error, false AS assisted, NULL::warboost AS war_boost, \
-             false AS has_defense_boost, false AS has_power_boost, false AS has_specials_boost, true AS is_imported, \
-             a.name AS alliance_name, a.tag AS alliance_tag, ac.name AS champion_name, ac.champion_class, ac.image_url, \
-             dc.name AS defender_champion_name, dc.champion_class AS defender_champion_class, dc.image_url AS defender_image_url, \
-             NULL::varchar AS game_account_pseudo \
-             FROM war_fight_record_import i JOIN alliance a ON a.id = i.alliance_id JOIN champion ac ON ac.id = i.champion_id \
-             JOIN champion dc ON dc.id = i.defender_champion_id LEFT JOIN season s ON s.id = i.season_id WHERE i.alliance_id = ANY(",
-        )
-        .push_bind(ids.to_vec())
-        .push(")");
-        if let Some(id) = q.champion_id {
-            sql.push(" AND i.champion_id = ").push_bind(id);
-        }
-        if let Some(id) = q.defender_champion_id {
-            sql.push(" AND i.defender_champion_id = ").push_bind(id);
-        }
-        if let Some(n) = q.node_number {
-            sql.push(" AND i.node_number = ").push_bind(n);
-        }
-        if let Some(id) = q.alliance_id {
-            sql.push(" AND i.alliance_id = ").push_bind(id);
-        }
-        push_season(sql, "i", q);
-    }
-    true
+    repo::accessible_alliance_ids(pool, user_id).await
 }
 
 /// A synergy or pre-fight champion as it stood in the fight.
@@ -322,8 +95,8 @@ pub struct PaginatedFightRecordsResponse {
 
 /// The knowledge base: fights of every alliance, for anyone who belongs to or visits one.
 /// The row as stored; saga roles, team and note are filled in afterwards for regular records.
-impl From<Row> for WarFightRecordResponse {
-    fn from(r: Row) -> Self {
+impl From<repo::FightRecordRow> for WarFightRecordResponse {
+    fn from(r: repo::FightRecordRow) -> Self {
         Self {
         champion_name: r.champion_name,
         champion_class: r.champion_class,
@@ -383,65 +156,23 @@ pub async fn list(pool: &PgPool, user_id: Uuid, q: &FightRecordsQuery) -> ApiRes
     if ids.is_empty() {
         return Ok(empty());
     }
-    let mut count = QueryBuilder::<Postgres>::new("SELECT count(*) FROM (");
-    if !push_union(&mut count, ids, q) {
+    let Some(total) = repo::count(pool, ids, q).await? else {
         return Ok(empty());
-    }
-    count.push(") base");
-    let total: i64 = count.build_query_scalar().fetch_one(pool).await?;
-    let mut sql = QueryBuilder::<Postgres>::new("SELECT * FROM (");
-    push_union(&mut sql, ids, q);
-    let column = match q.sort_by {
-        SortField::KoCount => "(ko_count + assist_ko_count)",
-        SortField::Tier => "tier",
-        SortField::NodeNumber => "node_number",
-        SortField::Battlegroup => "battlegroup",
-        SortField::CreatedAt => "created_at",
-        SortField::SeasonNumber => "season_number",
-        SortField::ChampionName => "champion_name",
-        SortField::DefenderChampionName => "defender_champion_name",
-        SortField::AllianceName => "alliance_name",
     };
-    let dir = if q.sort_order == SortOrder::Desc { "DESC" } else { "ASC" };
-    sql.push(format_args!(") base ORDER BY {column} {dir} OFFSET ")).push_bind((q.page - 1) * q.size).push(" LIMIT ").push_bind(q.size);
-    let rows: Vec<Row> = sql.build_query_as().fetch_all(pool).await?;
-    let regular: Vec<&Row> = rows.iter().filter(|r| !r.is_imported).collect();
+    let rows = repo::page(pool, ids, q).await?;
+    let regular: Vec<&repo::FightRecordRow> = rows.iter().filter(|r| !r.is_imported).collect();
 
     let mut saga: HashMap<Uuid, HashMap<Uuid, (bool, bool)>> = HashMap::new();
     for season in regular.iter().filter_map(|r| r.season_id) {
         if !saga.contains_key(&season) {
-            let roles: Vec<(Uuid, bool, bool)> = sqlx::query_as("SELECT champion_id, is_saga_attacker, is_saga_defender FROM champion_saga_role WHERE season_id = $1")
-                .bind(season).fetch_all(pool).await?;
-            saga.insert(season, roles.into_iter().map(|(c, a, d)| (c, (a, d))).collect());
+            let roles = crate::services::season_service::saga_roles(pool, season).await?;
+            saga.insert(season, roles.into_iter().map(|r| (r.champion_id, (r.is_saga_attacker, r.is_saga_defender))).collect());
         }
     }
     let war_ids: Vec<Uuid> = regular.iter().filter_map(|r| r.war_id).collect();
-    #[derive(sqlx::FromRow)]
-    struct TeamRow {
-        war_id: Uuid,
-        battlegroup: i32,
-        key: Uuid,
-        node: Option<i32>,
-        champion_id: Uuid,
-        champion_name: String,
-        champion_class: String,
-        image_url: Option<String>,
-        stars: Option<i32>,
-        ascension: Option<i32>,
-        unrecorded: bool,
-    }
-    let team_select = "c.id AS champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars, cu.ascension, (cu.id IS NULL) AS unrecorded";
-    let prefights: Vec<TeamRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT x.war_id, x.battlegroup, x.id AS key, x.target_node_number AS node, {team_select} FROM war_prefight_attacker x \
-         JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid"
-    )))
-    .bind(&war_ids).fetch_all(pool).await?;
-    let synergies: Vec<TeamRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT x.war_id, x.battlegroup, x.target_champion_user_id AS key, NULL::int AS node, {team_select} FROM war_synergy_attacker x \
-         JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid"
-    )))
-    .bind(&war_ids).fetch_all(pool).await?;
-    let snapshot = |t: &TeamRow| ChampionUserSnapshotResponse {
+    let prefights = repo::team_prefights(pool, &war_ids).await?;
+    let synergies = repo::team_synergies(pool, &war_ids).await?;
+    let snapshot = |t: &repo::TeamRow| ChampionUserSnapshotResponse {
         champion_name: t.champion_name.clone(),
         champion_class: t.champion_class.clone(),
         image_url: t.image_url.clone(),
@@ -451,21 +182,8 @@ pub async fn list(pool: &PgPool, user_id: Uuid, q: &FightRecordsQuery) -> ApiRes
         is_unrecorded: t.unrecorded,
     };
     let record_ids: Vec<Uuid> = regular.iter().map(|r| r.id).collect();
-    #[derive(sqlx::FromRow)]
-    struct NoteRow {
-        record: Uuid,
-        id: Uuid,
-        content: String,
-        author: Option<String>,
-        reports: i64,
-    }
-    let notes: HashMap<Uuid, NoteRow> = sqlx::query_as::<_, NoteRow>(
-        "SELECT n.war_fight_record_id AS record, n.id, n.content, g.game_pseudo AS author, \
-         (SELECT count(*) FROM note_report r WHERE r.note_id = n.id AND r.status = 'PENDING') AS reports \
-         FROM war_fight_note n LEFT JOIN game_account g ON g.id = n.updated_by_game_account_id \
-         WHERE n.war_fight_record_id = ANY($1) AND n.deleted_at IS NULL ORDER BY n.ctid",
-    )
-    .bind(&record_ids).fetch_all(pool).await?.into_iter().map(|n| (n.record, n)).collect();
+    let notes: HashMap<Uuid, repo::RecordNote> =
+        repo::record_notes(pool, &record_ids).await?.into_iter().map(|n| (n.record, n)).collect();
 
     let items: Vec<WarFightRecordResponse> = rows
         .into_iter()
@@ -528,9 +246,7 @@ async fn resolve_season(pool: &PgPool, name: &str) -> ApiResult<crate::services:
     let unprocessable = |m: String| crate::services::war_service::unprocessable(m);
     // Python's int() also takes surrounding blanks and a sign.
     let number: i32 = cleaned.trim().parse().map_err(|_| unprocessable(format!("Cannot parse season name: '{name}'")))?;
-    sqlx::query_as("SELECT id, number, status, format FROM season WHERE number = $1")
-        .bind(number)
-        .fetch_optional(pool)
+    season_repository::by_number(pool, number)
         .await?
         .ok_or_else(|| unprocessable(format!("Season not found: '{name}'")))
 }
@@ -556,10 +272,7 @@ pub async fn import(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rows: &[Imp
             return Err(crate::services::war_service::unprocessable(format!("KO count must be between 0 and {max} for the current format")));
         }
     }
-    let existing: Vec<(Uuid, Uuid, i32, Option<Uuid>)> = sqlx::query_as(
-        "SELECT champion_id, defender_champion_id, node_number, season_id FROM war_fight_record_import WHERE alliance_id = $1",
-    )
-    .bind(alliance_id).fetch_all(pool).await?;
+    let existing = repo::import_keys(pool, alliance_id).await?;
     let mut seen: std::collections::HashSet<(Uuid, Uuid, i32, Option<Uuid>)> = existing.into_iter().collect();
     let (mut imported, mut skipped) = (0, 0);
     let mut tx = pool.begin().await?;
@@ -569,12 +282,7 @@ pub async fn import(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rows: &[Imp
             skipped += 1;
             continue;
         }
-        sqlx::query(
-            "INSERT INTO war_fight_record_import (id, created_at, alliance_id, season_id, node_number, champion_id, defender_champion_id, ko_count, imported_by_id) \
-             VALUES ($1, now(), $2, $3, $4, $5, $6, $7, $8)",
-        )
-        .bind(Uuid::now_v7()).bind(alliance_id).bind(key.3).bind(row.node_number).bind(row.champion_id)
-        .bind(row.defender_champion_id).bind(row.ko_count).bind(account.id).execute(&mut *tx).await?;
+        repo::insert_import(&mut *tx, alliance_id, key, row.ko_count, account.id).await?;
         imported += 1;
     }
     tx.commit().await?;
@@ -602,15 +310,15 @@ pub struct RankingHistoryResponse {
 pub async fn ranking_history(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, season_id: Option<Uuid>) -> ApiResult<RankingHistoryResponse> {
     use crate::services::access_service::{ALLIANCE_NOT_FOUND, is_visitor};
     use crate::shared::error::not_found;
-    let elo: Option<i32> = sqlx::query_scalar("SELECT elo FROM alliance WHERE id = $1").bind(alliance_id).fetch_optional(pool).await?;
+    let elo = alliance_repository::elo(pool, alliance_id).await?;
     let elo = elo.ok_or_else(|| not_found(ALLIANCE_NOT_FOUND))?;
     if !is_visitor(pool, user_id, alliance_id).await? {
         return Err(not_found(ALLIANCE_NOT_FOUND));
     }
     let season: Option<crate::services::season_service::Season> = match season_id {
         Some(id) => Some(
-            sqlx::query_as("SELECT id, number, status, format FROM season WHERE id = $1")
-                .bind(id).fetch_optional(pool).await?
+            season_repository::find(pool, id)
+                .await?
                 .ok_or_else(|| not_found("Season not found"))?,
         ),
         None => crate::services::war_service::display_season(pool).await?,
@@ -618,15 +326,8 @@ pub async fn ranking_history(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, se
     let Some(season) = season else {
         return Ok(RankingHistoryResponse { season_number: None, season_status: None, points: vec![] });
     };
-    let wars: Vec<(String, Option<i32>, Option<i32>, Option<bool>)> = sqlx::query_as(
-        "SELECT opponent_name, tier, elo_change, win FROM war WHERE alliance_id = $1 AND season_id = $2 AND status = 'ENDED' ORDER BY created_at",
-    )
-    .bind(alliance_id).bind(season.id).fetch_all(pool).await?;
-    let later: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(w.elo_change), 0)::bigint FROM war w JOIN season s ON s.id = w.season_id \
-         WHERE w.alliance_id = $1 AND w.status = 'ENDED' AND s.number > $2",
-    )
-    .bind(alliance_id).bind(season.number).fetch_one(pool).await?;
+    let wars = repo::ended_wars_of_season(pool, alliance_id, season.id).await?;
+    let later = repo::elo_after_season(pool, alliance_id, season.number).await?;
     let mut running = i64::from(elo) - later;
     let mut after = vec![0i64; wars.len()];
     for (i, war) in wars.iter().enumerate().rev() {
