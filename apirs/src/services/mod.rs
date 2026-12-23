@@ -13,3 +13,4 @@ pub mod season_service;
 pub mod defense_service;
 pub mod war_service;
 pub mod war_attack_service;
+pub mod moderation_service;

@@ -262,7 +262,11 @@ fn raw_text(parsed: &Value) -> String {
     cut(&pyjson::dumps(&kept, true))
 }
 
+/// `text.encode()[:2048].decode(errors="ignore")`: a character cut in half is dropped.
 fn cut(text: &str) -> String {
-    let bytes = &text.as_bytes()[..text.len().min(MAX_BODY_RAW_BYTES)];
-    String::from_utf8_lossy(bytes).trim_end_matches('\u{fffd}').to_owned()
+    let mut end = text.len().min(MAX_BODY_RAW_BYTES);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].to_owned()
 }
