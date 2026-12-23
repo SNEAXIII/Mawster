@@ -538,8 +538,8 @@ const fr: Translations = {
         title: 'Diversité de la défense',
         modeAlliance: 'Alliance',
         modeGroup: 'Groupe',
-        groupSubtitle: 'Battlegroup {bg}',
-        empty: 'Aucun défenseur placé sur les plans actifs.',
+        search: 'Rechercher un champion…',
+        noMatch: 'Aucun champion ne correspond.',
         noActivePlan: 'Aucun plan actif pour ce Battlegroup.',
       },
       rankThreshold: {

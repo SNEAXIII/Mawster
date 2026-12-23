@@ -1,11 +1,11 @@
 'use client'
 
 import { useI18n } from '@/app/i18n'
-import ChampionPortrait from '@/components/champion-portrait'
 import type { ActivePlan } from '@/app/services/defense'
+import type { CatalogChampion } from '@/app/services/tierlist'
 import { buildGroupTiles } from '../_hooks/use-diversity'
 import { parseRarity, rarityBadgeClass } from './defense-utils'
-import { DIVERSITY_GRID_CLASS } from './diversity-alliance-grid'
+import { DIVERSITY_GRID_CLASS, DiversityNoMatch, DiversityTileCard } from './diversity-tile'
 
 /** "R4", or "R5·A2" when ascended — never the signature. */
 function groupLabel(rarity: string, ascension: number): string {
@@ -13,54 +13,47 @@ function groupLabel(rarity: string, ascension: number): string {
   return ascension > 0 ? `${rank}·A${ascension}` : rank
 }
 
-export default function DiversityGroupGrid({
-  active,
-}: Readonly<{ active: ActivePlan | undefined }>) {
-  const { t } = useI18n()
+interface DiversityGroupGridProps {
+  catalog: CatalogChampion[]
+  active: ActivePlan | undefined
+}
 
-  if (!active?.plan) {
-    return (
-      <p
-        className='py-8 text-center text-sm text-muted-foreground'
-        data-cy='diversity-no-active-plan'
-      >
-        {t.game.defense.diversity.noActivePlan}
-      </p>
-    )
-  }
+export default function DiversityGroupGrid({ catalog, active }: Readonly<DiversityGroupGridProps>) {
+  const { t } = useI18n()
+  const tiles = buildGroupTiles(catalog, active)
 
   return (
-    <div className={DIVERSITY_GRID_CLASS}>
-      {buildGroupTiles(active).map((node) => (
-        <div
-          key={node.node_number}
-          className='flex flex-col items-center gap-1'
-          data-cy={`diversity-group-tile-${node.node_number}`}
+    <div className='flex flex-col gap-3'>
+      {!active?.plan && (
+        <p
+          className='text-center text-sm text-muted-foreground'
+          data-cy='diversity-no-active-plan'
         >
-          <ChampionPortrait
-            imageUrl={node.champion_image_url}
-            name={node.champion_name}
-            championClass={node.champion_class}
-            rarity={node.rarity ?? '7r1'}
-            size={56}
-            ascension={node.ascension}
-          />
-          <span
-            className='w-full truncate text-center text-xs'
-            title={node.champion_name}
-          >
-            {node.champion_name}
-          </span>
-          {node.rarity !== null && (
-            <span
-              className={`text-xs font-semibold ${rarityBadgeClass(node.rarity)}`}
-              data-cy='diversity-group-label'
+          {t.game.defense.diversity.noActivePlan}
+        </p>
+      )}
+      {tiles.length === 0 ? (
+        <DiversityNoMatch />
+      ) : (
+        <div className={DIVERSITY_GRID_CLASS}>
+          {tiles.map((tile) => (
+            <DiversityTileCard
+              key={tile.championId}
+              tile={tile}
+              dataCy={`diversity-group-tile-${tile.championId}`}
             >
-              {groupLabel(node.rarity, node.ascension)}
-            </span>
-          )}
+              {tile.rarity !== null && (
+                <span
+                  className={`text-[10px] font-semibold ${rarityBadgeClass(tile.rarity)}`}
+                  data-cy='diversity-group-label'
+                >
+                  {groupLabel(tile.rarity, tile.ascension)}
+                </span>
+              )}
+            </DiversityTileCard>
+          ))}
         </div>
-      ))}
+      )}
     </div>
   )
 }

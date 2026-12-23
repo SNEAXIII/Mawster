@@ -535,8 +535,8 @@ const en = {
         title: 'Defense diversity',
         modeAlliance: 'Alliance',
         modeGroup: 'Group',
-        groupSubtitle: 'Battlegroup {bg}',
-        empty: 'No defender placed on the active plans.',
+        search: 'Search for a champion…',
+        noMatch: 'No champion matches.',
         noActivePlan: 'No active plan for this Battlegroup.',
       },
       rankThreshold: {

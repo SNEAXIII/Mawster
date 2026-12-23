@@ -3,15 +3,10 @@
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useI18n } from '@/app/i18n'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { ToggleButton, ToggleGroup } from '@/components/toggle-button'
-import { useDiversity } from '../_hooks/use-diversity'
+import { DIVERSITY_BATTLEGROUPS, filterCatalog, useDiversity } from '../_hooks/use-diversity'
 import DiversityAllianceGrid from './diversity-alliance-grid'
 import DiversityGroupGrid from './diversity-group-grid'
 
@@ -32,12 +27,29 @@ export default function DiversityDialog({
 }: Readonly<DiversityDialogProps>) {
   const { t } = useI18n()
   const [mode, setMode] = useState<DiversityMode>('alliance')
-  const { loading, plans } = useDiversity(allianceId, open)
+  const [search, setSearch] = useState('')
+  const [groupBg, setGroupBg] = useState(bg)
+  const [wasOpen, setWasOpen] = useState(open)
+  const { loading, plans, catalog } = useDiversity(allianceId, open)
+
+  // Each opening starts Group mode on the header's Battlegroup, without touching the page's.
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setGroupBg(bg)
+  }
+
+  const champions = filterCatalog(catalog, search)
   const grid =
     mode === 'alliance' ? (
-      <DiversityAllianceGrid plans={plans} />
+      <DiversityAllianceGrid
+        catalog={champions}
+        plans={plans}
+      />
     ) : (
-      <DiversityGroupGrid active={plans[bg]} />
+      <DiversityGroupGrid
+        catalog={champions}
+        active={plans[groupBg]}
+      />
     )
 
   return (
@@ -46,18 +58,13 @@ export default function DiversityDialog({
       onOpenChange={onOpenChange}
     >
       <DialogContent
-        className='max-w-2xl'
+        className='max-w-4xl p-4 sm:p-6'
         data-cy='diversity-dialog'
       >
         <DialogHeader>
           <DialogTitle>{t.game.defense.diversity.title}</DialogTitle>
-          {mode === 'group' && (
-            <DialogDescription>
-              {t.game.defense.diversity.groupSubtitle.replace('{bg}', String(bg))}
-            </DialogDescription>
-          )}
         </DialogHeader>
-        <div className='flex'>
+        <div className='flex flex-wrap items-center gap-2'>
           <ToggleGroup>
             <ToggleButton
               active={mode === 'alliance'}
@@ -74,7 +81,27 @@ export default function DiversityDialog({
               {t.game.defense.diversity.modeGroup}
             </ToggleButton>
           </ToggleGroup>
+          {mode === 'group' && (
+            <ToggleGroup>
+              {DIVERSITY_BATTLEGROUPS.map((n) => (
+                <ToggleButton
+                  key={n}
+                  active={groupBg === n}
+                  onClick={() => setGroupBg(n)}
+                  dataCy={`diversity-bg-${n}`}
+                >
+                  G{n}
+                </ToggleButton>
+              ))}
+            </ToggleGroup>
+          )}
         </div>
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={t.game.defense.diversity.search}
+          data-cy='diversity-search'
+        />
         <div className='max-h-[60vh] overflow-y-auto'>
           {loading ? (
             <div className='flex justify-center py-8'>
