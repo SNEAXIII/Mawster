@@ -12,6 +12,7 @@ use validator::Validate;
 
 use crate::enums::game::{SeasonFormat, SeasonStatus, WarBoost};
 use crate::repositories::{alliance_repository, fight_record_repository as repo, season_repository};
+use crate::repositories::fight_record_repository::ImportKey;
 use crate::services::war_service::AUTO_BLOCK_THRESHOLD;
 use crate::shared::error::ApiResult;
 
@@ -274,11 +275,16 @@ pub async fn import(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rows: &[Imp
         }
     }
     let existing = repo::import_keys(pool, alliance_id).await?;
-    let mut seen: std::collections::HashSet<(Uuid, Uuid, i32, Option<Uuid>)> = existing.into_iter().collect();
+    let mut seen: std::collections::HashSet<ImportKey> = existing.into_iter().collect();
     let (mut imported, mut skipped) = (0, 0);
     let mut tx = pool.begin().await?;
     for row in rows {
-        let key = (row.champion_id, row.defender_champion_id, row.node_number, Some(seasons[&row.season_name].id));
+        let key = ImportKey {
+            champion_id: row.champion_id,
+            defender_champion_id: row.defender_champion_id,
+            node_number: row.node_number,
+            season_id: Some(seasons[&row.season_name].id),
+        };
         if !seen.insert(key) {
             skipped += 1;
             continue;
@@ -333,13 +339,13 @@ pub async fn ranking_history(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, se
     let mut after = vec![0i64; wars.len()];
     for (i, war) in wars.iter().enumerate().rev() {
         after[i] = running;
-        running -= i64::from(war.2.unwrap_or(0));
+        running -= i64::from(war.elo_change.unwrap_or(0));
     }
     let points = wars
         .into_iter()
         .zip(after)
         .enumerate()
-        .map(|(i, (w, elo_after))| RankingHistoryPoint { war_number: i + 1, opponent_name: w.0, tier: w.1, elo_after, win: w.3 })
+        .map(|(i, (w, elo_after))| RankingHistoryPoint { war_number: i + 1, opponent_name: w.opponent_name, tier: w.tier, elo_after, win: w.win })
         .collect();
     Ok(RankingHistoryResponse { season_number: Some(season.number), season_status: Some(season.status), points })
 }

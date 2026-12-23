@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(DISTINCT g.user_id) AS \"users!\", count(DISTINCT i.game_account_id) AS \"accounts!\" FROM vision_import i JOIN game_account g ON g.id = i.game_account_id WHERE ($1::timestamptz IS NULL OR i.created_at >= $1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "users!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "accounts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "c5b07255a8eab791acc76ecc61abc56144ecfcc472315311c4f4c48876426cc8"
+}

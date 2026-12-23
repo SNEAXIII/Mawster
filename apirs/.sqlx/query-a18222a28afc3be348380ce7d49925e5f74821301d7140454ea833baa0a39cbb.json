@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT opponent_name, tier, elo_change, win FROM war WHERE alliance_id = $1 AND season_id = $2 AND status = 'ENDED' ORDER BY created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "opponent_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "opponent_name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "tier",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "tier"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "elo_change",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "elo_change"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "win",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "win"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "a18222a28afc3be348380ce7d49925e5f74821301d7140454ea833baa0a39cbb"
+}

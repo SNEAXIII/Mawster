@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
+
+use crate::models::game_account_model::AccountPseudo;
 use validator::Validate;
 
 use crate::dto::alliance_dto::trimmed;
@@ -133,8 +135,8 @@ async fn active_plan_ids(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, for
     repo::active_plan_ids(pool, alliance_id, battlegroup, format).await
 }
 
-/// `(id, pseudo)` of the alliance members in a battlegroup, heap order.
-pub async fn bg_members(pool: &PgPool, alliance_id: Uuid, battlegroup: i32) -> sqlx::Result<Vec<(Uuid, String)>> {
+/// The alliance members in a battlegroup, heap order.
+pub async fn bg_members(pool: &PgPool, alliance_id: Uuid, battlegroup: i32) -> sqlx::Result<Vec<AccountPseudo>> {
     repo::bg_members(pool, alliance_id, battlegroup).await
 }
 
@@ -273,7 +275,7 @@ fn plan_summary(plan: &Plan, members: &HashSet<Uuid>, is_active: bool) -> Defens
 }
 
 pub async fn plan_response(pool: &PgPool, plan: &Plan) -> ApiResult<DefensePlanResponse> {
-    let members: HashSet<Uuid> = bg_members(pool, plan.alliance_id, plan.battlegroup).await?.into_iter().map(|m| m.0).collect();
+    let members: HashSet<Uuid> = bg_members(pool, plan.alliance_id, plan.battlegroup).await?.into_iter().map(|m| m.id).collect();
     let active = active_plan_ids(pool, plan.alliance_id, plan.battlegroup, plan.format).await?;
     let saga = roster_service::current_saga(pool).await?;
     let mut nodes: Vec<&PlanNode> = plan.nodes.iter().collect();
@@ -319,7 +321,7 @@ pub struct ActivePlanResponse {
 
 pub async fn plan_list_response(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, format: SeasonFormat) -> ApiResult<DefensePlanListResponse> {
     let plans = list_plans(pool, alliance_id, battlegroup, format).await?;
-    let members: HashSet<Uuid> = bg_members(pool, alliance_id, battlegroup).await?.into_iter().map(|m| m.0).collect();
+    let members: HashSet<Uuid> = bg_members(pool, alliance_id, battlegroup).await?.into_iter().map(|m| m.id).collect();
     let active = active_plan_ids(pool, alliance_id, battlegroup, format).await?;
     Ok(DefensePlanListResponse {
         plans: plans.iter().map(|p| plan_summary(p, &members, active.contains(&p.id))).collect(),
@@ -567,7 +569,7 @@ pub async fn delete_plan(pool: &PgPool, id: Uuid) -> ApiResult<()> {
 }
 
 pub async fn activate(pool: &PgPool, plan: &Plan) -> ApiResult<Plan> {
-    let members: HashSet<Uuid> = bg_members(pool, plan.alliance_id, plan.battlegroup).await?.into_iter().map(|m| m.0).collect();
+    let members: HashSet<Uuid> = bg_members(pool, plan.alliance_id, plan.battlegroup).await?.into_iter().map(|m| m.id).collect();
     if state_of(plan, &members) != DefensePlanState::Validated {
         return Err(conflict("Only a validated plan can be activated"));
     }
@@ -663,7 +665,7 @@ pub async fn available_champions(pool: &PgPool, plan: &Plan, node_number: Option
     if members.is_empty() {
         return Ok(vec![]);
     }
-    let pseudos: HashMap<Uuid, String> = members.into_iter().collect();
+    let pseudos: HashMap<Uuid, String> = members.into_iter().map(|m| (m.id, m.game_pseudo)).collect();
     let ids: Vec<Uuid> = pseudos.keys().copied().collect();
     let rows = repo::member_copies(pool, &ids).await?;
     let taken: HashSet<Uuid> = plan.nodes.iter().filter(|n| Some(n.node_number) != node_number).map(|n| n.champion.champion_id).collect();
@@ -743,14 +745,14 @@ pub async fn members_with_counts(pool: &PgPool, alliance_id: Uuid, battlegroup: 
     let max = for_format(format).max_defenders_per_player;
     Ok(members
         .into_iter()
-        .map(|(id, game_pseudo)| DefenseMemberResponse {
-            game_account_id: id,
-            game_pseudo,
-            defender_count: held.get(&id).copied().unwrap_or(0),
+        .map(|m| DefenseMemberResponse {
+            game_account_id: m.id,
+            defender_count: held.get(&m.id).copied().unwrap_or(0),
             max_defenders: max,
-            is_owner: Some(id) == owner,
-            is_officer: officers.contains(&id),
-            is_strategist: strategists.contains(&id),
+            is_owner: Some(m.id) == owner,
+            is_officer: officers.contains(&m.id),
+            is_strategist: strategists.contains(&m.id),
+            game_pseudo: m.game_pseudo,
         })
         .collect())
 }

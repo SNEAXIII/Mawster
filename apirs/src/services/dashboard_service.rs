@@ -78,9 +78,9 @@ async fn player_defense(
 }
 
 async fn player_war(pool: &PgPool, alliance_id: Uuid, battlegroup: i32) -> ApiResult<Option<PlayerDashboardWar>> {
-    let Some((war_id, opponent_name)) = war_repository::active_of_alliance(pool, alliance_id).await? else {
+    let Some(war) = war_repository::active_of_alliance(pool, alliance_id).await? else {
         return Ok(None);
     };
-    let is_ready = war_repository::bg_ready(pool, war_id, battlegroup).await?;
-    Ok(Some(PlayerDashboardWar { opponent_name, battlegroup, is_ready }))
+    let is_ready = war_repository::bg_ready(pool, war.id, battlegroup).await?;
+    Ok(Some(PlayerDashboardWar { opponent_name: war.opponent_name, battlegroup, is_ready }))
 }

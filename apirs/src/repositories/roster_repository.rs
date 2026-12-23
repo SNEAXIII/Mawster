@@ -19,11 +19,16 @@ pub async fn find(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Optio
         .await
 }
 
-/// `(champion, attacker, defender)` of the current (non-ended) season.
-pub async fn current_saga_roles(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<(Uuid, bool, bool)>> {
-    sqlx::query_as(
-        "SELECT r.champion_id, r.is_saga_attacker, r.is_saga_defender FROM champion_saga_role r \
-         WHERE r.season_id = (SELECT id FROM season WHERE status <> 'ENDED' LIMIT 1)",
+pub struct SagaRole {
+    pub champion_id: Uuid,
+    pub is_saga_attacker: bool,
+    pub is_saga_defender: bool,
+}
+
+pub async fn current_saga_roles(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<SagaRole>> {
+    sqlx::query_as!(
+        SagaRole,
+        r#"SELECT r.champion_id, r.is_saga_attacker, r.is_saga_defender FROM champion_saga_role r WHERE r.season_id = (SELECT id FROM season WHERE status <> 'ENDED' LIMIT 1)"#
     )
     .fetch_all(executor)
     .await
@@ -104,50 +109,58 @@ pub async fn champions_by_lower_name(executor: impl PgExecutor<'_>, names: &[Str
     .await
 }
 
-/// `(entry, champion, stars)` of the account's roster.
-pub async fn entries_of_account(executor: impl PgExecutor<'_>, game_account_id: Uuid) -> sqlx::Result<Vec<(Uuid, Uuid, i32)>> {
-    sqlx::query_as(
-        "SELECT id, champion_id, stars FROM champion_user WHERE game_account_id = $1 ORDER BY ctid",
+pub struct AccountEntry {
+    pub id: Uuid,
+    pub champion_id: Uuid,
+    pub stars: i32,
+}
+
+pub async fn entries_of_account(executor: impl PgExecutor<'_>, game_account_id: Uuid) -> sqlx::Result<Vec<AccountEntry>> {
+    sqlx::query_as!(
+        AccountEntry,
+        r#"SELECT id, champion_id, stars FROM champion_user WHERE game_account_id = $1 ORDER BY ctid"#,
+        game_account_id
     )
-    .bind(game_account_id)
     .fetch_all(executor)
     .await
 }
 
 /// Entries with their champion, by entry ids or by game account ids.
-/// `#[sqlx(flatten)]` cannot tell two `id` columns apart: the champion is read under aliases.
 pub async fn with_champions(executor: impl PgExecutor<'_>, by_account: bool, ids: &[Uuid]) -> sqlx::Result<Vec<(ChampionUser, Champion)>> {
-    #[derive(sqlx::FromRow)]
-    struct Row {
-        #[sqlx(flatten)]
-        entry: ChampionUser,
-        c_name: String,
-        c_class: String,
-        c_image_url: Option<String>,
-        c_seven: bool,
-        c_ascendable: bool,
-        c_prefight: bool,
-        c_alias: Option<String>,
-    }
-    let rows: Vec<Row> = sqlx::query_as(r#"SELECT cu.id, cu.game_account_id, cu.champion_id, cu.stars, cu.rank, cu.signature, cu.ascension, cu.attack_preference, c.name AS c_name, c.champion_class AS c_class, c.image_url AS c_image_url, c.is_7_stars_available AS c_seven, c.is_ascendable AS c_ascendable, c.has_prefight AS c_prefight, c.alias AS c_alias FROM champion_user cu JOIN champion c ON c.id = cu.champion_id WHERE (NOT $2 AND cu.id = ANY($1)) OR ($2 AND cu.game_account_id = ANY($1)) ORDER BY cu.ctid"#)
-    .bind(ids)
-    .bind(by_account)
+    let rows = sqlx::query!(
+        "SELECT cu.id, cu.game_account_id, cu.champion_id, cu.stars, cu.rank, cu.signature, cu.ascension, cu.attack_preference, \
+         c.name, c.champion_class, c.image_url, c.is_7_stars_available, c.is_ascendable, c.has_prefight, c.alias \
+         FROM champion_user cu JOIN champion c ON c.id = cu.champion_id \
+         WHERE (NOT $2 AND cu.id = ANY($1)) OR ($2 AND cu.game_account_id = ANY($1)) ORDER BY cu.ctid",
+        ids,
+        by_account
+    )
     .fetch_all(executor)
     .await?;
     Ok(rows
         .into_iter()
-        .map(|row| {
+        .map(|r| {
             let champion = Champion {
-                id: row.entry.champion_id,
-                name: row.c_name,
-                champion_class: row.c_class,
-                image_url: row.c_image_url,
-                is_7_stars_available: row.c_seven,
-                is_ascendable: row.c_ascendable,
-                has_prefight: row.c_prefight,
-                alias: row.c_alias,
+                id: r.champion_id,
+                name: r.name,
+                champion_class: r.champion_class,
+                image_url: r.image_url,
+                is_7_stars_available: r.is_7_stars_available,
+                is_ascendable: r.is_ascendable,
+                has_prefight: r.has_prefight,
+                alias: r.alias,
             };
-            (row.entry, champion)
+            let entry = ChampionUser {
+                id: r.id,
+                game_account_id: r.game_account_id,
+                champion_id: r.champion_id,
+                stars: r.stars,
+                rank: r.rank,
+                signature: r.signature,
+                ascension: r.ascension,
+                attack_preference: r.attack_preference,
+            };
+            (entry, champion)
         })
         .collect())
 }
@@ -243,13 +256,18 @@ pub async fn pending_upgrades(executor: impl PgExecutor<'_>, game_account_id: Uu
     .await
 }
 
-/// `(request, stars, rank)` of the entry's pending upgrade requests.
-pub async fn pending_targets(executor: impl PgExecutor<'_>, champion_user_id: Uuid) -> sqlx::Result<Vec<(Uuid, i32, i32)>> {
-    sqlx::query_as(
-        "SELECT id, requested_stars, requested_rank FROM requested_upgrade \
-         WHERE champion_user_id = $1 AND done_at IS NULL ORDER BY ctid",
+pub struct PendingTarget {
+    pub id: Uuid,
+    pub requested_stars: i32,
+    pub requested_rank: i32,
+}
+
+pub async fn pending_targets(executor: impl PgExecutor<'_>, champion_user_id: Uuid) -> sqlx::Result<Vec<PendingTarget>> {
+    sqlx::query_as!(
+        PendingTarget,
+        r#"SELECT id, requested_stars, requested_rank FROM requested_upgrade WHERE champion_user_id = $1 AND done_at IS NULL ORDER BY ctid"#,
+        champion_user_id
     )
-    .bind(champion_user_id)
     .fetch_all(executor)
     .await
 }
@@ -287,12 +305,17 @@ pub async fn insert_upgrade(executor: impl PgExecutor<'_>, id: Uuid, champion_us
     Ok(())
 }
 
-/// `(account, alliance)` of every account of the user, deleted ones included.
-pub async fn accounts_with_alliance(executor: impl PgExecutor<'_>, user_id: Uuid) -> sqlx::Result<Vec<(Uuid, Option<Uuid>)>> {
-    sqlx::query_as(
-        "SELECT id, alliance_id FROM game_account WHERE user_id = $1 ORDER BY created_at, id",
+pub struct AccountAlliance {
+    pub id: Uuid,
+    pub alliance_id: Option<Uuid>,
+}
+
+pub async fn accounts_with_alliance(executor: impl PgExecutor<'_>, user_id: Uuid) -> sqlx::Result<Vec<AccountAlliance>> {
+    sqlx::query_as!(
+        AccountAlliance,
+        r#"SELECT id, alliance_id FROM game_account WHERE user_id = $1 ORDER BY created_at, id"#,
+        user_id
     )
-    .bind(user_id)
     .fetch_all(executor)
     .await
 }

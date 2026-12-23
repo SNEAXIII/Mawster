@@ -4,6 +4,8 @@ use chrono::{DateTime, Utc};
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
+use crate::models::game_account_model::AccountPseudo;
+
 use crate::dto::war_dto::WarBoostUpdateRequest;
 use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat};
 
@@ -17,25 +19,49 @@ pub async fn account_nodes(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32,
     sqlx::query_as(sql).bind(war_id).bind(bg).fetch_all(executor).await
 }
 
-/// `(account, attacker copy, node)` of the battlegroup's attacks.
-pub async fn attacks(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32) -> sqlx::Result<Vec<(Uuid, Uuid, i32)>> {
-    sqlx::query_as(
-        "SELECT cu.game_account_id, p.attacker_champion_user_id, p.node_number FROM war_defense_placement p \
-         JOIN champion_user cu ON cu.id = p.attacker_champion_user_id WHERE p.war_id = $1 AND p.battlegroup = $2",
+pub struct Attack {
+    pub game_account_id: Uuid,
+    pub attacker_champion_user_id: Uuid,
+    pub node_number: i32,
+}
+
+pub async fn attacks(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32) -> sqlx::Result<Vec<Attack>> {
+    sqlx::query_as!(
+        Attack,
+        r#"SELECT cu.game_account_id, p.attacker_champion_user_id AS "attacker_champion_user_id!", p.node_number FROM war_defense_placement p JOIN champion_user cu ON cu.id = p.attacker_champion_user_id WHERE p.war_id = $1 AND p.battlegroup = $2"#,
+        war_id,
+        bg
     )
-    .bind(war_id).bind(bg).fetch_all(executor).await
+    .fetch_all(executor)
+    .await
 }
 
-/// `(account, copy or unrecorded champion)` each synergy provider takes.
-pub async fn synergy_slots(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32) -> sqlx::Result<Vec<(Uuid, Uuid)>> {
-    sqlx::query_as("SELECT game_account_id, COALESCE(champion_user_id, champion_id) FROM war_synergy_attacker WHERE war_id = $1 AND battlegroup = $2")
-        .bind(war_id).bind(bg).fetch_all(executor).await
+pub async fn synergy_slots(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32) -> sqlx::Result<Vec<Slot>> {
+    sqlx::query_as!(
+        Slot,
+        r#"SELECT game_account_id, COALESCE(champion_user_id, champion_id) AS "slot!" FROM war_synergy_attacker WHERE war_id = $1 AND battlegroup = $2"#,
+        war_id,
+        bg
+    )
+    .fetch_all(executor)
+    .await
 }
 
-/// `(account, copy or unrecorded champion)` each prefight takes.
-pub async fn prefight_slots(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32) -> sqlx::Result<Vec<(Uuid, Uuid)>> {
-    sqlx::query_as("SELECT game_account_id, COALESCE(champion_user_id, champion_id) FROM war_prefight_attacker WHERE war_id = $1 AND battlegroup = $2")
-        .bind(war_id).bind(bg).fetch_all(executor).await
+pub struct Slot {
+    pub game_account_id: Uuid,
+    /// The copy, or the champion when none was recorded.
+    pub slot: Uuid,
+}
+
+pub async fn prefight_slots(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32) -> sqlx::Result<Vec<Slot>> {
+    sqlx::query_as!(
+        Slot,
+        r#"SELECT game_account_id, COALESCE(champion_user_id, champion_id) AS "slot!" FROM war_prefight_attacker WHERE war_id = $1 AND battlegroup = $2"#,
+        war_id,
+        bg
+    )
+    .fetch_all(executor)
+    .await
 }
 
 /// Roster entries on the battlegroup's active defense plan.
@@ -81,12 +107,16 @@ pub async fn copies_of(executor: impl PgExecutor<'_>, account: Uuid, champion_id
     ).fetch_all(executor).await
 }
 
-/// `(account, pseudo)` of the battlegroup's members, `only` narrowing to one.
-pub async fn bg_members(executor: impl PgExecutor<'_>, alliance_id: Uuid, bg: i32, only: Option<Uuid>) -> sqlx::Result<Vec<(Uuid, String)>> {
-    sqlx::query_as(
-        "SELECT id, game_pseudo FROM game_account WHERE alliance_id = $1 AND alliance_group = $2 AND ($3::uuid IS NULL OR id = $3) ORDER BY ctid",
+pub async fn bg_members(executor: impl PgExecutor<'_>, alliance_id: Uuid, bg: i32, only: Option<Uuid>) -> sqlx::Result<Vec<AccountPseudo>> {
+    sqlx::query_as!(
+        AccountPseudo,
+        r#"SELECT id, game_pseudo FROM game_account WHERE alliance_id = $1 AND alliance_group = $2 AND ($3::uuid IS NULL OR id = $3) ORDER BY ctid"#,
+        alliance_id,
+        bg,
+        only
     )
-    .bind(alliance_id).bind(bg).bind(only).fetch_all(executor).await
+    .fetch_all(executor)
+    .await
 }
 
 /// A member's roster copy as the attacker picker shows it.
@@ -253,12 +283,21 @@ pub struct Entry {
     pub target_node_number: Option<i32>,
 }
 
-/// `(copy, account, champion)` of these accounts' copies of these champions.
-pub async fn copies_among(executor: impl PgExecutor<'_>, accounts: &[Uuid], champions: &[Uuid]) -> sqlx::Result<Vec<(Uuid, Uuid, Uuid)>> {
-    sqlx::query_as(
-        "SELECT id, game_account_id, champion_id FROM champion_user WHERE game_account_id = ANY($1) AND champion_id = ANY($2) ORDER BY ctid",
+pub struct OwnedCopy {
+    pub id: Uuid,
+    pub game_account_id: Uuid,
+    pub champion_id: Uuid,
+}
+
+pub async fn copies_among(executor: impl PgExecutor<'_>, accounts: &[Uuid], champions: &[Uuid]) -> sqlx::Result<Vec<OwnedCopy>> {
+    sqlx::query_as!(
+        OwnedCopy,
+        r#"SELECT id, game_account_id, champion_id FROM champion_user WHERE game_account_id = ANY($1) AND champion_id = ANY($2) ORDER BY ctid"#,
+        accounts,
+        champions
     )
-    .bind(accounts).bind(champions).fetch_all(executor).await
+    .fetch_all(executor)
+    .await
 }
 
 pub async fn synergies(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32) -> sqlx::Result<Vec<Entry>> {

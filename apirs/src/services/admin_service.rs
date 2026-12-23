@@ -10,6 +10,7 @@ use validator::Validate;
 use crate::enums::game::LoginEventKind;
 use crate::enums::role::Role;
 use crate::repositories::admin_repository as repo;
+use crate::repositories::admin_repository::LoginEvent;
 use crate::shared::error::{ApiError, ApiResult, bad_request};
 
 pub use crate::dto::admin_dto::{
@@ -114,11 +115,11 @@ pub struct ForceSnapshotResponse {
 pub async fn force_snapshot(pool: &PgPool) -> ApiResult<ForceSnapshotResponse> {
     let wars = repo::ended_wars(pool).await?;
     let (mut snapshotted, mut skipped) = (0_i64, 0_i64);
-    for (id, at) in wars {
-        if at.is_some() {
+    for war in wars {
+        if war.snapshotted_at.is_some() {
             skipped += 1;
         } else {
-            crate::services::war_service::snapshot(pool, &crate::services::war_service::load(pool, id).await?).await?;
+            crate::services::war_service::snapshot(pool, &crate::services::war_service::load(pool, war.id).await?).await?;
             snapshotted += 1;
         }
     }
@@ -197,9 +198,9 @@ pub struct LoginStatsResponse {
     pub by_hour: Vec<LoginHourStat>,
 }
 
-fn bucket(events: &[&(Uuid, chrono::NaiveDateTime, LoginEventKind)]) -> LoginBucket {
-    let logins = events.iter().filter(|e| e.2 == LoginEventKind::Login).count();
-    let accounts: std::collections::HashSet<Uuid> = events.iter().map(|e| e.0).collect();
+fn bucket(events: &[&LoginEvent]) -> LoginBucket {
+    let logins = events.iter().filter(|e| e.kind == LoginEventKind::Login).count();
+    let accounts: std::collections::HashSet<Uuid> = events.iter().map(|e| e.user_id).collect();
     LoginBucket { accounts: accounts.len(), events: events.len(), logins, refreshes: events.len() - logins }
 }
 
@@ -213,29 +214,29 @@ pub async fn login_stats(pool: &PgPool, q: &LoginStatsQuery) -> ApiResult<LoginS
     let rows = repo::login_events(pool, &q.tz, start, q.kind).await?;
     let first: Option<chrono::NaiveDateTime> = match start {
         Some(s) => Some(repo::local_time(pool, s, &q.tz).await?),
-        None => rows.iter().map(|r| r.1).min(),
+        None => rows.iter().map(|r| r.local).min(),
     };
     let mut months = Vec::new();
     if let Some(first) = first {
         let now = repo::local_now(pool, &q.tz).await?;
-        let last = rows.iter().map(|r| r.1).chain([now]).max().unwrap_or(now);
+        let last = rows.iter().map(|r| r.local).chain([now]).max().unwrap_or(now);
         let (mut y, mut m) = (first.year(), first.month());
         while (y, m) <= (last.year(), last.month()) {
             let key = format!("{y:04}-{m:02}");
-            let group: Vec<_> = rows.iter().filter(|r| r.1.year() == y && r.1.month() == m).collect();
+            let group: Vec<_> = rows.iter().filter(|r| r.local.year() == y && r.local.month() == m).collect();
             months.push(LoginMonthStat { bucket: bucket(&group), month: key });
             (y, m) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
         }
     }
     let by_weekday = (0..7u32)
         .map(|weekday| {
-            let group: Vec<_> = rows.iter().filter(|r| r.1.weekday().num_days_from_monday() == weekday).collect();
+            let group: Vec<_> = rows.iter().filter(|r| r.local.weekday().num_days_from_monday() == weekday).collect();
             LoginWeekdayStat { bucket: bucket(&group), weekday }
         })
         .collect();
     let by_hour = (0..24u32)
         .map(|hour| {
-            let group: Vec<_> = rows.iter().filter(|r| r.1.hour() == hour).collect();
+            let group: Vec<_> = rows.iter().filter(|r| r.local.hour() == hour).collect();
             LoginHourStat { bucket: bucket(&group), hour }
         })
         .collect();
@@ -377,7 +378,7 @@ pub async fn audit_filters(pool: &PgPool) -> ApiResult<AuditFiltersResponse> {
     let accounts = repo::audited_accounts(pool).await?;
     Ok(AuditFiltersResponse {
         routers,
-        accounts: accounts.into_iter().map(|(id, login)| AuditAccountFilter { id, login }).collect(),
+        accounts: accounts.into_iter().map(|a| AuditAccountFilter { id: a.id, login: a.login }).collect(),
     })
 }
 

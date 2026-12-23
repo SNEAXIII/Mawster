@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::dto::alliance_dto::{AllianceOfficerResponse, InvitableAccountResponse};
 use crate::models::alliance_model::Alliance;
-use crate::models::game_account_model::GameAccount;
+use crate::models::game_account_model::{AccountPseudo, GameAccount};
 
 /// Deleted alliances included.
 pub async fn exists(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<bool> {
@@ -55,12 +55,19 @@ pub async fn live_many(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Res
     .await
 }
 
-/// `(alliance, account, pseudo, battlegroup)` of the members, deleted accounts included.
-pub async fn members_of(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<(Uuid, Uuid, String, Option<i32>)>> {
-    sqlx::query_as(
-        "SELECT alliance_id, id, game_pseudo, alliance_group FROM game_account WHERE alliance_id = ANY($1) ORDER BY ctid",
+pub struct AllianceMember {
+    pub alliance_id: Uuid,
+    pub id: Uuid,
+    pub game_pseudo: String,
+    pub alliance_group: Option<i32>,
+}
+
+pub async fn members_of(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<AllianceMember>> {
+    sqlx::query_as!(
+        AllianceMember,
+        r#"SELECT alliance_id AS "alliance_id!", id, game_pseudo, alliance_group FROM game_account WHERE alliance_id = ANY($1) ORDER BY ctid"#,
+        ids
     )
-    .bind(ids)
     .fetch_all(executor)
     .await
 }
@@ -88,19 +95,29 @@ pub async fn officers_of(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::R
         .collect())
 }
 
-/// `(alliance, account)` of the strategists.
-pub async fn strategists_of(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<(Uuid, Uuid)>> {
-    sqlx::query_as(
-        "SELECT alliance_id, game_account_id FROM alliance_strategist WHERE alliance_id = ANY($1)",
+pub struct AllianceStrategist {
+    pub alliance_id: Uuid,
+    pub game_account_id: Uuid,
+}
+
+pub async fn strategists_of(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<AllianceStrategist>> {
+    sqlx::query_as!(
+        AllianceStrategist,
+        r#"SELECT alliance_id, game_account_id FROM alliance_strategist WHERE alliance_id = ANY($1)"#,
+        ids
     )
-    .bind(ids)
     .fetch_all(executor)
     .await
 }
 
-/// `(account, pseudo)` of these accounts.
-pub async fn pseudos(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<(Uuid, String)>> {
-    sqlx::query_as("SELECT id, game_pseudo FROM game_account WHERE id = ANY($1)").bind(ids).fetch_all(executor).await
+pub async fn pseudos(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<AccountPseudo>> {
+    sqlx::query_as!(
+        AccountPseudo,
+        r#"SELECT id, game_pseudo FROM game_account WHERE id = ANY($1)"#,
+        ids
+    )
+    .fetch_all(executor)
+    .await
 }
 
 /// A new alliance at elo 0, tier 20.
@@ -152,12 +169,19 @@ pub async fn visited_alliance_ids(executor: impl PgExecutor<'_>, user_id: Uuid) 
     .await
 }
 
-/// `(alliance, owner)` of the live ones.
-pub async fn live_owners(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<(Uuid, Uuid)>> {
-    sqlx::query_as("SELECT id, owner_id FROM alliance WHERE id = ANY($1) AND deleted_at IS NULL")
-        .bind(ids)
-        .fetch_all(executor)
-        .await
+pub struct AllianceOwner {
+    pub id: Uuid,
+    pub owner_id: Uuid,
+}
+
+pub async fn live_owners(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<AllianceOwner>> {
+    sqlx::query_as!(
+        AllianceOwner,
+        r#"SELECT id, owner_id FROM alliance WHERE id = ANY($1) AND deleted_at IS NULL"#,
+        ids
+    )
+    .fetch_all(executor)
+    .await
 }
 
 pub async fn set_name_tag(executor: impl PgExecutor<'_>, id: Uuid, name: &str, tag: &str) -> sqlx::Result<()> {

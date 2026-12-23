@@ -256,7 +256,7 @@ async fn load_batch_champions(pool: &PgPool, specs: &[SetupUserSpec]) -> ApiResu
         return Ok(BTreeMap::new());
     }
     let rows = repo::champion_ids_by_name(pool, &names).await?;
-    Ok(rows.into_iter().map(|(name, id)| (name, id.to_string())).collect())
+    Ok(rows.into_iter().map(|c| (c.name, c.id.to_string())).collect())
 }
 
 async fn create_batch_seasons(pool: &PgPool, specs: &[SetupUserSpec]) -> ApiResult<BTreeMap<String, String>> {
