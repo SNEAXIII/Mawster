@@ -13,3 +13,4 @@ pub mod fight_record_repository;
 pub mod dev_repository;
 pub mod vision_stats_repository;
 pub mod admin_repository;
+pub mod vision_repository;
