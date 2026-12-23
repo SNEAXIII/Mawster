@@ -5,6 +5,7 @@
 pub mod ascension_controller;
 pub mod auth_controller;
 pub mod champion_controller;
+pub mod champion_user_controller;
 pub mod game_account_controller;
 pub mod user_controller;
 
@@ -26,4 +27,5 @@ fn ported(audit: &Audit) -> axum::Router<AppState> {
         .merge(game_account_controller::router())
         .merge(champion_controller::router(audit))
         .merge(ascension_controller::router(audit))
+        .merge(champion_user_controller::router())
 }

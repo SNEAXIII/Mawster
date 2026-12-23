@@ -1,4 +1,4 @@
-//! `Path`, `Query` and `Json` that fail the way FastAPI does: a 422 whose `detail` is a list.
+//! `Path`, `Query` and `Json` that fail the way `api/` does: a 422 with an `errors` map.
 //!
 //! The front and the integration suite only read the status; the list keeps the shape honest.
 
@@ -11,7 +11,7 @@ use validator::Validate;
 
 use crate::shared::error::ApiError;
 
-/// A path segment that does not parse: `{"detail": [{"loc": ["path"], ...}]}`.
+/// A path segment that does not parse.
 #[derive(Debug, Clone, Copy)]
 pub struct Path<T>(pub T);
 
@@ -70,11 +70,18 @@ where
     }
 }
 
+/// The `errors` map for a payload serde refused: keyed by the field it names, when it does.
 fn invalid(location: &str, message: &str) -> ApiError {
-    ApiError::Detail(
-        http::StatusCode::UNPROCESSABLE_ENTITY,
-        json!([{ "type": "value_error", "loc": [location], "msg": message }]),
-    )
+    let field = message
+        .split('`')
+        .nth(1)
+        .filter(|_| message.contains("field `"))
+        .unwrap_or(location)
+        .to_owned();
+    let kind = if message.contains("missing field") { "missing" } else { "value_error" };
+    let mut errors = serde_json::Map::new();
+    errors.insert(field, json!({ "type": kind, "message": message }));
+    ApiError::Invalid(errors)
 }
 
 /// A JSON array body whose items validate one by one.

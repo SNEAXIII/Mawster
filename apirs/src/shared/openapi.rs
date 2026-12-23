@@ -9,7 +9,7 @@ use utoipa::{Modify, ToSchema};
 pub struct ErrorResponse {
     /// Human-readable reason, already translated.
     #[schema(example = "Ce pseudo est déjà pris")]
-    pub detail: String,
+    pub message: String,
 }
 
 /// Declares the bearer scheme once, so each protected route only references it by name.
