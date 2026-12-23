@@ -7,6 +7,12 @@ pub enum UserError {
     #[error("Ce compte n'existe pas")]
     DoesNotExist,
 
+    #[error("Ce compte est supprimé")]
+    IsDeleted,
+
+    #[error("Ce compte est désactivé")]
+    IsDisabled,
+
     #[error("Ce pseudo est déjà pris")]
     LoginAlreadyTaken,
 
@@ -69,7 +75,10 @@ impl From<UserError> for ApiError {
         match error {
             UserError::Database(cause) => Self::Database(cause),
             // The caller's own account cannot be used: an authentication answer.
-            UserError::DoesNotExist | UserError::ProviderRefused => Self::Unauthorized(message),
+            UserError::DoesNotExist
+            | UserError::IsDeleted
+            | UserError::IsDisabled
+            | UserError::ProviderRefused => Self::Unauthorized(message),
             UserError::LoginAlreadyTaken | UserError::AlreadyLinked => Self::Conflict(message),
             UserError::AlreadyDeleted => Self::BadRequest(message),
             UserError::ProviderDisabled => Self::NotFound(message),

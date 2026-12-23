@@ -1,0 +1,56 @@
+# apirs ↔ api parity log
+
+Phase 1: every route of `api/` answers the same way from `apirs/`, judged by `api/`'s integration
+suite (`make integ` here). Python oddities are reproduced, not fixed: each one carries a
+`ponytail:` comment in the Rust code and a line below. Rust unit tests come later, to freeze it.
+
+## How the suite reaches apirs
+
+- `make integ [TESTS=...] [ARGS=...]` resets `mawster_rs` on the test instance (5403), builds and
+  starts the binary on 8012, then runs `api/`'s pytest against it over HTTP.
+- Fixtures write rows straight into `mawster_rs` through SQLModel.
+
+## Schema
+
+- `0001_init-user.sql` is hand-written; `0002_python-schema.sql` is every other table, dumped
+  verbatim from Alembic head (`pg_dump --schema-only`). Test phase: both are edited in place and the
+  DB reset — no corrective migration.
+- Alembic head vs `SQLModel.metadata.create_all` differ only by column order (`ascension`,
+  `is_planning_error` appended) and Alembic's `DEFAULT 0` on `assist_ko_count`: the Python
+  migrations are sound.
+- `user` diverges from Python: enum `role` (Python `roles`), `login VARCHAR(30)`, `uuidv7()` default.
+  The login CHECKs were dropped: fixtures write logins the API would refuse.
+- `admin_audit_entry.role` points at `role` instead of `roles`.
+- `build.rs` reruns the build when `migrations/` changes (`sqlx::migrate!` embeds them).
+
+## Harness fixes (on this branch only)
+
+- Fixture sessions run with `session_replication_role = replica`: they insert rows in any order
+  (SQLite never enforced foreign keys), while apirs' own connections still do.
+
+## Conventions of the port
+
+- New routes are plain axum routes, without `#[utoipa::path]`.
+  ponytail: describe them in OpenAPI once parity is reached.
+- New SQL uses runtime `sqlx::query_as::<_, T>` (no `.sqlx` cache to refresh on each change).
+  ponytail: move to the `query_as!` macros once the shapes stop moving.
+- `shared::extract::{Path, Query, Json}` answer FastAPI's 422 `{"detail": [...]}`.
+- The auth extractor comes first in each handler: FastAPI resolves the auth dependency before
+  validating the path and the body, so a 401 wins over a 422.
+
+## Divergences kept from the earlier Rust work
+
+- Auth is a redesign: cookies, `/auth/logout`, `/auth/providers`, `/auth/dev-login`, Discord/Google
+  by OAuth *code*. Python takes a provider *access token* on `/auth/discord` and `/auth/google`, and
+  its dev login lives under `/dev/*`. The `auth/` integration tests are skipped by the harness.
+
+## Python inconsistencies found (reproduced, to fix later)
+
+- `PATCH /user/login`, `DELETE /user/delete`: singular resource and verbs in the path.
+- `DELETE /user/delete` answers 200 with no body instead of 204.
+- A refresh token on an access route gets a 403 "role insuffisant" (it carries no role), not a 401.
+
+## Progress
+
+| Domain | Routes | Status |
+| --- | --- | --- |

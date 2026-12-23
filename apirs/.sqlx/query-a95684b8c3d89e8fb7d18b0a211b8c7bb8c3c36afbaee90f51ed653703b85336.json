@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at\n           FROM \"user\"\n           WHERE login = $1",
+  "query": "UPDATE \"user\"\n           SET discord_id = COALESCE($2, discord_id), google_id = COALESCE($3, google_id)\n           WHERE id = $1\n             AND ($2::text IS NULL OR discord_id IS NULL)\n             AND ($3::text IS NULL OR google_id IS NULL)\n           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at",
   "describe": {
     "columns": [
       {
@@ -112,10 +112,34 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "disabled_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "disabled_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "deleted_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
+        "Uuid",
+        "Text",
         "Text"
       ]
     },
@@ -128,8 +152,10 @@
       true,
       false,
       true,
-      false
+      false,
+      true,
+      true
     ]
   },
-  "hash": "886978bf42f6f2ef69f54c3e5f0c0a373d08f9b4c4a8c5d73093442f589f7388"
+  "hash": "a95684b8c3d89e8fb7d18b0a211b8c7bb8c3c36afbaee90f51ed653703b85336"
 }

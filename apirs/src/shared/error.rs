@@ -38,6 +38,10 @@ pub enum ApiError {
     #[error("{0}")]
     UnprocessableBody(String),
 
+    /// Any other status, with a `detail` already shaped (a string, or FastAPI's 422 list).
+    #[error("{0}: {1}")]
+    Detail(StatusCode, serde_json::Value),
+
     #[error(transparent)]
     Database(#[from] sqlx::Error),
 
@@ -62,6 +66,7 @@ impl ApiError {
             Self::NotFound(message) => (StatusCode::NOT_FOUND, json!(message)),
             Self::Conflict(message) => (StatusCode::CONFLICT, json!(message)),
             Self::UnprocessableBody(message) => (StatusCode::UNPROCESSABLE_ENTITY, json!(message)),
+            Self::Detail(status, detail) => (status, detail),
             Self::Validation(errors) => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 json!(validation_details(&errors)),
@@ -105,3 +110,28 @@ fn validation_details(errors: &ValidationErrors) -> Vec<serde_json::Value> {
 }
 
 pub type ApiResult<T> = Result<T, ApiError>;
+
+/// `raise HTTPException(status_code=..., detail=...)`, for the statuses the variants do not name.
+pub fn http_error(status: StatusCode, detail: impl Into<String>) -> ApiError {
+    ApiError::Detail(status, serde_json::Value::String(detail.into()))
+}
+
+pub fn not_found(detail: impl Into<String>) -> ApiError {
+    ApiError::NotFound(detail.into())
+}
+
+pub fn forbidden(detail: impl Into<String>) -> ApiError {
+    ApiError::Forbidden(detail.into())
+}
+
+pub fn bad_request(detail: impl Into<String>) -> ApiError {
+    ApiError::BadRequest(detail.into())
+}
+
+pub fn conflict(detail: impl Into<String>) -> ApiError {
+    ApiError::Conflict(detail.into())
+}
+
+pub fn unprocessable(detail: impl Into<String>) -> ApiError {
+    ApiError::UnprocessableBody(detail.into())
+}

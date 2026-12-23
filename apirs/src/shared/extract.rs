@@ -1,0 +1,78 @@
+//! `Path`, `Query` and `Json` that fail the way FastAPI does: a 422 whose `detail` is a list.
+//!
+//! The front and the integration suite only read the status; the list keeps the shape honest.
+
+use axum::extract::rejection::{JsonRejection, PathRejection};
+use axum::extract::{FromRequest, FromRequestParts, Request};
+use http::request::Parts;
+use serde::de::DeserializeOwned;
+use serde_json::json;
+use validator::Validate;
+
+use crate::shared::error::ApiError;
+
+/// A path segment that does not parse: `{"detail": [{"loc": ["path"], ...}]}`.
+#[derive(Debug, Clone, Copy)]
+pub struct Path<T>(pub T);
+
+impl<T, S> FromRequestParts<S> for Path<T>
+where
+    T: DeserializeOwned + Send,
+    S: Send + Sync,
+{
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        axum::extract::Path::<T>::from_request_parts(parts, state)
+            .await
+            .map(|axum::extract::Path(value)| Self(value))
+            .map_err(|rejection: PathRejection| invalid("path", &rejection.body_text()))
+    }
+}
+
+/// A query string that does not parse.
+#[derive(Debug, Clone, Copy)]
+pub struct Query<T>(pub T);
+
+impl<T, S> FromRequestParts<S> for Query<T>
+where
+    T: DeserializeOwned + Validate,
+    S: Send + Sync,
+{
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        // serde_html_form: repeated keys (`?id=a&id=b`) land in a `Vec`, as FastAPI's `list[...]` does.
+        let value: T = serde_html_form::from_str(parts.uri.query().unwrap_or_default())
+            .map_err(|error| invalid("query", &error.to_string()))?;
+        value.validate()?;
+        Ok(Self(value))
+    }
+}
+
+/// A JSON body, parsed then validated.
+#[derive(Debug, Clone, Copy)]
+pub struct Json<T>(pub T);
+
+impl<T, S> FromRequest<S> for Json<T>
+where
+    T: DeserializeOwned + Validate,
+    S: Send + Sync,
+{
+    type Rejection = ApiError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let axum::Json(value) = axum::Json::<T>::from_request(request, state)
+            .await
+            .map_err(|rejection: JsonRejection| invalid("body", &rejection.body_text()))?;
+        value.validate()?;
+        Ok(Self(value))
+    }
+}
+
+fn invalid(location: &str, message: &str) -> ApiError {
+    ApiError::Detail(
+        http::StatusCode::UNPROCESSABLE_ENTITY,
+        json!([{ "type": "value_error", "loc": [location], "msg": message }]),
+    )
+}

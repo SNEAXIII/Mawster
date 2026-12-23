@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO \"user\" (login, role)\n           VALUES ($1, $2)\n           ON CONFLICT (login) DO NOTHING\n           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at",
+  "query": "INSERT INTO \"user\" (login, role)\n           VALUES ($1, $2)\n           ON CONFLICT (login) DO NOTHING\n           RETURNING id, login, role, discord_id, google_id, email_hash, email_hash_version, last_login_date, created_at, disabled_at, deleted_at",
   "describe": {
     "columns": [
       {
@@ -112,6 +112,28 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "disabled_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "disabled_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "deleted_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -140,8 +162,10 @@
       true,
       false,
       true,
-      false
+      false,
+      true,
+      true
     ]
   },
-  "hash": "6dcfa19e71b62a23066c8ab1a60e924648394fc42cf860d19d77952a9a6554a6"
+  "hash": "2dc636b621dde915e040951cf77cb5264c6e1284d3507429f3898dbac560edd8"
 }

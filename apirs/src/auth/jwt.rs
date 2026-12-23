@@ -61,7 +61,7 @@ impl JwtCodec {
         Self {
             encoding: EncodingKey::from_secret(secret.as_bytes()),
             decoding: DecodingKey::from_secret(secret.as_bytes()),
-            validation: Validation::new(Algorithm::HS256),
+            validation: validation(),
             access_ttl,
             refresh_ttl,
         }
@@ -112,6 +112,13 @@ impl JwtCodec {
         jsonwebtoken::encode(&Header::new(Algorithm::HS256), claims, &self.encoding)
             .map_err(|_| AuthError::InvalidToken)
     }
+}
+
+/// PyJWT's defaults: no leeway, and no `sub`/`aud` required.
+fn validation() -> Validation {
+    let mut validation = Validation::new(Algorithm::HS256);
+    validation.leeway = 0;
+    validation
 }
 
 /// Saturates instead of overflowing: unreachable anyway, the config bounds the TTL.

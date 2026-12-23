@@ -4,22 +4,27 @@ use crate::shared::error::ApiError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AuthError {
-    #[error("Aucun token n'a été fourni")]
+    /// FastAPI's `HTTPBearer` wording, English included.
+    #[error("Not authenticated")]
     MissingToken,
 
-    #[error("Le token fourni est invalide")]
+    #[error("Le token est invalide")]
     InvalidToken,
 
-    #[error("Le token fourni a expiré")]
+    #[error("Le token a expiré, veuillez vous reconnecter")]
     ExpiredToken,
 
     /// A refresh token was presented where an access token is required, or the other way round.
-    #[error("Le type de token est invalide")]
+    // ponytail: Python answers a refresh token on an access route with the 403 below (it has no role).
+    #[error("Le role n'est pas suffisant, accès refusé")]
     WrongTokenType,
 }
 
 impl From<AuthError> for ApiError {
     fn from(error: AuthError) -> Self {
-        Self::Unauthorized(error.to_string())
+        match error {
+            AuthError::WrongTokenType => Self::Forbidden(error.to_string()),
+            _ => Self::Unauthorized(error.to_string()),
+        }
     }
 }

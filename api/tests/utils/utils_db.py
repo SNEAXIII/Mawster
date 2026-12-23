@@ -2,6 +2,7 @@ import os
 from collections.abc import AsyncGenerator, Sequence
 
 import psycopg
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -15,6 +16,15 @@ _SA_URL = DB_URL.replace("postgres://", "postgresql+psycopg://", 1)
 
 # Old name kept: a dozen tests import it.
 sqlite_async_engine = create_async_engine(_SA_URL, echo=IS_ECHO_ASYNC)
+
+
+@event.listens_for(sqlite_async_engine.sync_engine, "connect")
+def _skip_foreign_keys(dbapi_connection, _record) -> None:
+    # Fixtures insert in any order, as SQLite never enforced foreign keys; apirs still does.
+    cursor = dbapi_connection.cursor()
+    cursor.execute("SET session_replication_role = replica")
+    cursor.close()
+
 
 Session = async_sessionmaker(
     bind=sqlite_async_engine,
