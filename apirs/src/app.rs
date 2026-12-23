@@ -19,6 +19,7 @@ use utoipa_axum::routes;
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::controllers;
+use crate::shared::audit::Audit;
 use crate::shared::openapi::SecurityAddon;
 use crate::state::AppState;
 
@@ -44,7 +45,7 @@ pub fn build_app(state: AppState) -> Result<Router> {
 
     let (router, openapi) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(routes!(get_health))
-        .merge(controllers::router(is_dev))
+        .merge(controllers::router(is_dev, &Audit::new(state.pool.clone())))
         .split_for_parts();
     let router = router.with_state(state).merge(docs_router(openapi));
 

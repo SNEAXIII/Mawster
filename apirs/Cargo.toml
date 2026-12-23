@@ -33,7 +33,7 @@ sqlx = { version = "0.9", features = [
     "sqlx-toml",
 ] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 utoipa = { version = "6", features = ["axum_extras", "chrono", "uuid"] }
 utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 jsonwebtoken = { version = "11", features = ["rust_crypto"] }
