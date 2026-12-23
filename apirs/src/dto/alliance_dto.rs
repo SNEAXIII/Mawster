@@ -194,3 +194,27 @@ pub struct AllianceRosterEntryResponse {
     pub attack_preference: AttackPreference,
     pub is_ascendable: bool,
 }
+
+#[derive(Debug, Default, serde::Deserialize, validator::Validate, utoipa::IntoParams)]
+pub struct RosterFilters {
+    pub name: Option<String>,
+    pub champion_class: Option<String>,
+    #[serde(default)]
+    pub ranks: Vec<String>,
+    #[serde(default)]
+    pub ascensions: Vec<i32>,
+    #[serde(default, deserialize_with = "crate::shared::extract::py_bool::default_false")]
+    pub saga_attacker: bool,
+    #[serde(default, deserialize_with = "crate::shared::extract::py_bool::default_false")]
+    pub saga_defender: bool,
+    #[serde(default, deserialize_with = "crate::shared::extract::py_bool::default_false")]
+    pub preferred_attacker: bool,
+    pub alliance_group: Option<i32>,
+    #[serde(default, deserialize_with = "crate::shared::extract::py_bool::default_false")]
+    pub no_group: bool,
+    #[validate(range(min = 0))]
+    pub min_signature: Option<i32>,
+    #[validate(range(min = 0))]
+    pub max_signature: Option<i32>,
+    pub distinct_champion_limit: Option<i64>,
+}

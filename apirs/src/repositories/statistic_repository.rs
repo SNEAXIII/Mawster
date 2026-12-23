@@ -3,9 +3,8 @@
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
-use crate::dto::statistic_dto::{ChampionUsage, PlayerSeasonOption, PlayerSeasonStatsResponse};
+use crate::dto::statistic_dto::{ChampionUsage, ChampionUsageQuery, PlayerSeasonOption, PlayerSeasonStatsResponse};
 use crate::enums::game::FightStatus;
-use crate::services::statistic_service::ChampionUsageQuery;
 
 /// Each not-done fight counts as a fight carrying this many KOs in the ratio.
 pub const NOT_FOUGHT_KOS: i32 = 3;

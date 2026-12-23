@@ -1,6 +1,5 @@
 //! Ascension requests: a player asks admins to mark a champion ascendable.
 
-use serde::Serialize;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -8,13 +7,7 @@ use crate::repositories::ascension_repository as repo;
 use crate::services::champion_service;
 use crate::shared::error::{ApiResult, conflict, not_found};
 
-#[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct AscensionRequestResponse {
-    pub id: Uuid,
-    pub champion_name: String,
-    pub image_url: Option<String>,
-    pub requester_login: String,
-}
+pub use crate::dto::ascension_dto::AscensionRequestResponse;
 
 pub async fn requested_champion_ids(pool: &PgPool) -> ApiResult<Vec<Uuid>> {
     Ok(repo::requested_champion_ids(pool).await?)

@@ -3,7 +3,7 @@
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
-use crate::services::ascension_service::AscensionRequestResponse;
+use crate::dto::ascension_dto::AscensionRequestResponse;
 
 pub async fn requested_champion_ids(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<Uuid>> {
     sqlx::query_scalar("SELECT champion_id FROM ascension_request").fetch_all(executor).await
