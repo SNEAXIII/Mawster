@@ -26,25 +26,7 @@ pub fn unprocessable(message: impl Into<String>) -> ApiError {
     ApiError::Detail(http::StatusCode::UNPROCESSABLE_ENTITY, Value::String(message.into()))
 }
 
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct War {
-    pub id: Uuid,
-    pub alliance_id: Uuid,
-    pub season_id: Option<Uuid>,
-    pub opponent_name: String,
-    pub status: WarStatus,
-    pub created_by_id: Uuid,
-    pub win: Option<bool>,
-    pub opponent_deaths: Option<i32>,
-    pub elo_change: Option<i32>,
-    pub tier: Option<i32>,
-    pub snapshotted_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
-    #[sqlx(skip)]
-    pub bans: Vec<Uuid>,
-    #[sqlx(skip)]
-    pub season: Option<Season>,
-}
+pub use crate::models::war_model::War;
 
 const WAR_COLUMNS: &str = "id, alliance_id, season_id, opponent_name, status, created_by_id, win, \
     opponent_deaths, elo_change, tier, snapshotted_at, created_at";
