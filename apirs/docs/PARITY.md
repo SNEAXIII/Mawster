@@ -30,8 +30,10 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 
 ## Conventions of the port
 
-- New routes are plain axum routes, without `#[utoipa::path]`.
-  ponytail: describe them in OpenAPI once parity is reached.
+- Every route carries a `#[utoipa::path]` (Swagger UI on `/docs`): request and response bodies are
+  typed DTOs named after `api/`'s Pydantic ones, so the document matches FastAPI's operation for
+  operation (`GET /` included). Bearer security is declared once on `ApiDoc`; public routes say
+  `security(())`. One tag per controller, `const TAG` + `.tagged(TAG)`.
 - New SQL uses runtime `sqlx::query_as::<_, T>` (no `.sqlx` cache to refresh on each change).
   ponytail: move to the `query_as!` macros once the shapes stop moving.
 - Errors follow `api/main.py`'s handlers: `{"message": detail}` for an HTTP error,
