@@ -35,6 +35,7 @@ db_enum!(VisionJobStatus, "visionjobstatus", [AwaitingUpload = "awaiting_upload"
 db_enum!(WarBoost, "warboost", [PowerStart = "power_start", Invulnerability = "invulnerability", Regeneration = "regeneration"]);
 db_enum!(WarStatus, "warstatus", [Active = "active", Ended = "ended"]);
 
+#[allow(clippy::derivable_impls, reason = "db_enum! cannot put #[default] on a variant")]
 impl Default for AttackPreference {
     fn default() -> Self {
         Self::Neutral

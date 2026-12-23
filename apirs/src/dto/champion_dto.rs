@@ -10,6 +10,7 @@ use crate::shared::extract::py_bool;
 pub const CHAMPION_CLASSES: [&str; 6] = ["Science", "Cosmic", "Mutant", "Skill", "Tech", "Mystic"];
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
+#[allow(clippy::struct_excessive_bools, reason = "the wire shape of api/'s ChampionResponse")]
 pub struct ChampionResponse {
     pub is_saga_attacker: bool,
     pub is_saga_defender: bool,

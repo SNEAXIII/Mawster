@@ -41,8 +41,7 @@ impl fmt::Debug for User {
             .field("email_hash_version", &self.email_hash_version)
             .field("last_login_date", &self.last_login_date)
             .field("created_at", &self.created_at)
-            // .field("updated_at", &self.updated_at)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 

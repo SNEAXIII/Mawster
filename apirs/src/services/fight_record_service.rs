@@ -1,6 +1,7 @@
 //! `/fight-records`: the frozen war fights and the imported ones, in one listing.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -35,7 +36,7 @@ pub struct ChampionUserSnapshotResponse {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
-#[allow(clippy::struct_excessive_bools)] // the wire shape of `api/`'s WarFightRecordResponse
+#[allow(clippy::struct_excessive_bools, reason = "the wire shape of api/'s WarFightRecordResponse")]
 pub struct WarFightRecordResponse {
     pub champion_name: String,
     pub champion_class: String,
@@ -164,9 +165,9 @@ pub async fn list(pool: &PgPool, user_id: Uuid, q: &FightRecordsQuery) -> ApiRes
 
     let mut saga: HashMap<Uuid, HashMap<Uuid, (bool, bool)>> = HashMap::new();
     for season in regular.iter().filter_map(|r| r.season_id) {
-        if !saga.contains_key(&season) {
+        if let Entry::Vacant(slot) = saga.entry(season) {
             let roles = crate::services::season_service::saga_roles(pool, season).await?;
-            saga.insert(season, roles.into_iter().map(|r| (r.champion_id, (r.is_saga_attacker, r.is_saga_defender))).collect());
+            slot.insert(roles.into_iter().map(|r| (r.champion_id, (r.is_saga_attacker, r.is_saga_defender))).collect());
         }
     }
     let war_ids: Vec<Uuid> = regular.iter().filter_map(|r| r.war_id).collect();

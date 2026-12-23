@@ -36,18 +36,25 @@ pub struct Query<T>(pub T);
 
 impl<T, S> FromRequestParts<S> for Query<T>
 where
-    T: DeserializeOwned + Validate,
+    T: DeserializeOwned + Validate + Send,
     S: Send + Sync,
 {
     type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
-        // serde_html_form: repeated keys (`?id=a&id=b`) land in a `Vec`, as FastAPI's `list[...]` does.
-        let value: T = serde_html_form::from_str(parts.uri.query().unwrap_or_default())
-            .map_err(|error| invalid("query", &error.to_string()))?;
-        value.validate()?;
-        Ok(Self(value))
+    /// Nothing to await: the query string is already in `parts`.
+    fn from_request_parts(
+        parts: &mut Parts,
+        _state: &S,
+    ) -> impl Future<Output = Result<Self, Self::Rejection>> + Send {
+        std::future::ready(parse_query(parts.uri.query().unwrap_or_default()))
     }
+}
+
+/// serde_html_form: repeated keys (`?id=a&id=b`) land in a `Vec`, as FastAPI's `list[...]` does.
+fn parse_query<T: DeserializeOwned + Validate>(raw: &str) -> Result<Query<T>, ApiError> {
+    let value: T = serde_html_form::from_str(raw).map_err(|error| invalid("query", &error.to_string()))?;
+    value.validate()?;
+    Ok(Query(value))
 }
 
 /// A JSON body, parsed then validated.

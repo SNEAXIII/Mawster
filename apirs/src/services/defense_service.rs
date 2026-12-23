@@ -140,7 +140,7 @@ pub async fn bg_members(pool: &PgPool, alliance_id: Uuid, battlegroup: i32) -> s
 
 fn held(plan: Option<&Plan>, skip_node: Option<i32>) -> HashMap<Uuid, i64> {
     let mut counts = HashMap::new();
-    for node in plan.map(|p| p.nodes.as_slice()).unwrap_or_default() {
+    for node in plan.map_or(&[][..], |p| p.nodes.as_slice()) {
         if let Some(account) = node.cu_game_account_id
             && Some(node.node_number) != skip_node
         {
@@ -398,16 +398,21 @@ pub async fn template_list_response(pool: &PgPool, alliance_id: Uuid, format: Se
 }
 
 fn same_format(source: SeasonFormat, format: SeasonFormat) -> ApiResult<()> {
-    if source == format { Ok(()) } else { Err(bad_request("The source belongs to another format")) }
+    if source != format {
+        return Err(bad_request("The source belongs to another format"));
+    }
+    Ok(())
 }
 
 pub async fn create_template(pool: &PgPool, alliance_id: Uuid, name: &str, format: SeasonFormat, source: Option<Uuid>) -> ApiResult<Template> {
-    let mut nodes = Vec::new();
-    if let Some(source) = source {
-        let source = get_template(pool, alliance_id, source).await?;
-        same_format(source.format, format)?;
-        nodes = source.nodes.iter().map(|n| (n.node_number, n.champion.champion_id)).collect();
-    }
+    let nodes = match source {
+        Some(source) => {
+            let source = get_template(pool, alliance_id, source).await?;
+            same_format(source.format, format)?;
+            source.nodes.iter().map(|n| (n.node_number, n.champion.champion_id)).collect()
+        }
+        None => Vec::new(),
+    };
     create_template_with_nodes(pool, alliance_id, name, format, &nodes).await
 }
 

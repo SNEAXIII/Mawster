@@ -28,6 +28,7 @@ pub struct War {
 
 /// A defender on a node, with its attack.
 #[derive(Debug, Clone, sqlx::FromRow)]
+#[allow(clippy::struct_excessive_bools, reason = "the columns of war_defense_placement")]
 pub struct Placement {
     pub id: Uuid,
     pub war_id: Uuid,
