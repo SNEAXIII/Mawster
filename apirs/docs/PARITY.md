@@ -50,6 +50,8 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 
 - `war_attacker_test::TestFightsQuota::test_fight_over_the_cap_is_rejected` (monkeypatches `WarFormatConfig`).
 - `admin_audit_test` cases using `iter_route_contexts`, `AsyncMock` on `AdminAuditService` or `ChampionService`.
+- `admin_audit_test`: disconnected / stalled body reads, failed audit writes, crash-after-rollback
+  (all mock `Request.body` or the services).
 - `auth/*` (Discord/Google are mocked by patching Python): skipped by the harness.
 
 ## Python inconsistencies found (reproduced, to fix later)
@@ -78,6 +80,9 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 - `DELETE .../wars/{war_id}/bg/{bg}/node/{node_number}` and the attacker routes take `node_number: int`
   with no range: only the map check inside the service bounds it (and not on every route).
 - War responses are loaded through `WarDep` before the handler: a 404 war wins over a 422 body.
+- ponytail (deliberate divergence): Python's `json.loads` accepts `NaN`, `Infinity` and lone
+  surrogates (`"\ud800"`), so such a body passes validation; serde_json refuses it with a 422.
+- `GET /admin/note-reports`: `page`/`size` have no bounds; `size=0` divides by zero (500).
 - A refresh token on an access route gets a 403 "role insuffisant" (it carries no role), not a 401.
 
 ## Progress
@@ -92,3 +97,4 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 | seasons (+admin) + saga | 9 | ✅ |
 | defense (plans, nodes, templates) | 21 | ✅ |
 | wars (core, placements, attackers, assists, synergies, prefights, ready) | 30 | ✅ (fight records/notes/import/ranking pending) |
+| war notes, note reports, admin moderation, /me/moderation | 11 | ✅ |

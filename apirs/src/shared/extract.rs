@@ -146,3 +146,42 @@ pub fn battlegroup(value: i32) -> Result<i32, ApiError> {
 pub fn node_number(value: i32) -> Result<i32, ApiError> {
     path_in_range("node_number", value, 1, 50)
 }
+
+/// `sanitize_text`: strip every tag (nh3 is ammonia), unescape, repeat until stable, trim.
+pub fn sanitize_text(value: &str) -> Result<String, ApiError> {
+    const MAX_PASSES: usize = 5;
+    let mut value = value.to_owned();
+    for _ in 0..MAX_PASSES {
+        let cleaned = ammonia::Builder::default()
+            .tags(std::collections::HashSet::new())
+            .clean(&value)
+            .to_string();
+        let next = html_escape::decode_html_entities(&cleaned).into_owned();
+        if next == value {
+            return Ok(next.trim().to_owned());
+        }
+        value = next;
+    }
+    let mut errors = serde_json::Map::new();
+    errors.insert("content".into(), json!({ "type": "value_error", "message": "text is nested too deeply" }));
+    Err(ApiError::Invalid(errors))
+}
+
+/// Pydantic's datetime: an offset is optional, a naive value is read as UTC.
+pub mod py_datetime {
+    use chrono::{DateTime, NaiveDateTime, Utc};
+    use serde::{Deserialize, Deserializer, de::Error};
+
+    pub fn parse(raw: &str) -> Option<DateTime<Utc>> {
+        DateTime::parse_from_rfc3339(raw)
+            .map(|d| d.with_timezone(&Utc))
+            .ok()
+            .or_else(|| NaiveDateTime::parse_from_str(raw, "%Y-%m-%dT%H:%M:%S%.f").ok().map(|n| n.and_utc()))
+            .or_else(|| NaiveDateTime::parse_from_str(raw, "%Y-%m-%d %H:%M:%S%.f").ok().map(|n| n.and_utc()))
+    }
+
+    pub fn option<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<DateTime<Utc>>, D::Error> {
+        let raw: Option<String> = Option::deserialize(deserializer)?;
+        raw.map(|r| parse(&r).ok_or_else(|| D::Error::custom("Input should be a valid datetime"))).transpose()
+    }
+}
