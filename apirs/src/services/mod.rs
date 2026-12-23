@@ -7,3 +7,5 @@ pub mod game_account_service;
 pub mod champion_service;
 pub mod ascension_service;
 pub mod roster_service;
+pub mod alliance_service;
+pub mod alliance_social_service;

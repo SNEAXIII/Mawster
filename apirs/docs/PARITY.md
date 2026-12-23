@@ -60,6 +60,14 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 - Deleting a roster entry that has an upgrade request or a war assignment is a 500 (FK).
 - `PUT /champion-users/{id}` takes the full create body but only applies rarity and signature.
 - Roster and upgrade-request lists have no ORDER BY in Python: apirs reads in heap order (`ctid`).
+- Alliance responses after add/remove officer are built from SQLAlchemy's identity map: Python
+  may answer the officers as they were before the change. apirs answers the fresh state.
+- `AllianceService.is_member` counts deleted game accounts; `_member_alliance_ids` too.
+- `PATCH /alliances/{id}/elo|tier` look the alliance up with `session.get` (deleted ones pass the
+  first 404 check), every other route goes through the live-only loader.
+- Accepting a member invitation commits the visitor removal on its own, mid-acceptance.
+- `GET /alliances/{id}/eligible-members` is the whole player base outside an alliance, whatever
+  alliance asks (only pending invitations of *any* alliance are excluded).
 - A refresh token on an access route gets a 403 "role insuffisant" (it carries no role), not a 401.
 
 ## Progress
@@ -70,3 +78,4 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 | champions (+admin, audit layer) | 8 | ✅ except saga filters (need `/admin/seasons`) |
 | ascension requests (+admin) | 5 | ✅ |
 | champion-users + upgrade requests | 13 | ✅ |
+| alliances (core, members, ranks, invitations, visitors, roster) | 31 | ✅ (2 tests wait on defense) |

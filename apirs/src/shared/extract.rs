@@ -113,6 +113,11 @@ pub mod py_bool {
             .transpose()
     }
 
+    /// A `bool = False` query parameter.
+    pub fn default_false<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+        Ok(option(deserializer)?.unwrap_or(false))
+    }
+
     pub fn required<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
         let raw = String::deserialize(deserializer)?;
         parse(&raw).ok_or_else(|| D::Error::custom("Input should be a valid boolean"))
