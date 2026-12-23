@@ -6,3 +6,4 @@ pub mod season_model;
 pub mod vision_model;
 pub mod war_model;
 pub mod defense_model;
+pub mod alliance_model;
