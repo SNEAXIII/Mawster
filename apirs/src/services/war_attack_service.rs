@@ -8,7 +8,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 use validator::{Validate, ValidationError};
 
-use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat, WarBoost};
+use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat};
+use crate::repositories::war_attack_repository as repo;
 use crate::services::roster_service;
 use crate::services::season_service::for_format;
 use crate::services::war_service::{
@@ -29,17 +30,7 @@ pub struct WarAttackerAssignRequest {
     pub champion_user_id: Uuid,
 }
 
-#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
-pub struct WarBoostUpdateRequest {
-    #[serde(default)]
-    pub war_boost: Option<WarBoost>,
-    #[serde(default)]
-    pub has_defense_boost: bool,
-    #[serde(default)]
-    pub has_power_boost: bool,
-    #[serde(default)]
-    pub has_specials_boost: bool,
-}
+pub use crate::dto::war_dto::WarBoostUpdateRequest;
 
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct WarKoUpdateRequest {
@@ -153,12 +144,7 @@ fn assert_lanes_compatible(others: &HashSet<i32>, node: i32) -> ApiResult<()> {
 }
 
 async fn nodes_by_account(pool: &PgPool, war_id: Uuid, bg: i32, column: &'static str) -> sqlx::Result<HashMap<Uuid, HashSet<i32>>> {
-    let sql = match column {
-        "assist" => "SELECT cu.game_account_id, p.node_number FROM war_defense_placement p JOIN champion_user cu ON cu.id = p.assist_champion_user_id WHERE p.war_id = $1 AND p.battlegroup = $2",
-        "prefight" => "SELECT game_account_id, target_node_number FROM war_prefight_attacker WHERE war_id = $1 AND battlegroup = $2",
-        _ => "SELECT cu.game_account_id, p.node_number FROM war_defense_placement p JOIN champion_user cu ON cu.id = p.attacker_champion_user_id WHERE p.war_id = $1 AND p.battlegroup = $2",
-    };
-    let rows: Vec<(Uuid, i32)> = sqlx::query_as(sql).bind(war_id).bind(bg).fetch_all(pool).await?;
+    let rows = repo::account_nodes(pool, war_id, bg, column).await?;
     let mut map: HashMap<Uuid, HashSet<i32>> = HashMap::new();
     for (account, node) in rows {
         map.entry(account).or_default().insert(node);
@@ -179,21 +165,13 @@ async fn provider_nodes_by_account(pool: &PgPool, war_id: Uuid, bg: i32) -> sqlx
 /// Copies (or unrecorded champions) each account already brings to this battlegroup.
 async fn taken_attackers(pool: &PgPool, war_id: Uuid, bg: i32, exclude_node: Option<i32>) -> sqlx::Result<HashMap<Uuid, HashSet<Uuid>>> {
     let mut taken: HashMap<Uuid, HashSet<Uuid>> = HashMap::new();
-    let nodes: Vec<(Uuid, Uuid, i32)> = sqlx::query_as(
-        "SELECT cu.game_account_id, p.attacker_champion_user_id, p.node_number FROM war_defense_placement p \
-         JOIN champion_user cu ON cu.id = p.attacker_champion_user_id WHERE p.war_id = $1 AND p.battlegroup = $2",
-    )
-    .bind(war_id).bind(bg).fetch_all(pool).await?;
+    let nodes = repo::attacks(pool, war_id, bg).await?;
     for (account, cu, node) in nodes {
         if Some(node) != exclude_node {
             taken.entry(account).or_default().insert(cu);
         }
     }
-    for sql in [
-        "SELECT game_account_id, COALESCE(champion_user_id, champion_id) FROM war_synergy_attacker WHERE war_id = $1 AND battlegroup = $2",
-        "SELECT game_account_id, COALESCE(champion_user_id, champion_id) FROM war_prefight_attacker WHERE war_id = $1 AND battlegroup = $2",
-    ] {
-        let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(sql).bind(war_id).bind(bg).fetch_all(pool).await?;
+    for rows in [repo::synergy_slots(pool, war_id, bg).await?, repo::prefight_slots(pool, war_id, bg).await?] {
         for (account, slot) in rows {
             taken.entry(account).or_default().insert(slot);
         }
@@ -214,31 +192,13 @@ async fn assert_quota(pool: &PgPool, war: &War, bg: i32, account: Uuid, slot: Uu
 
 /// Roster entries on an active defense plan of this battlegroup.
 async fn defender_ids(pool: &PgPool, alliance_id: Uuid, format: SeasonFormat, bg: i32) -> sqlx::Result<HashSet<Uuid>> {
-    Ok(sqlx::query_scalar::<_, Uuid>(
-        "SELECT n.champion_user_id FROM defense_plan_node n JOIN defense_active_plan a ON a.plan_id = n.plan_id \
-         WHERE a.alliance_id = $1 AND a.format = $2 AND a.battlegroup = $3 AND n.champion_user_id IS NOT NULL",
-    )
-    .bind(alliance_id).bind(format).bind(bg).fetch_all(pool).await?.into_iter().collect())
+    Ok(repo::defender_ids(pool, alliance_id, format, bg).await?.into_iter().collect())
 }
 
-#[derive(Debug, Clone, sqlx::FromRow)]
-struct Copy {
-    id: Uuid,
-    champion_id: Uuid,
-    game_account_id: Uuid,
-    user_id: Uuid,
-    alliance_id: Option<Uuid>,
-    alliance_group: Option<i32>,
-    has_prefight: bool,
-}
+use crate::repositories::war_attack_repository::RosterCopy as Copy;
 
 async fn load_copy(pool: &PgPool, id: Uuid, missing: &str) -> ApiResult<Copy> {
-    sqlx::query_as(
-        "SELECT cu.id, cu.champion_id, cu.game_account_id, g.user_id, g.alliance_id, g.alliance_group, c.has_prefight \
-         FROM champion_user cu JOIN game_account g ON g.id = cu.game_account_id JOIN champion c ON c.id = cu.champion_id WHERE cu.id = $1",
-    )
-    .bind(id)
-    .fetch_optional(pool)
+    repo::copy(pool, id)
     .await?
     .ok_or_else(|| not_found(missing.to_owned()))
 }
@@ -270,8 +230,7 @@ async fn assert_can_bring_unrecorded(pool: &PgPool, war: &War, alliance_id: Uuid
     assert_not_banned(war, champion_id)?;
     let format = war::war_format(pool, Some(war)).await?;
     let on_defense = defender_ids(pool, alliance_id, format, bg).await?;
-    let copies: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM champion_user WHERE game_account_id = $1 AND champion_id = $2")
-        .bind(account).bind(champion_id).fetch_all(pool).await?;
+    let copies = repo::copies_of(pool, account, champion_id).await?;
     if copies.iter().any(|c| !on_defense.contains(c)) {
         return Err(conflict("This player has a recorded copy of this champion available — use it"));
     }
@@ -317,38 +276,15 @@ pub struct AvailableAttackerResponse {
 pub async fn available_attackers(pool: &PgPool, alliance_id: Uuid, bg: i32, war: &War, q: &AvailableAttackersQuery) -> ApiResult<Vec<AvailableAttackerResponse>> {
     let format = war::war_format(pool, Some(war)).await?;
     let params = for_format(format);
-    let members: Vec<(Uuid, String)> = sqlx::query_as(
-        "SELECT id, game_pseudo FROM game_account WHERE alliance_id = $1 AND alliance_group = $2 AND ($3::uuid IS NULL OR id = $3) ORDER BY ctid",
-    )
-    .bind(alliance_id).bind(bg).bind(q.attacker_id).fetch_all(pool).await?;
+    let members = repo::bg_members(pool, alliance_id, bg, q.attacker_id).await?;
     let on_defense = defender_ids(pool, alliance_id, format, bg).await?;
     let banned: HashSet<Uuid> = war.bans.iter().copied().collect();
     let taken = taken_attackers(pool, war.id, bg, q.node_number).await?;
     let attacked = if q.node_number.is_some() { nodes_by_account(pool, war.id, bg, "attacker").await? } else { HashMap::new() };
     let providing = if q.assist_node_number.is_some() { provider_nodes_by_account(pool, war.id, bg).await? } else { HashMap::new() };
     let saga = roster_service::current_saga(pool).await?;
-    #[derive(sqlx::FromRow)]
-    struct Row {
-        id: Uuid,
-        game_account_id: Uuid,
-        champion_id: Uuid,
-        name: String,
-        alias: Option<String>,
-        champion_class: String,
-        image_url: Option<String>,
-        stars: i32,
-        rank: i32,
-        ascension: i32,
-        signature: i32,
-        attack_preference: AttackPreference,
-    }
     let ids: Vec<Uuid> = members.iter().map(|m| m.0).collect();
-    let roster: Vec<Row> = sqlx::query_as(
-        "SELECT cu.id, cu.game_account_id, cu.champion_id, c.name, c.alias, c.champion_class, c.image_url, cu.stars, cu.rank, \
-         cu.ascension, cu.signature, cu.attack_preference FROM champion_user cu JOIN champion c ON c.id = cu.champion_id \
-         WHERE cu.game_account_id = ANY($1) ORDER BY cu.ctid",
-    )
-    .bind(&ids).fetch_all(pool).await?;
+    let roster = repo::attacker_copies(pool, &ids).await?;
     let mut out = Vec::new();
     for (account, pseudo) in &members {
         let used = taken.get(account).cloned().unwrap_or_default();
@@ -423,31 +359,10 @@ pub async fn available_prefight(pool: &PgPool, alliance_id: Uuid, bg: i32, war: 
     let format = war::war_format(pool, Some(war)).await?;
     let providing = if q.node_number.is_some() { provider_nodes_by_account(pool, war.id, bg).await? } else { HashMap::new() };
     let on_defense = defender_ids(pool, alliance_id, format, bg).await?;
-    #[derive(sqlx::FromRow)]
-    struct Row {
-        id: Uuid,
-        game_account_id: Uuid,
-        game_pseudo: String,
-        champion_id: Uuid,
-        name: String,
-        champion_class: String,
-        alias: Option<String>,
-        image_url: Option<String>,
-        stars: i32,
-        rank: i32,
-        ascension: i32,
-        attack_preference: AttackPreference,
-    }
-    let rows: Vec<Row> = sqlx::query_as(
-        "SELECT cu.id, cu.game_account_id, g.game_pseudo, cu.champion_id, c.name, c.champion_class, c.alias, c.image_url, \
-         cu.stars, cu.rank, cu.ascension, cu.attack_preference FROM champion_user cu JOIN game_account g ON g.id = cu.game_account_id \
-         JOIN champion c ON c.id = cu.champion_id WHERE g.alliance_id = $1 AND g.alliance_group = $2 AND c.has_prefight \
-         AND NOT (cu.champion_id = ANY($3)) ORDER BY cu.ctid",
-    )
-    .bind(alliance_id).bind(bg).bind(&war.bans).fetch_all(pool).await?;
-    let strength = |r: &Row| (!on_defense.contains(&r.id), r.stars, r.rank, r.ascension);
+    let rows = repo::prefight_copies(pool, alliance_id, bg, &war.bans).await?;
+    let strength = |r: &repo::PrefightCopy| (!on_defense.contains(&r.id), r.stars, r.rank, r.ascension);
     let mut order: Vec<(Uuid, Uuid)> = Vec::new();
-    let mut best: HashMap<(Uuid, Uuid), Row> = HashMap::new();
+    let mut best: HashMap<(Uuid, Uuid), repo::PrefightCopy> = HashMap::new();
     for row in rows {
         if !q.include_defense && on_defense.contains(&row.id) {
             continue;
@@ -521,8 +436,7 @@ pub async fn assign_attacker(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg:
     }
     let previous = placement.attacker_champion_user_id;
     let changed = previous != Some(cu_id);
-    sqlx::query("UPDATE war_defense_placement SET attacker_champion_user_id = $2 WHERE id = $1")
-        .bind(placement.id).bind(cu_id).execute(pool).await?;
+    repo::set_attacker(pool, placement.id, cu_id).await?;
     sync_node(pool, placement.id, changed).await?;
     if changed {
         let mut tx = pool.begin().await?;
@@ -539,11 +453,7 @@ pub async fn remove_attacker(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) ->
     };
     assert_not_completed(&placement)?;
     assert_attacker_unlocked(pool, &placement).await?;
-    sqlx::query(
-        "UPDATE war_defense_placement SET attacker_champion_user_id = NULL, assist_champion_user_id = NULL, ko_count = 0, \
-         assist_ko_count = 0, war_boost = NULL, has_defense_boost = false, has_power_boost = false, has_specials_boost = false WHERE id = $1",
-    )
-    .bind(placement.id).execute(pool).await?;
+    repo::clear_attack(pool, placement.id).await?;
     sync_node(pool, placement.id, false).await?;
     let mut tx = pool.begin().await?;
     cleanup_attacker_associations(&mut tx, war_id, bg, Some(node), Some(removed)).await?;
@@ -562,9 +472,7 @@ async fn require_active_attacker(pool: &PgPool, war_id: Uuid, bg: i32, node: i32
 
 pub async fn update_boosts(pool: &PgPool, war_id: Uuid, bg: i32, node: i32, b: &WarBoostUpdateRequest) -> ApiResult<WarPlacementResponse> {
     let p = require_active_attacker(pool, war_id, bg, node, "Cannot set boosts: no attacker assigned to this node").await?;
-    sqlx::query("UPDATE war_defense_placement SET war_boost = $2, has_defense_boost = $3, has_power_boost = $4, has_specials_boost = $5 WHERE id = $1")
-        .bind(p.id).bind(b.war_boost).bind(b.has_defense_boost).bind(b.has_power_boost).bind(b.has_specials_boost)
-        .execute(pool).await?;
+    repo::set_boosts(pool, p.id, b).await?;
     placement_response(pool, p.id).await
 }
 
@@ -580,7 +488,7 @@ async fn assert_ko_total_fits(pool: &PgPool, war_id: Uuid, total: i32) -> ApiRes
 pub async fn update_ko(pool: &PgPool, war_id: Uuid, bg: i32, node: i32, ko: i32) -> ApiResult<WarPlacementResponse> {
     let p = require_active_attacker(pool, war_id, bg, node, KO_COUNT_NO_ATTACKER_ASSIGNED).await?;
     assert_ko_total_fits(pool, war_id, ko + p.assist_ko_count).await?;
-    sqlx::query("UPDATE war_defense_placement SET ko_count = $2 WHERE id = $1").bind(p.id).bind(ko).execute(pool).await?;
+    repo::set_ko(pool, p.id, ko).await?;
     placement_response(pool, p.id).await
 }
 
@@ -590,7 +498,7 @@ pub async fn update_assist_ko(pool: &PgPool, war_id: Uuid, bg: i32, node: i32, k
         return Err(bad_request("Cannot update assist KO count: no assistor on this node"));
     }
     assert_ko_total_fits(pool, war_id, p.ko_count + ko).await?;
-    sqlx::query("UPDATE war_defense_placement SET assist_ko_count = $2 WHERE id = $1").bind(p.id).bind(ko).execute(pool).await?;
+    repo::set_assist_ko(pool, p.id, ko).await?;
     placement_response(pool, p.id).await
 }
 
@@ -603,7 +511,7 @@ pub async fn toggle_completed(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -
         return Err(conflict("Cannot mark as completed: fight is marked as not done — untoggle it first"));
     }
     let next = if p.fight_status == FightStatus::Completed { FightStatus::Pending } else { FightStatus::Completed };
-    sqlx::query("UPDATE war_defense_placement SET fight_status = $2 WHERE id = $1").bind(p.id).bind(next).execute(pool).await?;
+    repo::set_fight_status(pool, p.id, next).await?;
     placement_response(pool, p.id).await
 }
 
@@ -618,7 +526,7 @@ pub async fn toggle_not_done(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) ->
         return Err(conflict("Cannot mark as fight not done: fight is already marked as planning error — untoggle it first"));
     }
     let next = if not_done { FightStatus::Pending } else { FightStatus::NotDone };
-    sqlx::query("UPDATE war_defense_placement SET fight_status = $2 WHERE id = $1").bind(p.id).bind(next).execute(pool).await?;
+    repo::set_fight_status(pool, p.id, next).await?;
     sync_node(pool, p.id, false).await?;
     placement_response(pool, p.id).await
 }
@@ -628,7 +536,7 @@ pub async fn toggle_planning_error(pool: &PgPool, war_id: Uuid, bg: i32, node: i
     if !p.is_planning_error && p.fight_status == FightStatus::NotDone {
         return Err(conflict("Cannot mark as planning error: fight is already marked as not done — untoggle it first"));
     }
-    sqlx::query("UPDATE war_defense_placement SET is_planning_error = NOT is_planning_error WHERE id = $1").bind(p.id).execute(pool).await?;
+    repo::toggle_planning_error(pool, p.id).await?;
     placement_response(pool, p.id).await
 }
 
@@ -639,8 +547,7 @@ pub async fn assign_assist(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i
     };
     let assistor = load_copy(pool, cu_id, CHAMPION_USER_NOT_FOUND).await?;
     assert_in_bg(assistor.alliance_id, assistor.alliance_group, alliance_id, bg)?;
-    let attacker_account: Option<Uuid> = sqlx::query_scalar("SELECT game_account_id FROM champion_user WHERE id = $1")
-        .bind(attacker).fetch_optional(pool).await?;
+    let attacker_account = repo::copy_owner(pool, attacker).await?;
     if attacker_account == Some(assistor.game_account_id) {
         return Err(conflict("Assistor must be a different player than the attacker"));
     }
@@ -650,11 +557,7 @@ pub async fn assign_assist(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i
         let others: HashSet<i32> = providers.get(&assistor.game_account_id).cloned().unwrap_or_default().into_iter().filter(|n| *n != node).collect();
         assert_lanes_compatible(&others, node)?;
     }
-    sqlx::query(
-        "UPDATE war_defense_placement SET assist_ko_count = CASE WHEN assist_champion_user_id IS DISTINCT FROM $2 THEN 0 ELSE assist_ko_count END, \
-         assist_champion_user_id = $2 WHERE id = $1",
-    )
-    .bind(p.id).bind(cu_id).execute(pool).await?;
+    repo::set_assist(pool, p.id, cu_id).await?;
     placement_response(pool, p.id).await
 }
 
@@ -663,47 +566,15 @@ pub async fn remove_assist(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> A
     if p.assist_champion_user_id.is_none() {
         return Err(not_found("No assist assigned to this node"));
     }
-    sqlx::query("UPDATE war_defense_placement SET assist_champion_user_id = NULL, assist_ko_count = 0 WHERE id = $1")
-        .bind(p.id).execute(pool).await?;
+    repo::clear_assist(pool, p.id).await?;
     placement_response(pool, p.id).await
 }
 
 // ─── Synergies & prefights ─────────────────────────────────────
 
-#[derive(Debug, sqlx::FromRow)]
-struct Entry {
-    id: Uuid,
-    war_id: Uuid,
-    battlegroup: i32,
-    game_account_id: Uuid,
-    game_pseudo: String,
-    champion_user_id: Option<Uuid>,
-    champion_id: Uuid,
-    champion_name: String,
-    champion_class: String,
-    image_url: Option<String>,
-    stars: Option<i32>,
-    rank: Option<i32>,
-    ascension: Option<i32>,
-    created_at: DateTime<Utc>,
-    #[sqlx(default)]
-    target_champion_user_id: Option<Uuid>,
-    #[sqlx(default)]
-    target_champion_name: Option<String>,
-    #[sqlx(default)]
-    target_node_number: Option<i32>,
-}
+use crate::repositories::war_attack_repository::Entry;
 
-const SYNERGY_SELECT: &str = "SELECT s.id, s.war_id, s.battlegroup, s.game_account_id, g.game_pseudo, s.champion_user_id, s.champion_id, \
-    c.name AS champion_name, c.champion_class, c.image_url, cu.stars, cu.rank, cu.ascension, s.created_at, s.target_champion_user_id, \
-    tc.name AS target_champion_name FROM war_synergy_attacker s JOIN game_account g ON g.id = s.game_account_id \
-    JOIN champion c ON c.id = s.champion_id LEFT JOIN champion_user cu ON cu.id = s.champion_user_id \
-    JOIN champion_user t ON t.id = s.target_champion_user_id JOIN champion tc ON tc.id = t.champion_id";
 
-const PREFIGHT_SELECT: &str = "SELECT s.id, s.war_id, s.battlegroup, s.game_account_id, g.game_pseudo, s.champion_user_id, s.champion_id, \
-    c.name AS champion_name, c.champion_class, c.image_url, cu.stars, cu.rank, cu.ascension, s.created_at, s.target_node_number \
-    FROM war_prefight_attacker s JOIN game_account g ON g.id = s.game_account_id \
-    JOIN champion c ON c.id = s.champion_id LEFT JOIN champion_user cu ON cu.id = s.champion_user_id";
 
 /// Why an entry has no roster copy: the player lacks it, or the copy sits elsewhere.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
@@ -772,10 +643,7 @@ async fn entry_dtos(pool: &PgPool, rows: Vec<Entry>, alliance_id: Uuid, war: &Wa
         let on_defense = defender_ids(pool, alliance_id, format, bg).await?;
         let accounts: Vec<Uuid> = keys.iter().map(|k| k.0).collect();
         let champions: Vec<Uuid> = keys.iter().map(|k| k.1).collect();
-        let copies: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(
-            "SELECT id, game_account_id, champion_id FROM champion_user WHERE game_account_id = ANY($1) AND champion_id = ANY($2) ORDER BY ctid",
-        )
-        .bind(&accounts).bind(&champions).fetch_all(pool).await?;
+        let copies = repo::copies_among(pool, &accounts, &champions).await?;
         for (cu, account, champion) in copies {
             let key = (account, champion);
             match reasons.get(&key) {
@@ -815,15 +683,13 @@ async fn entry_dtos(pool: &PgPool, rows: Vec<Entry>, alliance_id: Uuid, war: &Wa
 
 pub async fn synergies(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32) -> ApiResult<Vec<WarSynergyResponse>> {
     let war = war::load(pool, war_id).await?;
-    let rows: Vec<Entry> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SYNERGY_SELECT} WHERE s.war_id = $1 AND s.battlegroup = $2 ORDER BY s.ctid")))
-        .bind(war_id).bind(bg).fetch_all(pool).await?;
+    let rows = repo::synergies(pool, war_id, bg).await?;
     Ok(entry_dtos(pool, rows, alliance_id, &war, bg).await?.into_iter().map(synergy_dto).collect())
 }
 
 pub async fn prefights(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32) -> ApiResult<Vec<WarPrefightResponse>> {
     let war = war::load(pool, war_id).await?;
-    let rows: Vec<Entry> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{PREFIGHT_SELECT} WHERE s.war_id = $1 AND s.battlegroup = $2 ORDER BY s.ctid")))
-        .bind(war_id).bind(bg).fetch_all(pool).await?;
+    let rows = repo::prefights(pool, war_id, bg).await?;
     Ok(entry_dtos(pool, rows, alliance_id, &war, bg).await?.into_iter().map(prefight_dto).collect())
 }
 
@@ -854,10 +720,7 @@ pub async fn add_synergy(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32
         (target.game_account_id, target.alliance_id, target.alliance_group, champion.id, None)
     };
     assert_in_bg(alliance, group, alliance_id, bg)?;
-    let on_node: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM war_defense_placement WHERE war_id = $1 AND battlegroup = $2 AND attacker_champion_user_id = $3)",
-    )
-    .bind(war_id).bind(bg).bind(body.target_champion_user_id).fetch_one(pool).await?;
+    let on_node = repo::attacks_a_node(pool, war_id, bg, body.target_champion_user_id).await?;
     if !on_node {
         return Err(unprocessable("Target champion is not assigned as a node attacker in this war+BG"));
     }
@@ -867,23 +730,17 @@ pub async fn add_synergy(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32
         None => assert_can_bring_unrecorded(pool, &war, alliance_id, bg, account, champion_id).await?,
     }
     let id = Uuid::now_v7();
-    let inserted = sqlx::query(
-        "INSERT INTO war_synergy_attacker (id, created_at, war_id, battlegroup, game_account_id, champion_user_id, champion_id, target_champion_user_id) \
-         VALUES ($1, now(), $2, $3, $4, $5, $6, $7)",
-    )
-    .bind(id).bind(war_id).bind(bg).bind(account).bind(body.champion_user_id).bind(champion_id).bind(body.target_champion_user_id)
-    .execute(pool).await;
+    let inserted = repo::insert_synergy(pool, id, (war_id, bg), account, (body.champion_user_id, champion_id), body.target_champion_user_id).await;
     if let Err(error) = inserted {
         return Err(if is_unique_violation(&error) { conflict("This champion is already a synergy provider in this war+BG") } else { error.into() });
     }
-    let rows: Vec<Entry> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SYNERGY_SELECT} WHERE s.id = $1"))).bind(id).fetch_all(pool).await?;
+    let rows = repo::synergy(pool, id).await?;
     Ok(synergy_dto(entry_dtos(pool, rows, alliance_id, &war, bg).await?.remove(0)))
 }
 
 pub async fn remove_synergy(pool: &PgPool, war_id: Uuid, bg: i32, id: Uuid) -> ApiResult<()> {
-    let deleted = sqlx::query("DELETE FROM war_synergy_attacker WHERE id = $1 AND war_id = $2 AND battlegroup = $3")
-        .bind(id).bind(war_id).bind(bg).execute(pool).await?;
-    if deleted.rows_affected() == 0 {
+    let deleted = repo::delete_synergy(pool, id, war_id, bg).await?;
+    if !deleted {
         return Err(not_found("Synergy attacker not found"));
     }
     Ok(())
@@ -929,23 +786,17 @@ pub async fn add_prefight(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i3
         assert_lanes_compatible(&others, node)?;
     }
     let id = Uuid::now_v7();
-    let inserted = sqlx::query(
-        "INSERT INTO war_prefight_attacker (id, created_at, war_id, battlegroup, game_account_id, champion_user_id, champion_id, target_node_number) \
-         VALUES ($1, now(), $2, $3, $4, $5, $6, $7)",
-    )
-    .bind(id).bind(war_id).bind(bg).bind(account).bind(body.champion_user_id).bind(champion_id).bind(body.target_node_number)
-    .execute(pool).await;
+    let inserted = repo::insert_prefight(pool, id, (war_id, bg), account, (body.champion_user_id, champion_id), body.target_node_number).await;
     if let Err(error) = inserted {
         return Err(if is_unique_violation(&error) { conflict("This champion is already assigned as pre-fight on this node") } else { error.into() });
     }
-    let rows: Vec<Entry> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{PREFIGHT_SELECT} WHERE s.id = $1"))).bind(id).fetch_all(pool).await?;
+    let rows = repo::prefight(pool, id).await?;
     Ok(prefight_dto(entry_dtos(pool, rows, alliance_id, &war, bg).await?.remove(0)))
 }
 
 pub async fn remove_prefight(pool: &PgPool, war_id: Uuid, bg: i32, id: Uuid) -> ApiResult<()> {
-    let deleted = sqlx::query("DELETE FROM war_prefight_attacker WHERE id = $1 AND war_id = $2 AND battlegroup = $3")
-        .bind(id).bind(war_id).bind(bg).execute(pool).await?;
-    if deleted.rows_affected() == 0 {
+    let deleted = repo::delete_prefight(pool, id, war_id, bg).await?;
+    if !deleted {
         return Err(not_found("Pre-fight entry not found"));
     }
     Ok(())
