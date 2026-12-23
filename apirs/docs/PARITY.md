@@ -34,8 +34,8 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
   typed DTOs named after `api/`'s Pydantic ones, so the document matches FastAPI's operation for
   operation (`GET /` included). Bearer security is declared once on `ApiDoc`; public routes say
   `security(())`. One tag per controller, `const TAG` + `.tagged(TAG)`.
-- New SQL uses runtime `sqlx::query_as::<_, T>` (no `.sqlx` cache to refresh on each change).
-  ponytail: move to the `query_as!` macros once the shapes stop moving.
+- SQL is checked at compile time against the schema (`query_as!`, `query!`, `query_scalar!`);
+  see `HANDOFF.md` for the few statements still built at runtime.
 - Errors follow `api/main.py`'s handlers: `{"message": detail}` for an HTTP error,
   `{"message": "Erreur lors de la validation", "errors": {field: {type, message}}}` for a 422,
   a bare `Internal Server Error` for a 500. `shared::extract::{Path, Query, Json}` produce the 422.

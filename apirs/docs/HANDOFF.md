@@ -65,8 +65,12 @@ The 8 failures are the untestable / deliberate cases listed in `PARITY.md` (monk
   controller; bearer security is global, public routes add `security(())`.
 - Responses are typed structs (`Serialize + ToSchema`) named after `api/`'s DTOs, never `json!`.
   An extractor written `X(_)` breaks utoipa: bind a name (`_user: CurrentUser`).
-- Runtime SQL (`sqlx::query_as::<_, T>`), `concat!` with the `*_columns!` macros, or
-  `sqlx::AssertSqlSafe(format!(..))` for constant fragments. No `.sqlx` cache for these.
+- SQL is compile-time checked: `query_as!` into a flat named struct (one per row shape, next to
+  its query; never a tuple), `query!` + map only for composed rows (nested structs, fields filled
+  later). `AS "x!"` where Postgres cannot prove non-null (count, EXISTS, UNION), `AS "x?"` for
+  outer-join columns. After any query change, `make prepare` and commit `.sqlx/`.
+- Runtime SQL is left only where the statement is assembled at runtime: `QueryBuilder` filters,
+  a chosen sort column or scope, the statistics CTEs, the dev table wipe.
 - Extractors from `shared::extract`: `Path`, `Query` (serde_html_form, `py_bool`), `Json`,
   `ValidList`, `battlegroup()` / `node_number()` range checks, `sanitize_text`, `py_datetime`.
 - Errors: `shared::error` helpers (`not_found`, `forbidden`, `conflict`, `bad_request`,

@@ -253,23 +253,29 @@ pub async fn record_notes(executor: impl PgExecutor<'_>, record_ids: &[Uuid]) ->
     ).fetch_all(executor).await
 }
 
-/// `(champion, defender, node, season)` of the alliance's imported fights.
+/// What makes an imported fight a duplicate.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ImportKey {
+    pub champion_id: Uuid,
+    pub defender_champion_id: Uuid,
+    pub node_number: i32,
+    pub season_id: Option<Uuid>,
+}
+
 pub async fn import_keys(executor: impl PgExecutor<'_>, alliance_id: Uuid) -> sqlx::Result<Vec<ImportKey>> {
-    let rows = sqlx::query!(
+    sqlx::query_as!(
+        ImportKey,
         "SELECT champion_id, defender_champion_id, node_number, season_id FROM war_fight_record_import WHERE alliance_id = $1",
         alliance_id
     )
     .fetch_all(executor)
-    .await?;
-    Ok(rows.into_iter().map(|r| (r.champion_id, r.defender_champion_id, r.node_number, r.season_id)).collect())
+    .await
 }
-
-pub type ImportKey = (Uuid, Uuid, i32, Option<Uuid>);
 
 pub async fn insert_import(
     executor: impl PgExecutor<'_>,
     alliance_id: Uuid,
-    (champion_id, defender_champion_id, node_number, season_id): ImportKey,
+    key: ImportKey,
     ko_count: i32,
     imported_by: Uuid,
 ) -> sqlx::Result<()> {
@@ -278,22 +284,32 @@ pub async fn insert_import(
          VALUES ($1, now(), $2, $3, $4, $5, $6, $7, $8)",
         Uuid::now_v7(),
         alliance_id,
-        season_id,
-        node_number,
-        champion_id,
-        defender_champion_id,
+        key.season_id,
+        key.node_number,
+        key.champion_id,
+        key.defender_champion_id,
         ko_count,
         imported_by
     ).execute(executor).await?;
     Ok(())
 }
 
-/// `(opponent, tier, elo change, win)` of the season's ended wars, in order.
-pub async fn ended_wars_of_season(executor: impl PgExecutor<'_>, alliance_id: Uuid, season_id: Uuid) -> sqlx::Result<Vec<(String, Option<i32>, Option<i32>, Option<bool>)>> {
-    sqlx::query_as(
-        "SELECT opponent_name, tier, elo_change, win FROM war WHERE alliance_id = $1 AND season_id = $2 AND status = 'ENDED' ORDER BY created_at",
+pub struct SeasonWar {
+    pub opponent_name: String,
+    pub tier: Option<i32>,
+    pub elo_change: Option<i32>,
+    pub win: Option<bool>,
+}
+
+pub async fn ended_wars_of_season(executor: impl PgExecutor<'_>, alliance_id: Uuid, season_id: Uuid) -> sqlx::Result<Vec<SeasonWar>> {
+    sqlx::query_as!(
+        SeasonWar,
+        r#"SELECT opponent_name, tier, elo_change, win FROM war WHERE alliance_id = $1 AND season_id = $2 AND status = 'ENDED' ORDER BY created_at"#,
+        alliance_id,
+        season_id
     )
-    .bind(alliance_id).bind(season_id).fetch_all(executor).await
+    .fetch_all(executor)
+    .await
 }
 
 /// Elo the alliance won or lost in later seasons.

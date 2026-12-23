@@ -104,11 +104,18 @@ pub async fn alliance_champion_usage(
         .fetch_all(executor).await
 }
 
-/// `(war, opponent, win, opponent deaths, battlegroup, deaths)`, wars in order, one row per battlegroup.
-pub type WarDeathsRow = (Uuid, String, Option<bool>, Option<i32>, Option<i32>, i32);
+pub struct WarDeathsRow {
+    pub id: Uuid,
+    pub opponent_name: String,
+    pub win: Option<bool>,
+    pub opponent_deaths: Option<i32>,
+    pub battlegroup: Option<i32>,
+    pub deaths: i32,
+}
 
 pub async fn season_war_deaths(executor: impl PgExecutor<'_>, alliance_id: Uuid, season: Uuid) -> sqlx::Result<Vec<WarDeathsRow>> {
-    let rows = sqlx::query!(
+    sqlx::query_as!(
+        WarDeathsRow,
         "SELECT w.id, w.opponent_name, w.win, w.opponent_deaths, p.battlegroup AS \"battlegroup?\", \
          COALESCE(SUM(p.ko_count + p.assist_ko_count), 0)::int AS \"deaths!\" \
          FROM war w LEFT JOIN war_defense_placement p ON p.war_id = w.id WHERE w.alliance_id = $1 AND w.season_id = $2 AND w.status = 'ENDED' \
@@ -117,8 +124,7 @@ pub async fn season_war_deaths(executor: impl PgExecutor<'_>, alliance_id: Uuid,
         season
     )
     .fetch_all(executor)
-    .await?;
-    Ok(rows.into_iter().map(|r| (r.id, r.opponent_name, r.win, r.opponent_deaths, r.battlegroup, r.deaths)).collect())
+    .await
 }
 
 // ─── One player ───────────────────────────────────────────────

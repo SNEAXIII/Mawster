@@ -44,7 +44,7 @@ pub async fn load_many(pool: &PgPool, ids: &[Uuid]) -> sqlx::Result<Vec<Alliance
     let officers = repo::officers_of(pool, &ids).await?;
     let strategists = repo::strategists_of(pool, &ids).await?;
     let owner_ids: Vec<Uuid> = alliances.iter().map(|a| a.owner_id).collect();
-    let owners: HashMap<Uuid, String> = repo::pseudos(pool, &owner_ids).await?.into_iter().collect();
+    let owners: HashMap<Uuid, String> = repo::pseudos(pool, &owner_ids).await?.into_iter().map(|p| (p.id, p.game_pseudo)).collect();
 
     Ok(alliances
         .into_iter()
@@ -57,19 +57,19 @@ pub async fn load_many(pool: &PgPool, ids: &[Uuid]) -> sqlx::Result<Vec<Alliance
             let officer_ids: HashSet<Uuid> = officer_rows.iter().map(|o| o.game_account_id).collect();
             let strategist_ids: HashSet<Uuid> = strategists
                 .iter()
-                .filter(|(a, _)| *a == alliance.id)
-                .map(|(_, g)| *g)
+                .filter(|s| s.alliance_id == alliance.id)
+                .map(|s| s.game_account_id)
                 .collect();
             let member_rows: Vec<AllianceMemberResponse> = members
                 .iter()
-                .filter(|(a, ..)| *a == alliance.id)
-                .map(|(_, id, pseudo, group)| AllianceMemberResponse {
-                    id: *id,
-                    game_pseudo: pseudo.clone(),
-                    alliance_group: *group,
-                    is_owner: *id == alliance.owner_id,
-                    is_officer: officer_ids.contains(id),
-                    is_strategist: strategist_ids.contains(id),
+                .filter(|m| m.alliance_id == alliance.id)
+                .map(|m| AllianceMemberResponse {
+                    id: m.id,
+                    game_pseudo: m.game_pseudo.clone(),
+                    alliance_group: m.alliance_group,
+                    is_owner: m.id == alliance.owner_id,
+                    is_officer: officer_ids.contains(&m.id),
+                    is_strategist: strategist_ids.contains(&m.id),
                 })
                 .collect();
             AllianceResponse {
@@ -166,7 +166,7 @@ pub async fn my_roles(pool: &PgPool, user_id: Uuid) -> ApiResult<AllianceMyRoles
     let role = |alliance: Uuid, owner: Uuid, ids: &HashSet<Uuid>| {
         let is_owner = ids.contains(&owner);
         let is_officer = officers.iter().any(|(a, g)| *a == alliance && ids.contains(g));
-        let is_strategist = strategists.iter().any(|(a, g)| *a == alliance && ids.contains(g));
+        let is_strategist = strategists.iter().any(|s| s.alliance_id == alliance && ids.contains(&s.game_account_id));
         AllianceRoleEntry {
             is_owner,
             is_officer,
@@ -175,12 +175,12 @@ pub async fn my_roles(pool: &PgPool, user_id: Uuid) -> ApiResult<AllianceMyRoles
             can_place: is_owner || is_officer || is_strategist,
         }
     };
-    for (alliance, owner) in &alliances {
-        roles.insert(alliance.to_string(), role(*alliance, *owner, &account_ids));
+    for alliance in &alliances {
+        roles.insert(alliance.id.to_string(), role(alliance.id, alliance.owner_id, &account_ids));
     }
     for account in &accounts {
-        if let Some((alliance, owner)) = alliances.iter().find(|(a, _)| Some(*a) == account.alliance_id) {
-            roles_by_account.insert(account.id.to_string(), role(*alliance, *owner, &HashSet::from([account.id])));
+        if let Some(alliance) = alliances.iter().find(|a| Some(a.id) == account.alliance_id) {
+            roles_by_account.insert(account.id.to_string(), role(alliance.id, alliance.owner_id, &HashSet::from([account.id])));
         }
     }
     Ok(AllianceMyRolesResponse { roles, roles_by_account, my_account_ids })

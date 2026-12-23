@@ -160,12 +160,20 @@ pub async fn prediction_count(executor: impl PgExecutor<'_>, import_id: Uuid) ->
     .await
 }
 
-/// `(job, status, object key)`, in creation order.
-pub async fn job_keys(executor: impl PgExecutor<'_>, import_id: Uuid) -> sqlx::Result<Vec<(Uuid, VisionJobStatus, String)>> {
-    sqlx::query_as("SELECT id, status, object_key FROM vision_job WHERE import_id = $1 ORDER BY created_at, ctid")
-            .bind(import_id)
-            .fetch_all(executor)
-            .await
+pub struct JobKey {
+    pub id: Uuid,
+    pub status: VisionJobStatus,
+    pub object_key: String,
+}
+
+pub async fn job_keys(executor: impl PgExecutor<'_>, import_id: Uuid) -> sqlx::Result<Vec<JobKey>> {
+    sqlx::query_as!(
+        JobKey,
+        r#"SELECT id, status, object_key FROM vision_job WHERE import_id = $1 ORDER BY created_at, ctid"#,
+        import_id
+    )
+    .fetch_all(executor)
+    .await
 }
 
 pub async fn predictions_of_jobs(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<PredictionRow>> {

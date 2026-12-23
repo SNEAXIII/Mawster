@@ -88,7 +88,7 @@ pub struct WarnsQuery {
 pub use crate::dto::moderation_dto::{MuteResponse, NoteReportResponse, ReportsQuery, WarnResponse};
 
 
-pub async fn active_mute(pool: &PgPool, user_id: Uuid) -> sqlx::Result<Option<(String, Option<DateTime<Utc>>)>> {
+pub async fn active_mute(pool: &PgPool, user_id: Uuid) -> sqlx::Result<Option<repo::ActiveMute>> {
     repo::active_mute(pool, user_id).await
 }
 
@@ -134,15 +134,15 @@ pub async fn upsert_note(pool: &PgPool, war: &War, bg: i32, node: i32, content: 
     };
     repo::insert_revision(&mut *tx, id, content, account).await?;
     tx.commit().await?;
-    let (updated_at, pseudo) = repo::note_stamp(pool, id, account).await?;
+    let stamp = repo::note_stamp(pool, id, account).await?;
     Ok(WarFightNoteResponse {
         battlegroup: bg,
         node_number: node,
         id,
         war_id: war.id,
         content: content.to_owned(),
-        updated_by_pseudo: Some(pseudo),
-        updated_at,
+        updated_by_pseudo: Some(stamp.game_pseudo),
+        updated_at: stamp.updated_at,
     })
 }
 
@@ -179,11 +179,11 @@ pub async fn report_note(pool: &PgPool, note_id: Uuid, user_id: Uuid, reason: Op
     if already {
         return Err(conflict("You already reported this note"));
     }
-    let (id, created_at) = repo::insert_report(pool, note_id, account, reason).await?;
+    let report = repo::insert_report(pool, note_id, account, reason).await?;
     Ok(NoteReportResponse {
         battlegroup: note.battlegroup,
         node_number: note.node_number,
-        id,
+        id: report.id,
         note_id: note.id,
         alliance_id: note.alliance_id,
         alliance_name: None,
@@ -192,7 +192,7 @@ pub async fn report_note(pool: &PgPool, note_id: Uuid, user_id: Uuid, reason: Op
         reporter_pseudo: None,
         reason: reason.map(str::to_owned),
         status: NoteReportStatus::Pending,
-        created_at,
+        created_at: report.created_at,
     })
 }
 
@@ -314,7 +314,7 @@ pub async fn my_moderation(pool: &PgPool, user_id: Uuid) -> ApiResult<MyModerati
     let mute = active_mute(pool, user_id).await?;
     let warns = warns(pool, Some(user_id)).await?;
     Ok(MyModerationResponse {
-        mute: mute.map(|(reason, expires_at)| MyMuteInfo { reason, expires_at }),
+        mute: mute.map(|m| MyMuteInfo { reason: m.reason, expires_at: m.expires_at }),
         warns: warns.into_iter().map(|w| MyWarnInfo { reason: w.reason, created_at: w.created_at }).collect(),
     })
 }

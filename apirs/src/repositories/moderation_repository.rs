@@ -7,10 +7,17 @@ use uuid::Uuid;
 use crate::dto::moderation_dto::{MuteResponse, NoteReportResponse, ReportsQuery, WarnResponse};
 use crate::enums::game::NoteReportStatus;
 
-/// `(reason, expires_at)` of the user's active mute.
-pub async fn active_mute(executor: impl PgExecutor<'_>, user_id: Uuid) -> sqlx::Result<Option<(String, Option<DateTime<Utc>>)>> {
-    sqlx::query_as(r#"SELECT reason, expires_at FROM user_mute WHERE user_id = $1 AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > now()) LIMIT 1"#)
-    .bind(user_id)
+pub struct ActiveMute {
+    pub reason: String,
+    pub expires_at: Option<DateTime<Utc>>,
+}
+
+pub async fn active_mute(executor: impl PgExecutor<'_>, user_id: Uuid) -> sqlx::Result<Option<ActiveMute>> {
+    sqlx::query_as!(
+        ActiveMute,
+        r#"SELECT reason, expires_at FROM user_mute WHERE user_id = $1 AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > now()) LIMIT 1"#,
+        user_id
+    )
     .fetch_optional(executor)
     .await
 }
@@ -94,12 +101,20 @@ pub async fn insert_revision(executor: impl PgExecutor<'_>, id: Uuid, content: &
     Ok(())
 }
 
-/// `(updated_at, editor's pseudo)`.
-pub async fn note_stamp(executor: impl PgExecutor<'_>, id: Uuid, account: Uuid) -> sqlx::Result<(DateTime<Utc>, String)> {
-    sqlx::query_as(
-        "SELECT n.updated_at, g.game_pseudo FROM war_fight_note n JOIN game_account g ON g.id = $2 WHERE n.id = $1",
+pub struct NoteStamp {
+    pub updated_at: DateTime<Utc>,
+    pub game_pseudo: String,
+}
+
+pub async fn note_stamp(executor: impl PgExecutor<'_>, id: Uuid, account: Uuid) -> sqlx::Result<NoteStamp> {
+    sqlx::query_as!(
+        NoteStamp,
+        r#"SELECT n.updated_at, g.game_pseudo FROM war_fight_note n JOIN game_account g ON g.id = $2 WHERE n.id = $1"#,
+        id,
+        account
     )
-    .bind(id).bind(account).fetch_one(executor).await
+    .fetch_one(executor)
+    .await
 }
 
 pub async fn live_node_note(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32, node: i32) -> sqlx::Result<Option<NodeNote>> {
@@ -175,12 +190,22 @@ pub async fn has_pending_report(executor: impl PgExecutor<'_>, note_id: Uuid, ac
     ).fetch_one(executor).await
 }
 
-pub async fn insert_report(executor: impl PgExecutor<'_>, note_id: Uuid, account: Uuid, reason: Option<&str>) -> sqlx::Result<(Uuid, DateTime<Utc>)> {
-    sqlx::query_as(
-        "INSERT INTO note_report (id, created_at, note_id, reporter_game_account_id, reason, status) \
-         VALUES ($1, now(), $2, $3, $4, 'PENDING') RETURNING id, created_at",
+pub struct InsertedReport {
+    pub id: Uuid,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn insert_report(executor: impl PgExecutor<'_>, note_id: Uuid, account: Uuid, reason: Option<&str>) -> sqlx::Result<InsertedReport> {
+    sqlx::query_as!(
+        InsertedReport,
+        r#"INSERT INTO note_report (id, created_at, note_id, reporter_game_account_id, reason, status) VALUES ($1, now(), $2, $3, $4, 'PENDING') RETURNING id, created_at"#,
+        Uuid::now_v7(),
+        note_id,
+        account,
+        reason
     )
-    .bind(Uuid::now_v7()).bind(note_id).bind(account).bind(reason).fetch_one(executor).await
+    .fetch_one(executor)
+    .await
 }
 
 pub async fn report_note_id(executor: impl PgExecutor<'_>, report_id: Uuid) -> sqlx::Result<Option<Uuid>> {

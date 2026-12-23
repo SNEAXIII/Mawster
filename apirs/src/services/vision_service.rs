@@ -514,7 +514,7 @@ pub struct VisionPredictionsResponse {
 
 pub async fn predictions(pool: &PgPool, import: &Import) -> ApiResult<VisionPredictionsResponse> {
     let jobs = repo::job_keys(pool, import.id).await?;
-    let ids: Vec<Uuid> = jobs.iter().map(|j| j.0).collect();
+    let ids: Vec<Uuid> = jobs.iter().map(|j| j.id).collect();
     let mut rows = repo::predictions_of_jobs(pool, &ids).await?;
     let index_of = |job: Uuid| ids.iter().position(|id| *id == job).unwrap_or(usize::MAX);
     rows.sort_by_key(|p| (index_of(p.job_id), p.id));
@@ -537,8 +537,8 @@ pub async fn predictions(pool: &PgPool, import: &Import) -> ApiResult<VisionPred
     // Only DONE jobs: an object that never passed verification may hold anything.
     let screens = jobs
         .iter()
-        .filter(|j| j.1 == VisionJobStatus::Done)
-        .map(|(id, _, key)| (*id, infra::presigned_get_url(BUCKET_VISION, key, SCREEN_URL_TTL_SECONDS)))
+        .filter(|j| j.status == VisionJobStatus::Done)
+        .map(|j| (j.id, infra::presigned_get_url(BUCKET_VISION, &j.object_key, SCREEN_URL_TTL_SECONDS)))
         .collect();
     Ok(VisionPredictionsResponse { import_id: import.id, predictions, screens })
 }

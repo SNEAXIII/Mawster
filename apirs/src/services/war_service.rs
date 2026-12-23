@@ -263,7 +263,7 @@ pub async fn set_opponent_deaths(pool: &PgPool, war_id: Uuid, alliance_id: Uuid,
 pub async fn end(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, body: &WarEndRequest) -> ApiResult<WarResponse> {
     let war = get(pool, war_id, alliance_id).await?;
     assert_open(&war)?;
-    let (elo, tier) = repo::alliance_elo_tier(pool, alliance_id).await?;
+    let repo::EloTier { elo, tier } = repo::alliance_elo_tier(pool, alliance_id).await?;
     let mut tx = pool.begin().await?;
     if war.season_id.is_some() {
         let Some(change) = body.elo_change else {
@@ -308,7 +308,8 @@ pub async fn drop_node_record(tx: &mut PgConnection, placement_id: Uuid) -> sqlx
 
 /// Keep a snapshotted war's record of a node in step with its placement.
 pub async fn sync_node(pool: &PgPool, placement_id: Uuid, refreeze: bool) -> ApiResult<()> {
-    let (war_id, attacker, status) = repo::placement_fight(pool, placement_id).await?;
+    let repo::PlacementFight { war_id, attacker_champion_user_id: attacker, fight_status: status } =
+        repo::placement_fight(pool, placement_id).await?;
     let snapshotted = repo::snapshotted_at(pool, war_id).await?;
     if snapshotted.flatten().is_none() {
         return Ok(());
@@ -440,7 +441,7 @@ pub async fn placement_dtos<S: BuildHasher + Sync>(pool: &PgPool, placements: &[
     .map(|c| (c.id, c))
     .collect();
     let placed_by_ids: Vec<Uuid> = placements.iter().filter_map(|p| p.placed_by_id).collect();
-    let pseudos: HashMap<Uuid, String> = alliance_repository::pseudos(pool, &placed_by_ids).await?.into_iter().collect();
+    let pseudos: HashMap<Uuid, String> = alliance_repository::pseudos(pool, &placed_by_ids).await?.into_iter().map(|p| (p.id, p.game_pseudo)).collect();
     let cu_ids: Vec<Uuid> = placements
         .iter()
         .flat_map(|p| [p.attacker_champion_user_id, p.assist_champion_user_id])
@@ -544,9 +545,9 @@ pub async fn war_defense(pool: &PgPool, war_id: Uuid, battlegroup: i32) -> ApiRe
     let placements = repo::placements_of_bg(pool, war_id, battlegroup).await?;
     let notes = repo::bg_notes(pool, war_id, battlegroup).await?;
     let mut by_node = HashMap::new();
-    for (id, node, content, reports) in notes {
-        let blocked = reports >= AUTO_BLOCK_THRESHOLD;
-        by_node.insert(node, NoteInfo { content: (!blocked).then_some(content), id: Some(id), blocked });
+    for note in notes {
+        let blocked = note.reports >= AUTO_BLOCK_THRESHOLD;
+        by_node.insert(note.node_number, NoteInfo { content: (!blocked).then_some(note.content), id: Some(note.id), blocked });
     }
     let ready = repo::bg_ready(pool, war_id, battlegroup).await?;
     Ok(WarDefenseSummaryResponse {
@@ -563,7 +564,7 @@ pub async fn progress(pool: &PgPool, war_id: Uuid) -> ApiResult<WarProgressRespo
     let war = load(pool, war_id).await?;
     let node_count = for_format(war_format(pool, Some(&war)).await?).node_count;
     let rows = repo::progress(pool, war_id).await?;
-    let totals: HashMap<i32, (i64, i64)> = rows.into_iter().map(|(bg, c, k)| (bg, (c, k))).collect();
+    let totals: HashMap<i32, (i64, i64)> = rows.into_iter().map(|r| (r.battlegroup, (r.fought, r.kos))).collect();
     let battlegroups: Vec<WarBgProgressResponse> = (1..=3)
         .map(|bg| {
             let (completed, ko_count) = totals.get(&bg).copied().unwrap_or_default();
@@ -650,12 +651,12 @@ pub async fn clear_unfinished_attackers(pool: &PgPool, war: &War, battlegroup: i
         return Ok(0);
     }
     let mut tx = pool.begin().await?;
-    let ids: Vec<Uuid> = rows.iter().map(|r| r.0).collect();
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
     repo::detach_attacks(&mut *tx, &ids).await?;
-    for (_, _, cu) in &rows {
-        cleanup_attacker_associations(&mut tx, war.id, battlegroup, None, Some(*cu)).await?;
+    for row in &rows {
+        cleanup_attacker_associations(&mut tx, war.id, battlegroup, None, Some(row.attacker_champion_user_id)).await?;
     }
-    let nodes: Vec<i32> = rows.iter().map(|r| r.1).collect();
+    let nodes: Vec<i32> = rows.iter().map(|r| r.node_number).collect();
     repo::delete_prefights_on(&mut *tx, war.id, battlegroup, &nodes).await?;
     tx.commit().await?;
     for id in &ids {

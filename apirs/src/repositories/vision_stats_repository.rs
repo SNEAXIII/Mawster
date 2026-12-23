@@ -35,34 +35,55 @@ pub async fn nth_lowest_confidence(executor: impl PgExecutor<'_>, offset: i64) -
         .await
 }
 
-/// `(status, imports, screens)` since `start`.
-pub async fn imports_by_status(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Vec<(VisionImportStatus, i64, i64)>> {
-    sqlx::query_as(r#"SELECT status, count(id), coalesce(sum(screens_total), 0)::bigint FROM vision_import WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY status"#)
-    .bind(start)
+pub struct ImportStatusCount {
+    pub status: VisionImportStatus,
+    pub imports: i64,
+    pub screens: i64,
+}
+
+pub async fn imports_by_status(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Vec<ImportStatusCount>> {
+    sqlx::query_as!(
+        ImportStatusCount,
+        r#"SELECT status, count(id) AS "imports!", coalesce(sum(screens_total), 0)::bigint AS "screens!" FROM vision_import WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY status"#,
+        start
+    )
     .fetch_all(executor)
     .await
 }
 
-/// `(status, jobs, jobs with missing cells, missing cells)` since `start`.
-pub async fn jobs_by_status(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Vec<(VisionJobStatus, i64, i64, i64)>> {
-    sqlx::query_as(r#"SELECT status, count(id), coalesce(sum(CASE WHEN missing_cells > 0 THEN 1 ELSE 0 END), 0)::bigint, coalesce(sum(missing_cells), 0)::bigint FROM vision_job WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY status"#)
-    .bind(start)
+pub struct JobStatusCount {
+    pub status: VisionJobStatus,
+    pub jobs: i64,
+    pub incomplete: i64,
+    pub missing: i64,
+}
+
+pub async fn jobs_by_status(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Vec<JobStatusCount>> {
+    sqlx::query_as!(
+        JobStatusCount,
+        r#"SELECT status, count(id) AS "jobs!", coalesce(sum(CASE WHEN missing_cells > 0 THEN 1 ELSE 0 END), 0)::bigint AS "incomplete!", coalesce(sum(missing_cells), 0)::bigint AS "missing!" FROM vision_job WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY status"#,
+        start
+    )
     .fetch_all(executor)
     .await
 }
 
-/// `(count, avg, min, at or under threshold)` of the predictions since `start`.
-pub async fn prediction_summary(executor: impl PgExecutor<'_>, start: Since, threshold: Option<f64>) -> sqlx::Result<(i64, Option<f64>, Option<f64>, i64)> {
-    sqlx::query_as(
-            "SELECT count(p.id), avg(p.confidence), min(p.confidence), \
-             coalesce(sum(CASE WHEN p.confidence <= $2 THEN 1 ELSE 0 END), 0)::bigint \
-             FROM vision_prediction p JOIN vision_job j ON j.id = p.job_id \
-             WHERE ($1::timestamptz IS NULL OR j.created_at >= $1)",
-        )
-        .bind(start)
-        .bind(threshold)
-        .fetch_one(executor)
-        .await
+pub struct PredictionSummary {
+    pub predictions: i64,
+    pub mean: Option<f64>,
+    pub lowest: Option<f64>,
+    pub low: i64,
+}
+
+pub async fn prediction_summary(executor: impl PgExecutor<'_>, start: Since, threshold: Option<f64>) -> sqlx::Result<PredictionSummary> {
+    sqlx::query_as!(
+        PredictionSummary,
+        r#"SELECT count(p.id) AS "predictions!", avg(p.confidence) AS mean, min(p.confidence) AS lowest, coalesce(sum(CASE WHEN p.confidence <= $2 THEN 1 ELSE 0 END), 0)::bigint AS "low!" FROM vision_prediction p JOIN vision_job j ON j.id = p.job_id WHERE ($1::timestamptz IS NULL OR j.created_at >= $1)"#,
+        start,
+        threshold
+    )
+    .fetch_one(executor)
+    .await
 }
 
 pub async fn avg_import_min_confidence(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Option<f64>> {
@@ -75,13 +96,17 @@ pub async fn avg_import_min_confidence(executor: impl PgExecutor<'_>, start: Sin
     .await
 }
 
-/// `(users, game accounts)` that imported since `start`.
-pub async fn distinct_importers(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<(i64, i64)> {
-    sqlx::query_as(
-        "SELECT count(DISTINCT g.user_id), count(DISTINCT i.game_account_id) FROM vision_import i \
-         JOIN game_account g ON g.id = i.game_account_id WHERE ($1::timestamptz IS NULL OR i.created_at >= $1)",
+pub struct ImporterCounts {
+    pub users: i64,
+    pub accounts: i64,
+}
+
+pub async fn distinct_importers(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<ImporterCounts> {
+    sqlx::query_as!(
+        ImporterCounts,
+        r#"SELECT count(DISTINCT g.user_id) AS "users!", count(DISTINCT i.game_account_id) AS "accounts!" FROM vision_import i JOIN game_account g ON g.id = i.game_account_id WHERE ($1::timestamptz IS NULL OR i.created_at >= $1)"#,
+        start
     )
-    .bind(start)
     .fetch_one(executor)
     .await
 }
@@ -90,10 +115,19 @@ pub async fn import_count(executor: impl PgExecutor<'_>) -> sqlx::Result<i64> {
     sqlx::query_scalar!(r#"SELECT count(id) AS "value!" FROM vision_import"#).fetch_one(executor).await
 }
 
-/// `(day, imports, screens, confirmed)` per UTC day since `start`.
-pub async fn daily(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Vec<(NaiveDate, i64, i64, i64)>> {
-    sqlx::query_as(r#"SELECT (created_at AT TIME ZONE 'UTC')::date AS day, count(id), coalesce(sum(screens_total), 0)::bigint, coalesce(sum(CASE WHEN status = 'CONFIRMED' THEN 1 ELSE 0 END), 0)::bigint FROM vision_import WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY day ORDER BY day"#)
-    .bind(start)
+pub struct DailyImports {
+    pub day: NaiveDate,
+    pub imports: i64,
+    pub screens: i64,
+    pub confirmed: i64,
+}
+
+pub async fn daily(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Vec<DailyImports>> {
+    sqlx::query_as!(
+        DailyImports,
+        r#"SELECT (created_at AT TIME ZONE 'UTC')::date AS "day!", count(id) AS "imports!", coalesce(sum(screens_total), 0)::bigint AS "screens!", coalesce(sum(CASE WHEN status = 'CONFIRMED' THEN 1 ELSE 0 END), 0)::bigint AS "confirmed!" FROM vision_import WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY 1 ORDER BY 1"#,
+        start
+    )
     .fetch_all(executor)
     .await
 }
@@ -155,22 +189,33 @@ pub async fn importers(executor: impl PgExecutor<'_>, start: Since, q: &UsersQue
     .await
 }
 
-/// `(user, pseudo)` of every account, deleted ones included.
-pub async fn pseudos_of_users(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<(Uuid, String)>> {
-    sqlx::query_as("SELECT user_id, game_pseudo FROM game_account WHERE user_id = ANY($1) ORDER BY game_pseudo")
-            .bind(ids)
-            .fetch_all(executor)
-            .await
+pub struct UserPseudo {
+    pub user_id: Uuid,
+    pub game_pseudo: String,
 }
 
-pub async fn predictions_per_user(executor: impl PgExecutor<'_>, ids: &[Uuid], start: Since) -> sqlx::Result<Vec<(Uuid, i64)>> {
-    sqlx::query_as::<_, (Uuid, i64)>(
-        "SELECT g.user_id, count(p.id) FROM vision_prediction p JOIN vision_job j ON j.id = p.job_id \
-         JOIN vision_import i ON i.id = j.import_id JOIN game_account g ON g.id = i.game_account_id \
-         WHERE g.user_id = ANY($1) AND ($2::timestamptz IS NULL OR i.created_at >= $2) GROUP BY g.user_id",
+pub async fn pseudos_of_users(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<UserPseudo>> {
+    sqlx::query_as!(
+        UserPseudo,
+        r#"SELECT user_id, game_pseudo FROM game_account WHERE user_id = ANY($1) ORDER BY game_pseudo"#,
+        ids
     )
-    .bind(ids)
-    .bind(start)
+    .fetch_all(executor)
+    .await
+}
+
+pub struct UserPredictions {
+    pub user_id: Uuid,
+    pub predictions: i64,
+}
+
+pub async fn predictions_per_user(executor: impl PgExecutor<'_>, ids: &[Uuid], start: Since) -> sqlx::Result<Vec<UserPredictions>> {
+    sqlx::query_as!(
+        UserPredictions,
+        r#"SELECT g.user_id, count(p.id) AS "predictions!" FROM vision_prediction p JOIN vision_job j ON j.id = p.job_id JOIN vision_import i ON i.id = j.import_id JOIN game_account g ON g.id = i.game_account_id WHERE g.user_id = ANY($1) AND ($2::timestamptz IS NULL OR i.created_at >= $2) GROUP BY g.user_id"#,
+        ids,
+        start
+    )
     .fetch_all(executor)
     .await
 }
@@ -214,22 +259,33 @@ pub async fn imports_page(executor: impl PgExecutor<'_>, start: Since, q: &Impor
     .await
 }
 
-/// `(import, failed jobs, missing cells)`.
-pub async fn job_rollups(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<(Uuid, i64, i64)>> {
-    sqlx::query_as::<_, (Uuid, i64, i64)>(
-        "SELECT import_id, coalesce(sum(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END), 0)::bigint, \
-         coalesce(sum(missing_cells), 0)::bigint FROM vision_job WHERE import_id = ANY($1) GROUP BY import_id",
+pub struct JobRollup {
+    pub import_id: Uuid,
+    pub failed: i64,
+    pub missing: i64,
+}
+
+pub async fn job_rollups(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<JobRollup>> {
+    sqlx::query_as!(
+        JobRollup,
+        r#"SELECT import_id, coalesce(sum(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END), 0)::bigint AS "failed!", coalesce(sum(missing_cells), 0)::bigint AS "missing!" FROM vision_job WHERE import_id = ANY($1) GROUP BY import_id"#,
+        ids
     )
-    .bind(ids)
     .fetch_all(executor)
     .await
 }
 
-/// `(import_id, predictions, min, avg, low-confidence count)`.
-pub type Rollup = (Uuid, i64, Option<f64>, Option<f64>, i64);
+pub struct Rollup {
+    pub import_id: Uuid,
+    pub predictions: i64,
+    pub lowest: Option<f64>,
+    pub mean: Option<f64>,
+    pub low: i64,
+}
 
 pub async fn prediction_rollups(executor: impl PgExecutor<'_>, ids: &[Uuid], threshold: Option<f64>) -> sqlx::Result<Vec<Rollup>> {
-    let rows = sqlx::query!(
+    sqlx::query_as!(
+        Rollup,
         r#"SELECT j.import_id, count(p.id) AS "predictions!", min(p.confidence) AS lowest, avg(p.confidence) AS mean,
            coalesce(sum(CASE WHEN p.confidence <= $2 THEN 1 ELSE 0 END), 0)::bigint AS "low!"
            FROM vision_job j JOIN vision_prediction p ON p.job_id = j.id WHERE j.import_id = ANY($1) GROUP BY j.import_id"#,
@@ -237,6 +293,5 @@ pub async fn prediction_rollups(executor: impl PgExecutor<'_>, ids: &[Uuid], thr
         threshold
     )
     .fetch_all(executor)
-    .await?;
-    Ok(rows.into_iter().map(|r| (r.import_id, r.predictions, r.lowest, r.mean, r.low)).collect())
+    .await
 }

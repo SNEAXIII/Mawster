@@ -6,6 +6,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use uuid::Uuid;
+
+use crate::models::game_account_model::AccountPseudo;
 use validator::{Validate, ValidationError};
 
 use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat};
@@ -166,14 +168,14 @@ async fn provider_nodes_by_account(pool: &PgPool, war_id: Uuid, bg: i32) -> sqlx
 async fn taken_attackers(pool: &PgPool, war_id: Uuid, bg: i32, exclude_node: Option<i32>) -> sqlx::Result<HashMap<Uuid, HashSet<Uuid>>> {
     let mut taken: HashMap<Uuid, HashSet<Uuid>> = HashMap::new();
     let nodes = repo::attacks(pool, war_id, bg).await?;
-    for (account, cu, node) in nodes {
-        if Some(node) != exclude_node {
-            taken.entry(account).or_default().insert(cu);
+    for attack in nodes {
+        if Some(attack.node_number) != exclude_node {
+            taken.entry(attack.game_account_id).or_default().insert(attack.attacker_champion_user_id);
         }
     }
     for rows in [repo::synergy_slots(pool, war_id, bg).await?, repo::prefight_slots(pool, war_id, bg).await?] {
-        for (account, slot) in rows {
-            taken.entry(account).or_default().insert(slot);
+        for row in rows {
+            taken.entry(row.game_account_id).or_default().insert(row.slot);
         }
     }
     Ok(taken)
@@ -283,10 +285,10 @@ pub async fn available_attackers(pool: &PgPool, alliance_id: Uuid, bg: i32, war:
     let attacked = if q.node_number.is_some() { nodes_by_account(pool, war.id, bg, "attacker").await? } else { HashMap::new() };
     let providing = if q.assist_node_number.is_some() { provider_nodes_by_account(pool, war.id, bg).await? } else { HashMap::new() };
     let saga = roster_service::current_saga(pool).await?;
-    let ids: Vec<Uuid> = members.iter().map(|m| m.0).collect();
+    let ids: Vec<Uuid> = members.iter().map(|m| m.id).collect();
     let roster = repo::attacker_copies(pool, &ids).await?;
     let mut out = Vec::new();
-    for (account, pseudo) in &members {
+    for AccountPseudo { id: account, game_pseudo: pseudo } in &members {
         let used = taken.get(account).cloned().unwrap_or_default();
         let full = i64::try_from(used.len()).unwrap_or(i64::MAX) >= params.max_attackers_per_member;
         if let Some(node) = q.node_number {
@@ -644,13 +646,13 @@ async fn entry_dtos(pool: &PgPool, rows: Vec<Entry>, alliance_id: Uuid, war: &Wa
         let accounts: Vec<Uuid> = keys.iter().map(|k| k.0).collect();
         let champions: Vec<Uuid> = keys.iter().map(|k| k.1).collect();
         let copies = repo::copies_among(pool, &accounts, &champions).await?;
-        for (cu, account, champion) in copies {
-            let key = (account, champion);
+        for copy in copies {
+            let key = (copy.game_account_id, copy.champion_id);
             match reasons.get(&key) {
                 None | Some(UnrecordedReason::RecordedCopyFree) => continue,
                 _ => {}
             }
-            reasons.insert(key, if on_defense.contains(&cu) { UnrecordedReason::OnDefense } else { UnrecordedReason::RecordedCopyFree });
+            reasons.insert(key, if on_defense.contains(&copy.id) { UnrecordedReason::OnDefense } else { UnrecordedReason::RecordedCopyFree });
         }
     }
     Ok(rows

@@ -44,11 +44,19 @@ pub async fn log_login(executor: impl PgExecutor<'_>, user_id: Uuid) -> sqlx::Re
     Ok(())
 }
 
-pub async fn champion_ids_by_name(executor: impl PgExecutor<'_>, names: &[String]) -> sqlx::Result<Vec<(String, Uuid)>> {
-    sqlx::query_as("SELECT name, id FROM champion WHERE name = ANY($1)")
-        .bind(names)
-        .fetch_all(executor)
-        .await
+pub struct ChampionId {
+    pub name: String,
+    pub id: Uuid,
+}
+
+pub async fn champion_ids_by_name(executor: impl PgExecutor<'_>, names: &[String]) -> sqlx::Result<Vec<ChampionId>> {
+    sqlx::query_as!(
+        ChampionId,
+        r#"SELECT name, id FROM champion WHERE name = ANY($1)"#,
+        names
+    )
+    .fetch_all(executor)
+    .await
 }
 
 /// An ended, snapshotted war to hang seeded fight records on.

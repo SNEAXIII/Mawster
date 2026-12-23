@@ -47,7 +47,7 @@ pub async fn find<'e>(executor: impl PgExecutor<'e>, id: Uuid) -> sqlx::Result<O
 /// `{champion_id: (attacker, defender)}` for the current (non-ended) season.
 pub async fn current_saga(pool: &PgPool) -> sqlx::Result<HashMap<Uuid, (bool, bool)>> {
     let rows = repo::current_saga_roles(pool).await?;
-    Ok(rows.into_iter().map(|(id, a, d)| (id, (a, d))).collect())
+    Ok(rows.into_iter().map(|r| (r.champion_id, (r.is_saga_attacker, r.is_saga_defender))).collect())
 }
 
 use crate::repositories::roster_repository::RosterFields as Fields;
@@ -97,8 +97,8 @@ pub async fn bulk_add(
     let mut tx = pool.begin().await?;
     let existing = repo::entries_of_account(&mut *tx, game_account_id).await?;
     let mut roster: HashMap<(Uuid, i32), Uuid> = HashMap::new();
-    for (id, champion_id, stars) in existing {
-        roster.entry((champion_id, stars)).or_insert(id);
+    for entry in existing {
+        roster.entry((entry.champion_id, entry.stars)).or_insert(entry.id);
     }
 
     let mut ids = Vec::new();
@@ -242,15 +242,15 @@ pub async fn create_upgrade_request(
     }
     let mut tx = pool.begin().await?;
     let pending = repo::pending_targets(&mut *tx, champion_user_id).await?;
-    if let Some(((primary, _, _), duplicates)) = pending.split_first() {
-        if pending.iter().any(|&(_, s, r)| (s, r) == (stars, rank)) {
+    if let Some((primary, duplicates)) = pending.split_first() {
+        if pending.iter().any(|p| (p.requested_stars, p.requested_rank) == (stars, rank)) {
             return Err(conflict("An upgrade request for this rarity already exists"));
         }
-        repo::retarget_upgrade(&mut *tx, *primary, stars, rank, requester).await?;
-        let stale: Vec<Uuid> = duplicates.iter().map(|&(id, _, _)| id).collect();
+        repo::retarget_upgrade(&mut *tx, primary.id, stars, rank, requester).await?;
+        let stale: Vec<Uuid> = duplicates.iter().map(|d| d.id).collect();
         repo::delete_upgrades(&mut *tx, &stale).await?;
         tx.commit().await?;
-        return Ok(*primary);
+        return Ok(primary.id);
     }
     let id = Uuid::now_v7();
     repo::insert_upgrade(&mut *tx, id, champion_user_id, requester, stars, rank).await?;
@@ -276,9 +276,9 @@ pub async fn request_upgrade(pool: &PgPool, user_id: Uuid, champion_user_id: Uui
     }
     let requester = target
         .alliance_id
-        .and_then(|alliance_id| mine.iter().find(|(_, a)| *a == Some(alliance_id)))
+        .and_then(|alliance_id| mine.iter().find(|a| a.alliance_id == Some(alliance_id)))
         .or_else(|| mine.first())
-        .map(|(id, _)| *id)
+        .map(|a| a.id)
         .ok_or_else(|| bad_request("No game account found"))?;
     create_upgrade_request(pool, champion_user_id, requester, requested_rarity).await
 }

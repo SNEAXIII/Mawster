@@ -94,10 +94,14 @@ pub async fn deleted_at(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result
     sqlx::query_scalar!("SELECT deleted_at FROM \"user\" WHERE id = $1", id).fetch_optional(executor).await
 }
 
-/// `(war, snapshotted_at)` of every ended war.
-pub async fn ended_wars(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<(Uuid, Option<DateTime<Utc>>)>> {
-    let rows = sqlx::query!("SELECT id, snapshotted_at FROM war WHERE status = 'ENDED' ORDER BY ctid").fetch_all(executor).await?;
-    Ok(rows.into_iter().map(|r| (r.id, r.snapshotted_at)).collect())
+pub struct EndedWar {
+    pub id: Uuid,
+    pub snapshotted_at: Option<DateTime<Utc>>,
+}
+
+pub async fn ended_wars(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<EndedWar>> {
+    sqlx::query_as!(
+        EndedWar,"SELECT id, snapshotted_at FROM war WHERE status = 'ENDED' ORDER BY ctid").fetch_all(executor).await
 }
 
 pub async fn snapshot_stats(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<AllianceSnapshotStatResponse>> {
@@ -116,9 +120,15 @@ pub async fn zone_is_known(executor: impl PgExecutor<'_>, tz: &str) -> bool {
     sqlx::query_scalar!("SELECT now() AT TIME ZONE $1", tz).fetch_one(executor).await.is_ok()
 }
 
-/// `(user, local time, kind)` of the login events since `start`, in zone `tz`.
-pub async fn login_events(executor: impl PgExecutor<'_>, tz: &str, start: Option<DateTime<Utc>>, kind: Option<LoginEventKind>) -> sqlx::Result<Vec<(Uuid, NaiveDateTime, LoginEventKind)>> {
-    let rows = sqlx::query!(
+pub struct LoginEvent {
+    pub user_id: Uuid,
+    pub local: NaiveDateTime,
+    pub kind: LoginEventKind,
+}
+
+pub async fn login_events(executor: impl PgExecutor<'_>, tz: &str, start: Option<DateTime<Utc>>, kind: Option<LoginEventKind>) -> sqlx::Result<Vec<LoginEvent>> {
+    sqlx::query_as!(
+        LoginEvent,
         r#"SELECT user_id, date_connexion AT TIME ZONE $1 AS "local!", kind AS "kind: LoginEventKind" FROM login_log
            WHERE ($2::timestamptz IS NULL OR date_connexion >= $2) AND ($3::logineventkind IS NULL OR kind = $3)"#,
         tz,
@@ -126,8 +136,7 @@ pub async fn login_events(executor: impl PgExecutor<'_>, tz: &str, start: Option
         kind as Option<LoginEventKind>
     )
     .fetch_all(executor)
-    .await?;
-    Ok(rows.into_iter().map(|r| (r.user_id, r.local, r.kind)).collect())
+    .await
 }
 
 pub async fn local_time(executor: impl PgExecutor<'_>, at: DateTime<Utc>, tz: &str) -> sqlx::Result<NaiveDateTime> {
@@ -203,10 +212,15 @@ pub async fn audit_page(executor: impl PgExecutor<'_>, routes: Option<&[String]>
     sql.build_query_as().fetch_all(executor).await
 }
 
-/// `(id, login)` of every user in the audit log.
-pub async fn audited_accounts(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<(Uuid, String)>> {
-    sqlx::query_as(
-        "SELECT DISTINCT u.id, u.login FROM \"user\" u JOIN admin_audit_entry e ON e.user_id = u.id ORDER BY u.login",
+pub struct AuditedAccount {
+    pub id: Uuid,
+    pub login: String,
+}
+
+pub async fn audited_accounts(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<AuditedAccount>> {
+    sqlx::query_as!(
+        AuditedAccount,
+        r#"SELECT DISTINCT u.id, u.login FROM "user" u JOIN admin_audit_entry e ON e.user_id = u.id ORDER BY u.login"#
     )
     .fetch_all(executor)
     .await

@@ -23,3 +23,9 @@ pub struct Mastery {
     pub max_value: i32,
     pub order: i32,
 }
+
+/// An account's id and in-game name.
+pub struct AccountPseudo {
+    pub id: Uuid,
+    pub game_pseudo: String,
+}

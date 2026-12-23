@@ -5,6 +5,8 @@ use std::collections::{HashMap, HashSet};
 use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
+use crate::models::game_account_model::AccountPseudo;
+
 use crate::enums::game::SeasonFormat;
 use crate::models::champion_user_model::ChampionUser;
 use crate::models::defense_model::{ChampionFields, Plan, PlanNode, Template, TemplateNode};
@@ -151,13 +153,15 @@ pub async fn active_plan_ids(executor: impl PgExecutor<'_>, alliance_id: Uuid, b
     .collect())
 }
 
-/// `(id, pseudo)` of the alliance members in a battlegroup, heap order.
-pub async fn bg_members(executor: impl PgExecutor<'_>, alliance_id: Uuid, battlegroup: i32) -> sqlx::Result<Vec<(Uuid, String)>> {
-    sqlx::query_as("SELECT id, game_pseudo FROM game_account WHERE alliance_id = $1 AND alliance_group = $2 ORDER BY ctid")
-        .bind(alliance_id)
-        .bind(battlegroup)
-        .fetch_all(executor)
-        .await
+pub async fn bg_members(executor: impl PgExecutor<'_>, alliance_id: Uuid, battlegroup: i32) -> sqlx::Result<Vec<AccountPseudo>> {
+    sqlx::query_as!(
+        AccountPseudo,
+        r#"SELECT id, game_pseudo FROM game_account WHERE alliance_id = $1 AND alliance_group = $2 ORDER BY ctid"#,
+        alliance_id,
+        battlegroup
+    )
+    .fetch_all(executor)
+    .await
 }
 
 /// Without its nodes.

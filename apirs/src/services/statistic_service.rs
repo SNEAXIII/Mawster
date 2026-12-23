@@ -93,7 +93,7 @@ pub async fn season_wars(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, season
     };
     let rows = repo::season_war_deaths(pool, alliance_id, season).await?;
     let mut wars: Vec<SeasonWarStatsResponse> = Vec::new();
-    for (id, opponent_name, win, opponent_deaths, bg, deaths) in rows {
+    for repo::WarDeathsRow { id, opponent_name, win, opponent_deaths, battlegroup: bg, deaths } in rows {
         if !wars.iter().any(|w| w.war_id == id) {
             let war_number = wars.len() + 1;
             wars.push(SeasonWarStatsResponse {
