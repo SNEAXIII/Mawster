@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! Mawster API.
 //!
 //! Exposed as a library so the integration tests can build the exact router the binary serves.
