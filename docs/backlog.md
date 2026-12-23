@@ -1,4 +1,7 @@
 technique:
+    assists en big thing : appliquer la règle « un seul combat par personne » (2e pr, à la suite des ko d'assist)
+        aujourd'hui seul le format regular vérifie où un assistor peut aller
+        supprimer max_fights_per_member dans la même pr : la règle le remplace, en regular les lanes bornent déjà
     mesurer la portabilité des 25 migrations alembic sur postgres (conteneur jetable, upgrade head à vide)
         prérequis à toute décision de bascule — voir adr 0009, tant qu'il n'y a pas de chiffre c'est un avis
     auditer la chaîne jwt : aucune révocation, aucun logout serveur, refresh de 7 jours en prod

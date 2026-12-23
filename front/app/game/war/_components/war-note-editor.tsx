@@ -1,11 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { FiFlag, FiTrash2 } from 'react-icons/fi'
+import { FiFlag } from 'react-icons/fi'
 import { AlertTriangle } from 'lucide-react'
 import { useI18n } from '@/app/i18n'
 import { useWar } from '@/app/contexts/war-context'
 import { useMyModeration } from '@/app/contexts/moderation-context'
+import { ConfirmationDialog } from '@/components/confirmation-dialog'
+import WarNoteDeleteButton from './war-note-delete-button'
 
 interface WarNoteEditorProps {
   nodeNumber: number
@@ -31,6 +33,7 @@ export default function WarNoteEditor({
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [reported, setReported] = useState(false)
+  const [confirmReportOpen, setConfirmReportOpen] = useState(false)
 
   const muteNotice = mute && (
     <div
@@ -55,15 +58,26 @@ export default function WarNoteEditor({
   }
 
   const reportButton = noteId && !noteBlocked && (
-    <button
-      className='flex items-center gap-1 text-[10px] text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
-      data-cy='war-note-report'
-      disabled={reported || !!mute}
-      onClick={onReport}
-    >
-      <FiFlag className='h-3 w-3' />
-      {reported ? t.moderation.reported : t.moderation.report}
-    </button>
+    <>
+      <button
+        className='flex items-center gap-1 text-[10px] text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
+        data-cy='war-note-report'
+        disabled={reported || !!mute}
+        onClick={() => setConfirmReportOpen(true)}
+      >
+        <FiFlag className='h-3 w-3' />
+        {reported ? t.moderation.reported : t.moderation.report}
+      </button>
+      <ConfirmationDialog
+        open={confirmReportOpen}
+        onOpenChange={setConfirmReportOpen}
+        title={t.moderation.reportConfirmTitle}
+        description={t.moderation.reportConfirmDesc}
+        onConfirm={() => void onReport()}
+        confirmText={t.moderation.report}
+        variant='destructive'
+      />
+    </>
   )
 
   const blockedPlaceholder = (
@@ -141,15 +155,12 @@ export default function WarNoteEditor({
         {t.game.war.noteSave}
       </button>
       {note && (
-        <button
-          className='flex items-center justify-center gap-1 w-full text-xs py-1 px-2 rounded bg-destructive/10 text-destructive hover:bg-destructive/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
-          data-cy='war-note-delete'
+        <WarNoteDeleteButton
+          nodeNumber={nodeNumber}
+          note={note}
           disabled={deleting || !!mute}
-          onClick={onDelete}
-        >
-          <FiTrash2 className='h-3 w-3' />
-          {t.game.war.noteDelete}
-        </button>
+          onConfirm={() => void onDelete()}
+        />
       )}
       {reportButton}
     </div>

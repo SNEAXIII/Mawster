@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ConfirmationDialog } from '@/components/confirmation-dialog'
+import { MemberRoleDialog, type RoleAction } from './member-role-dialog'
 import { TextConfirmationDialog } from '@/components/text-confirmation-dialog'
 import {
   Crown,
@@ -60,13 +61,16 @@ export function AllianceMemberActions({
     leave: false,
     transfer_owner: false,
   })
-  const [isPromoteDialogOpen, setIsPromoteDialogOpen] = useState(false)
+  const [pendingRole, setPendingRole] = useState<RoleAction | null>(null)
   const [isExcludeDialogOpen, setIsExcludeDialogOpen] = useState(false)
   const [isLeaveDialogOpen, setIsLeaveDialogOpen] = useState(false)
   const [isTransferDialogOpen, setIsTransferDialogOpen] = useState(false)
 
   const closeDialog: Partial<Record<AllianceMemberAction, () => void>> = {
-    [AllianceMemberAction.PROMOTE]: () => setIsPromoteDialogOpen(false),
+    [AllianceMemberAction.PROMOTE]: () => setPendingRole(null),
+    [AllianceMemberAction.DEMOTE]: () => setPendingRole(null),
+    [AllianceMemberAction.PROMOTE_STRATEGIST]: () => setPendingRole(null),
+    [AllianceMemberAction.DEMOTE_STRATEGIST]: () => setPendingRole(null),
     [AllianceMemberAction.REMOVE]: () => setIsExcludeDialogOpen(false),
     [AllianceMemberAction.LEAVE]: () => setIsLeaveDialogOpen(false),
     [AllianceMemberAction.TRANSFER_OWNER]: () => setIsTransferDialogOpen(false),
@@ -114,7 +118,7 @@ export function AllianceMemberActions({
         <DropdownMenuContent align='end'>
           {canPromote && (
             <DropdownMenuItem
-              onClick={() => setIsPromoteDialogOpen(true)}
+              onClick={() => setPendingRole(AllianceMemberAction.PROMOTE)}
               className='text-primary flex items-center'
               disabled={isLoading.promote}
               data-cy={`promote-officer-${member.game_pseudo}`}
@@ -125,7 +129,7 @@ export function AllianceMemberActions({
           )}
           {canPromoteStrategist && (
             <DropdownMenuItem
-              onClick={() => handleAction(AllianceMemberAction.PROMOTE_STRATEGIST)}
+              onClick={() => setPendingRole(AllianceMemberAction.PROMOTE_STRATEGIST)}
               className='text-sky-500 flex items-center'
               disabled={isLoading.promote_strategist}
               data-cy={`promote-strategist-${member.game_pseudo}`}
@@ -136,7 +140,7 @@ export function AllianceMemberActions({
           )}
           {canDemoteStrategist && (
             <DropdownMenuItem
-              onClick={() => handleAction(AllianceMemberAction.DEMOTE_STRATEGIST)}
+              onClick={() => setPendingRole(AllianceMemberAction.DEMOTE_STRATEGIST)}
               className='text-sky-500/70 flex items-center'
               disabled={isLoading.demote_strategist}
               data-cy={`demote-strategist-${member.game_pseudo}`}
@@ -158,7 +162,7 @@ export function AllianceMemberActions({
           )}
           {canDemote && (
             <DropdownMenuItem
-              onClick={() => handleAction(AllianceMemberAction.DEMOTE)}
+              onClick={() => setPendingRole(AllianceMemberAction.DEMOTE)}
               className='text-amber-500 flex items-center'
               disabled={isLoading.demote}
               data-cy={`demote-officer-${member.game_pseudo}`}
@@ -192,13 +196,12 @@ export function AllianceMemberActions({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <ConfirmationDialog
-        open={isPromoteDialogOpen}
-        onOpenChange={setIsPromoteDialogOpen}
-        title={t.common.confirm}
-        description={t.game.alliances.promoteOfficerConfirm.replace('{pseudo}', member.game_pseudo)}
-        onConfirm={() => handleAction(AllianceMemberAction.PROMOTE)}
-        confirmText={t.game.alliances.promoteOfficer}
+      <MemberRoleDialog
+        action={pendingRole}
+        pseudo={member.game_pseudo}
+        isStrategist={member.is_strategist}
+        onOpenChange={(open) => !open && setPendingRole(null)}
+        onConfirm={(action) => void handleAction(action)}
       />
 
       <ConfirmationDialog

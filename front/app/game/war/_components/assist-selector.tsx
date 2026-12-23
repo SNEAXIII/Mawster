@@ -1,5 +1,6 @@
 'use client'
 
+import { useCallback } from 'react'
 import { useI18n } from '@/app/i18n'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Separator } from '@/components/ui/separator'
@@ -25,7 +26,11 @@ export default function AssistSelectorDialog({
   const { t } = useI18n()
   const { selectedAllianceId, activeWarId, handleAssignAssist, loadAvailableAttackers } = useWar()
 
-  const guardedFetch = selectedAllianceId && activeWarId ? loadAvailableAttackers : null
+  const fetchForNode = useCallback(
+    () => loadAvailableAttackers(undefined, undefined, false, nodeNumber),
+    [loadAvailableAttackers, nodeNumber]
+  )
+  const guardedFetch = selectedAllianceId && activeWarId ? fetchForNode : null
 
   const {
     available,

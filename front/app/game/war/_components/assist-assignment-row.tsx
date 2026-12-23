@@ -7,6 +7,7 @@ import { X, Swords, CheckCircle } from 'lucide-react'
 import type { WarPlacement } from '@/app/services/war'
 import { useWar } from '@/app/contexts/war-context'
 import NodeSlot from './node-slot'
+import AssistKoCounter from './assist-ko-counter'
 
 interface AssistAssignmentRowProps {
   placement: WarPlacement
@@ -21,6 +22,8 @@ export default function AssistAssignmentRow({
 }: Readonly<AssistAssignmentRowProps>) {
   const { t } = useI18n()
   const { handleRemoveAssist, handleToggleCombatCompleted, isMapReadOnly } = useWar()
+  const completeTitle =
+    placement.fight_status === 'completed' ? t.game.war.markCombatUndone : t.game.war.markCombatDone
 
   const label = t.game.war.assist.for.replace('#{node}', String(placement.node_number))
 
@@ -82,26 +85,34 @@ export default function AssistAssignmentRow({
         <div className='text-[10px] font-medium truncate'>{placement.attacker_pseudo}</div>
       </div>
 
+      <AssistKoCounter
+        placement={placement}
+        isFull={isFull}
+        readonly={readonly || isMapReadOnly}
+      />
+
       {!readonly && !isMapReadOnly && (
         <>
           <button
             type='button'
             className={cn(
               'rounded-full flex items-center justify-center flex-shrink-0 transition-colors',
-              placement.is_combat_completed
+              placement.fight_status === 'completed'
                 ? 'bg-red-700/80 hover:bg-red-700 text-white'
                 : 'bg-green-700 text-muted-foreground hover:text-white',
-              btnSize
+              btnSize,
+              'disabled:opacity-40 disabled:cursor-not-allowed'
             )}
+            disabled={placement.fight_status === 'not_done'}
             onClick={() => handleToggleCombatCompleted(placement.node_number)}
             title={
-              placement.is_combat_completed
-                ? t.game.war.markCombatUndone
-                : t.game.war.markCombatDone
+              placement.fight_status === 'not_done'
+                ? t.game.war.markCombatDoneBlockedNotDone
+                : completeTitle
             }
             data-cy={`assist-combat-complete-node-${placement.node_number}`}
           >
-            {placement.is_combat_completed ? (
+            {placement.fight_status === 'completed' ? (
               <X className={cn(iconSize)} />
             ) : (
               <CheckCircle className={cn(iconSize)} />

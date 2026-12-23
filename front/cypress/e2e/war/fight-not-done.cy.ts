@@ -20,6 +20,7 @@ describe('War – Fight Not Done', () => {
   // ── Fight Not Done: toggle ───────────────────────────────────────────────
 
   it('clicking fight-not-done button marks node as not done', behaviour.marksNode);
+  it('cancelling the fight-not-done dialog leaves the node unmarked', behaviour.cancelKeepsNode);
   it('clicking fight-not-done button again unmarks the node', behaviour.unmarksNode);
 
   // Specific to this flag: a completed combat leaves nothing to mark as not done.

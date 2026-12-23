@@ -15,6 +15,15 @@ const GLYPH_MAX_SATURATION: u8 = 60;
 /// Width over height under which the glyph is a 1. Measured on data/real: 1s top at 0.46,
 /// 2s start at 0.74.
 const ONE_MAX_ASPECT: f32 = 0.6;
+/// Wider than this, the glyph has merged with the badge (shots 1017, 1037: 1.4 and up, digits
+/// top at 1.05): its shape says nothing, so it reads as the commonest wide digit, 2.
+const BLOB_MIN_ASPECT: f32 = 1.25;
+/// Between the top bar and the middle bar: empty on the left for a 2 and a 3.
+const UPPER_BAND: (f32, f32) = (0.18, 0.38);
+/// Between the middle bar and the bottom bar: a 2's diagonal, a 3's empty side.
+const LOWER_BAND: (f32, f32) = (0.6, 0.78);
+/// Share of the left third lit above which a band holds a stroke.
+const LEFT_INK: f32 = 0.4;
 
 /// `Some(0)` without a badge, `None` when there is one but its digit is unreadable.
 #[allow(clippy::cast_precision_loss)]
@@ -89,14 +98,44 @@ fn largest_blob(mask: &GrayImage) -> Option<GrayImage> {
     }))
 }
 
-/// A 1 by its narrowness, else a 2.
-// ponytail: any wide glyph reads as 2, so a 3 or 4 badge will be misread. Add them from real
-// game crops once they ship: the 7-segment grid misread real 2s, and 3/4 synthesised from 2s proved nothing.
+/// A 1 by its narrowness; a wide glyph by its left third, empty in both bands for a 3 and only
+/// above the middle bar for a 2. A 4 has no real crop yet: ink above the middle bar reads as unknown.
 #[allow(clippy::cast_precision_loss)]
 fn classify(glyph: &GrayImage) -> Option<u8> {
     let (w, h) = (glyph.width() as f32, glyph.height() as f32);
     if h < 8.0 {
         return None;
     }
-    Some(if w / h < ONE_MAX_ASPECT { 1 } else { 2 })
+    if w / h < ONE_MAX_ASPECT {
+        return Some(1);
+    }
+    if w / h > BLOB_MIN_ASPECT {
+        return Some(2);
+    }
+    if left_ink(glyph, UPPER_BAND) >= LEFT_INK {
+        return None;
+    }
+    Some(if left_ink(glyph, LOWER_BAND) >= LEFT_INK {
+        2
+    } else {
+        3
+    })
+}
+
+/// Share of lit pixels in the glyph's left third, between two fractions of its height.
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
+fn left_ink(glyph: &GrayImage, (top, bottom): (f32, f32)) -> f32 {
+    let h = glyph.height() as f32;
+    let (y0, y1) = ((h * top) as u32, (h * bottom) as u32);
+    let x1 = glyph.width().div_ceil(3);
+    let total = (y1 - y0) * x1;
+    let lit = (y0..y1)
+        .flat_map(|y| (0..x1).map(move |x| (x, y)))
+        .filter(|&(x, y)| glyph.get_pixel(x, y)[0] > 0)
+        .count();
+    lit as f32 / total.max(1) as f32
 }

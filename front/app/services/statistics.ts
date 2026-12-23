@@ -1,6 +1,9 @@
 import type { Perspective } from '@/app/components/statistics/member-champion-chart'
 import { api } from '@/app/services/utils'
 
+// Mirrors NOT_FOUGHT_KOS in api/src/dto/alliance/war/dto_statistic.py.
+export const NOT_FOUGHT_KOS = 3
+
 export interface PlayerSeasonStats {
   id: string
   game_pseudo: string

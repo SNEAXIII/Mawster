@@ -13,6 +13,7 @@ from src.dto.mixins import (
     WarCoords,
 )
 from src.enums.AttackPreference import AttackPreference
+from src.enums.FightStatus import FightStatus
 from src.enums.SeasonFormat import SeasonFormat
 from src.enums.UnrecordedReason import UnrecordedReason
 from src.enums.WarBoost import WarBoost
@@ -117,8 +118,7 @@ class WarPlacementResponse(WarCoords, ChampionRef, SagaRoles):
     note_id: uuid.UUID | None = None
     note_blocked: bool = False
     ko_count: int = 0
-    is_combat_completed: bool = False
-    is_fight_not_done: bool = False
+    fight_status: FightStatus = FightStatus.PENDING
     is_planning_error: bool = False
     war_boost: WarBoost | None = None
     has_defense_boost: bool = False
@@ -146,6 +146,7 @@ class WarPlacementResponse(WarCoords, ChampionRef, SagaRoles):
     assistor_image_url: str | None = None
     assistor_rarity: str | None = None
     assistor_ascension: int | None = None
+    assist_ko_count: int = 0
 
     @model_validator(mode="before")
     @classmethod
@@ -170,8 +171,7 @@ class WarPlacementResponse(WarCoords, ChampionRef, SagaRoles):
             "note_id": getattr(data, "_note_id", None),
             "note_blocked": getattr(data, "_note_blocked", False),
             "ko_count": data.ko_count,
-            "is_combat_completed": data.is_combat_completed,
-            "is_fight_not_done": data.is_fight_not_done,
+            "fight_status": data.fight_status,
             "is_planning_error": data.is_planning_error,
             "war_boost": data.war_boost,
             "has_defense_boost": data.has_defense_boost,
@@ -182,6 +182,7 @@ class WarPlacementResponse(WarCoords, ChampionRef, SagaRoles):
             "attacker_attack_preference": attacker.attack_preference if attacker else None,
             "is_assisted": data.assist_champion_user_id is not None,
             "assistor_champion_user_id": data.assist_champion_user_id,
+            "assist_ko_count": data.assist_ko_count,
             **_champion_user_fields(attacker, "attacker"),
             **_champion_user_fields(data.assist_champion_user, "assistor"),
         }

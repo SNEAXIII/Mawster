@@ -40,11 +40,19 @@ async def get_available_attackers(
     attacker_id: uuid.UUID | None = None,
     node_number: int | None = None,
     include_defense: bool = False,
+    assist_node_number: int | None = None,
 ):
     """List available attackers (BG roster minus defenders). Pass attacker_id to filter to a single member."""
     await AllianceService.require_visitor(session, alliance_id, current_user.id)
     return await WarService.get_available_attackers(
-        session, alliance_id, battlegroup, attacker_id, war, node_number, include_defense
+        session,
+        alliance_id,
+        battlegroup,
+        attacker_id,
+        war,
+        node_number,
+        include_defense,
+        assist_node_number,
     )
 
 
@@ -128,6 +136,28 @@ async def update_war_ko(
     await AllianceService.require_member(session, alliance_id, current_user.id)
     await ClosedWarPolicy.require_map_edit(session, war, current_user.id)
     return await WarService.update_ko(session, war_id, battlegroup, node_number, body.ko_count)
+
+
+@war_attacker_controller.patch(
+    "/{war_id}/bg/{battlegroup}/node/{node_number}/assist/ko",
+    response_model=WarPlacementResponse,
+)
+async def update_war_assist_ko(
+    alliance_id: uuid.UUID,
+    war_id: uuid.UUID,
+    battlegroup: BattlegroupPath,
+    node_number: int,
+    body: WarKoUpdateRequest,
+    session: SessionDep,
+    current_user: CurrentUser,
+    war: WarDep,
+):
+    """Update the assistor's KO count for a war node. All members can update."""
+    await AllianceService.require_member(session, alliance_id, current_user.id)
+    await ClosedWarPolicy.require_map_edit(session, war, current_user.id)
+    return await WarService.update_assist_ko(
+        session, war_id, battlegroup, node_number, body.ko_count
+    )
 
 
 @war_attacker_controller.put(

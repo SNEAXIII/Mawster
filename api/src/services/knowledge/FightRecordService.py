@@ -16,6 +16,7 @@ from src.dto.admin.dto_fight_record import (
 )
 from src.enums.FightRecordSortField import FightRecordSortField
 from src.enums.FightRecordSource import FightRecordSource
+from src.enums.FightStatus import FightStatus
 from src.enums.SeasonFormat import SeasonFormat
 from src.enums.SeasonSelectorType import SeasonSelectorType
 from src.enums.SeasonStatus import SeasonStatus
@@ -59,7 +60,7 @@ class FightRecordService:
             .where(
                 WarDefensePlacement.war_id == war.id,
                 col(WarDefensePlacement.attacker_champion_user_id).isnot(None),
-                col(WarDefensePlacement.is_fight_not_done).is_(False),
+                col(WarDefensePlacement.fight_status) != FightStatus.NOT_DONE,
             )
             .options(selectinload(WarDefensePlacement.attacker_champion_user))
         )
@@ -128,7 +129,10 @@ class FightRecordService:
         war = await session.get(War, placement.war_id)
         if war is None or war.snapshotted_at is None:
             return
-        if placement.attacker_champion_user_id is None or placement.is_fight_not_done:
+        if (
+            placement.attacker_champion_user_id is None
+            or placement.fight_status == FightStatus.NOT_DONE
+        ):
             await cls.drop_node_record(session, placement_id)
             return
         record = await cls._record_for(session, placement_id)
@@ -267,6 +271,7 @@ class FightRecordService:
                         col(ChampionUser.champion_id).label("champion_id"),
                         col(WarDefensePlacement.champion_id).label("defender_champion_id"),
                         col(WarDefensePlacement.ko_count).label("ko_count"),
+                        col(WarDefensePlacement.assist_ko_count).label("assist_ko_count"),
                         col(WarFightRecord.created_at).label("created_at"),
                         col(War.id).label("war_id"),
                         col(WarDefensePlacement.battlegroup).label("battlegroup"),
@@ -335,6 +340,7 @@ class FightRecordService:
                     col(WarFightRecordImport.champion_id).label("champion_id"),
                     col(WarFightRecordImport.defender_champion_id).label("defender_champion_id"),
                     col(WarFightRecordImport.ko_count).label("ko_count"),
+                    literal(0).label("assist_ko_count"),
                     col(WarFightRecordImport.created_at).label("created_at"),
                     null().label("war_id"),
                     null().label("battlegroup"),
@@ -381,7 +387,7 @@ class FightRecordService:
 
         # SORT — all labeled columns are directly accessible on the subquery
         sort_col_map = {
-            "ko_count": base.c.ko_count,
+            "ko_count": base.c.ko_count + base.c.assist_ko_count,
             "tier": base.c.tier,
             "node_number": base.c.node_number,
             "battlegroup": base.c.battlegroup,

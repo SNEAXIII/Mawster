@@ -4,6 +4,7 @@ import pytest
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from src.enums.FightStatus import FightStatus
 from src.enums.WarBoost import WarBoost
 from src.models.war.WarDefensePlacement import WarDefensePlacement
 from src.models.war.WarPrefightAttacker import WarPrefightAttacker
@@ -53,7 +54,8 @@ async def _seed(data) -> dict:
         node10.attacker_champion_user_id = a.id
         node10.assist_champion_user_id = assist.id
         node10.ko_count = 2
-        node10.is_combat_completed = True
+        node10.assist_ko_count = 1
+        node10.fight_status = FightStatus.COMPLETED
         session.add(node10)
         await session.commit()
 
@@ -68,6 +70,7 @@ async def _seed(data) -> dict:
             attacker_champion_user_id=attacker.id,
             assist_champion_user_id=assist.id,
             ko_count=1,
+            assist_ko_count=1,
             war_boost=next(iter(WarBoost)),
             has_defense_boost=True,
             has_power_boost=True,
@@ -131,11 +134,13 @@ class TestClearUnfinishedAttackers:
         assert done.attacker_champion_user_id == data["champion_user"].id
         assert done.assist_champion_user_id is not None
         assert done.ko_count == 2
+        assert done.assist_ko_count == 1
         for number in (11, 12):
             p = nodes[number]
             assert p.attacker_champion_user_id is None
             assert p.assist_champion_user_id is None
             assert p.ko_count == 0
+            assert p.assist_ko_count == 0
             assert p.war_boost is None
             assert not p.has_defense_boost
             assert not p.has_power_boost

@@ -345,6 +345,16 @@
     "image_url": "/static/champions/doctor_doom.webp"
   },
   {
+    "name": "Doctor Doom (Doomsday)",
+    "champion_class": "Science",
+    "image_url": "/static/champions/doctor_doom_doomsday.webp"
+  },
+  {
+    "name": "Doctor Doom (Stellar-Forged)",
+    "champion_class": "Cosmic",
+    "image_url": "/static/champions/doctor_doom_stellar-forged.webp"
+  },
+  {
     "name": "Doctor Octopus",
     "champion_class": "Tech",
     "image_url": "/static/champions/doctor_octopus.webp"

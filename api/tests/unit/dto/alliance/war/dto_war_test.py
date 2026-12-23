@@ -18,6 +18,7 @@ from src.dto.alliance.war.dto_war import (
     WarUpdateRequest,
 )
 from src.enums.AttackPreference import AttackPreference
+from src.enums.FightStatus import FightStatus
 from src.models.Base import utcnow
 
 
@@ -72,8 +73,7 @@ def _make_placement(champion=None, attacker=None, **overrides):
         "placed_by": _ns(game_pseudo="OfficerPlayer"),
         "created_at": datetime(2025, 1, 1, 12, 0, 0, tzinfo=UTC),
         "ko_count": 0,
-        "is_combat_completed": False,
-        "is_fight_not_done": False,
+        "fight_status": FightStatus.PENDING,
         "is_planning_error": False,
         "war_boost": None,
         "has_defense_boost": False,
@@ -83,6 +83,7 @@ def _make_placement(champion=None, attacker=None, **overrides):
         "attacker_champion_user": attacker,
         "assist_champion_user_id": None,
         "assist_champion_user": None,
+        "assist_ko_count": 0,
     }
     defaults.update(overrides)
     return _ns(**defaults)
@@ -230,6 +231,7 @@ class TestWarPlacementResponseDTO:
         assert dto.rarity == "7r3"
         assert dto.ascension == 0
         assert dto.ko_count == 0
+        assert dto.assist_ko_count == 0
         assert dto.is_saga_attacker is False
         assert dto.is_saga_defender is False
         assert dto.placed_by_pseudo == "OfficerPlayer"
@@ -262,7 +264,7 @@ class TestWarPlacementResponseDTO:
     def test_placement_with_attacker(self):
         attacker = _make_attacker()
         defender = _make_champion(is_saga_defender=True)
-        p = _make_placement(champion=defender, attacker=attacker, ko_count=2)
+        p = _make_placement(champion=defender, attacker=attacker, ko_count=2, assist_ko_count=1)
         dto = WarPlacementResponse.model_validate(p)
 
         # Saga flags are no longer sourced from the champion by this validator — they are
@@ -270,6 +272,7 @@ class TestWarPlacementResponseDTO:
         # must leave them at their defaults.
         assert dto.is_saga_defender is False
         assert dto.ko_count == 2
+        assert dto.assist_ko_count == 1
 
         # Attacker fields
         assert dto.attacker_champion_user_id == attacker.id

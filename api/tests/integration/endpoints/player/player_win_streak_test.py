@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from main import app
+from src.enums.FightStatus import FightStatus
 from src.enums.SeasonStatus import SeasonStatus
 from src.enums.WarStatus import WarStatus
 from src.models.war.Season import Season
@@ -63,6 +64,12 @@ async def _fight(data, war, node_number: int, attacker_cu_id=None, **flags):
     )
     await load_objects([placement])
     return placement
+
+
+async def _member_cu(data):
+    await push_user2()
+    member = await push_member(data["alliance"], USER2_ID)
+    return await push_champion_user(member, data["champ"])
 
 
 async def _streak(data, season_id=None) -> int:
@@ -126,7 +133,7 @@ class TestWinStreakFlags:
         data = await _setup()
         war = await _war(data)
         await _fight(data, war, 1)
-        await _fight(data, war, 2, is_fight_not_done=True)
+        await _fight(data, war, 2, fight_status=FightStatus.NOT_DONE)
         await _fight(data, war, 3)
         assert await _streak(data) == 1
 
@@ -150,9 +157,9 @@ class TestWinStreakFlags:
     async def test_combat_completed_flag_changes_nothing(self):
         data = await _setup()
         war = await _war(data)
-        await _fight(data, war, 1, is_combat_completed=True)
-        await _fight(data, war, 2, ko_count=1, is_combat_completed=True)
-        await _fight(data, war, 3, is_combat_completed=False)
+        await _fight(data, war, 1, fight_status=FightStatus.COMPLETED)
+        await _fight(data, war, 2, ko_count=1, fight_status=FightStatus.COMPLETED)
+        await _fight(data, war, 3, fight_status=FightStatus.PENDING)
         assert await _streak(data) == 1
 
 
@@ -187,11 +194,9 @@ class TestWinStreakScope:
         assert await _streak(data) == 1
 
     @pytest.mark.anyio
-    async def test_assist_does_not_count(self):
+    async def test_assist_without_ko_does_not_break_it(self):
         data = await _setup()
-        await push_user2()
-        member = await push_member(data["alliance"], USER2_ID)
-        member_cu = await push_champion_user(member, data["champ"])
+        member_cu = await _member_cu(data)
         war = await _war(data)
         await _fight(data, war, 1)
         await _fight(
@@ -203,6 +208,44 @@ class TestWinStreakScope:
             ko_count=1,
         )
         assert await _streak(data) == 1
+
+    @pytest.mark.anyio
+    async def test_assist_without_ko_does_not_extend_it(self):
+        data = await _setup()
+        member_cu = await _member_cu(data)
+        war = await _war(data)
+        await _fight(data, war, 1, ko_count=1)
+        for node in (2, 3):
+            await _fight(
+                data, war, node, attacker_cu_id=member_cu.id, assist_champion_user_id=data["cu"].id
+            )
+        assert await _streak(data) == 0
+
+    @pytest.mark.anyio
+    async def test_assist_ko_breaks_it(self):
+        data = await _setup()
+        member_cu = await _member_cu(data)
+        war = await _war(data)
+        await _fight(data, war, 1)
+        await _fight(
+            data,
+            war,
+            2,
+            attacker_cu_id=member_cu.id,
+            assist_champion_user_id=data["cu"].id,
+            assist_ko_count=1,
+        )
+        await _fight(data, war, 3)
+        assert await _streak(data) == 1
+
+    @pytest.mark.anyio
+    async def test_assistor_ko_does_not_break_the_attackers_streak(self):
+        data = await _setup()
+        member_cu = await _member_cu(data)
+        war = await _war(data)
+        await _fight(data, war, 1)
+        await _fight(data, war, 2, assist_champion_user_id=member_cu.id, assist_ko_count=2)
+        assert await _streak(data) == 2
 
     @pytest.mark.anyio
     async def test_other_players_kos_do_not_break_it(self):

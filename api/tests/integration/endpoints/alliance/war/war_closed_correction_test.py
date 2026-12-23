@@ -123,6 +123,53 @@ class TestClosedWarMapAccess:
         assert response.status_code == 200
 
 
+async def _setup_closed_war_with_assistor():
+    data = await _setup_closed_war_scenario()
+    assist_champ = await push_champion(name="Deadpool", champion_class="Mutant")
+    assist_cu = await push_champion_user(data["owner"], assist_champ, stars=7, rank=3)
+    async with AsyncSession(sqlite_async_engine) as session:
+        placement = (
+            await session.exec(
+                select(WarDefensePlacement).where(
+                    WarDefensePlacement.war_id == data["war"].id,
+                    WarDefensePlacement.node_number == 10,
+                )
+            )
+        ).one()
+        placement.assist_champion_user_id = assist_cu.id
+        session.add(placement)
+        await session.commit()
+    return data
+
+
+class TestClosedWarAssistKo:
+    @pytest.mark.asyncio
+    async def test_officer_corrects_assist_ko(self):
+        data = await _setup_closed_war_with_assistor()
+        response = await execute_patch_request(
+            f"{data['base']}/bg/1/node/10/assist/ko", payload={"ko_count": 1}, headers=OWNER
+        )
+        assert response.status_code == 200
+        assert response.json()["assist_ko_count"] == 1
+
+    @pytest.mark.asyncio
+    async def test_plain_member_is_read_only(self):
+        data = await _setup_closed_war_with_assistor()
+        response = await execute_patch_request(
+            f"{data['base']}/bg/1/node/10/assist/ko", payload={"ko_count": 1}, headers=MEMBER
+        )
+        assert response.status_code == 403
+
+    @pytest.mark.asyncio
+    async def test_sealed_once_next_season_goes_live(self):
+        data = await _setup_closed_war_with_assistor()
+        await _replace_latest_season(data["season"])
+        response = await execute_patch_request(
+            f"{data['base']}/bg/1/node/10/assist/ko", payload={"ko_count": 1}, headers=OWNER
+        )
+        assert response.status_code == 409
+
+
 async def _record_of_node(war_id, battlegroup: int, node: int) -> WarFightRecord | None:
     async with AsyncSession(sqlite_async_engine) as session:
         return (

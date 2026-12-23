@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDefenderRarity } from '@/app/game/war/_components/use-last-defender-rarity'
+import { MAX_ASCENSION } from '@/app/services/roster'
 
 describe('parseDefenderRarity', () => {
   it.each([
@@ -11,7 +12,7 @@ describe('parseDefenderRarity', () => {
     ],
     [
       'bad ascension → A0',
-      { stars: 7, rank: 5, ascension: 3 },
+      { stars: 7, rank: 5, ascension: MAX_ASCENSION + 1 },
       { stars: 7, rank: 5, ascension: 0 },
     ],
     ['missing fields → default', {}, { stars: 7, rank: 3, ascension: 0 }],

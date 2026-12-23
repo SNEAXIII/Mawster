@@ -99,8 +99,8 @@ export default function WarTab({ onEditClick }: Readonly<{ onEditClick: () => vo
         if (!isMyAttacker && !isMyPrefight) shouldDim = true
       }
       if (!shouldDim && effectiveFilter !== 'all' && p.attacker_champion_user_id) {
-        if (effectiveFilter === 'todo' && p.is_combat_completed) shouldDim = true
-        if (effectiveFilter === 'done' && !p.is_combat_completed) shouldDim = true
+        if (effectiveFilter === 'todo' && p.fight_status === 'completed') shouldDim = true
+        if (effectiveFilter === 'done' && p.fight_status !== 'completed') shouldDim = true
       }
       if (shouldDim) dimmed.add(p.node_number)
     }

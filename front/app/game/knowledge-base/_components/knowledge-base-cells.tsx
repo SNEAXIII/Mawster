@@ -6,6 +6,7 @@ import { getChampionImageUrl, MAX_THUMBNAIL_SIZE } from '@/app/services/champion
 import { shortenChampionName } from '@/app/services/roster'
 import type { FightRecord, SynergyRecord, PrefightRecord } from '@/app/services/fight-records'
 import ChampionPortrait from '@/components/champion-portrait'
+import { ConfirmationDialog } from '@/components/confirmation-dialog'
 import { useExportMode } from '@/app/contexts/export-mode-context'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/app/lib/utils'
@@ -135,6 +136,7 @@ type NoteCellProps = Readonly<{
 export function NoteCell({ record, onReport: reportRecordNote }: NoteCellProps) {
   const { t } = useI18n()
   const [reported, setReported] = useState(false)
+  const [confirmReportOpen, setConfirmReportOpen] = useState(false)
   const hasNote = !record.note_blocked && !!record.note
 
   const onReport = async () => {
@@ -181,15 +183,26 @@ export function NoteCell({ record, onReport: reportRecordNote }: NoteCellProps) 
           )}
           {!record.note_blocked && !hasNote && <span className='text-muted-foreground'>—</span>}
           {record.note_id && !record.note_blocked && (
-            <button
-              className='shrink-0 text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
-              data-cy='kb-note-report'
-              disabled={reported}
-              title={reported ? t.moderation.reported : t.moderation.report}
-              onClick={onReport}
-            >
-              <FiFlag className='h-3.5 w-3.5' />
-            </button>
+            <>
+              <button
+                className='shrink-0 text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
+                data-cy='kb-note-report'
+                disabled={reported}
+                title={reported ? t.moderation.reported : t.moderation.report}
+                onClick={() => setConfirmReportOpen(true)}
+              >
+                <FiFlag className='h-3.5 w-3.5' />
+              </button>
+              <ConfirmationDialog
+                open={confirmReportOpen}
+                onOpenChange={setConfirmReportOpen}
+                title={t.moderation.reportConfirmTitle}
+                description={t.moderation.reportConfirmDesc}
+                onConfirm={() => void onReport()}
+                confirmText={t.moderation.report}
+                variant='destructive'
+              />
+            </>
           )}
         </div>
         {record.note_author && !record.note_blocked && (

@@ -1785,7 +1785,8 @@ export function setupPrefightScenario(
 export function selectCombatFilter(label: string): void {
   cy.getByCy('war-combat-filter').should('be.visible').click();
   cy.get('[role="listbox"]').should('be.visible');
-  cy.contains('[role="option"]', label).should('be.visible').click();
+  // The open Select locks page scroll, so the click's own scroll can leave the option clipped.
+  cy.contains('[role="option"]', label).scrollIntoView().should('be.visible').click();
 }
 
 // ── Generic authed backend call ──────────────────────────────────────────────

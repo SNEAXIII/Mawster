@@ -26,6 +26,7 @@ from faker import Faker
 from sqlmodel import Session, select
 
 from src.enums.AttackPreference import AttackPreference
+from src.enums.FightStatus import FightStatus
 from src.enums.InvitationStatus import InvitationStatus
 from src.enums.Roles import Roles
 from src.enums.SeasonFormat import SeasonFormat
@@ -110,13 +111,15 @@ def roster_rank(slot: int, size: int) -> int:
 
 
 def roster_ascension(slot: int, user_index: int, rank: int, is_ascendable: bool) -> int:
-    """Ascension 0..2. Always 0 unless the champion is ascendable and rank >= 4."""
+    """Ascension 0..3, the game's cap. Always 0 unless the champion is ascendable and rank >= 4."""
     if not is_ascendable or rank < 4:
         return 0
-    bucket = (slot * 7 + user_index * 13) % 6
+    bucket = (slot * 5 + user_index * 13) % 7
     if bucket == 0:
+        return 3
+    if bucket == 1:
         return 2
-    if bucket in (1, 2):
+    if bucket in (2, 3):
         return 1
     return 0
 
@@ -619,7 +622,9 @@ def load_sample_data(engine=sync_engine):  # noqa: C901, PLR0912, PLR0915
                             placed_by_id=super_admin_game.id,
                             attacker_champion_user_id=attacker.id if attacker else None,
                             ko_count=ko,
-                            is_combat_completed=combat_done,
+                            fight_status=FightStatus.COMPLETED
+                            if combat_done
+                            else FightStatus.PENDING,
                         )
                     )
 

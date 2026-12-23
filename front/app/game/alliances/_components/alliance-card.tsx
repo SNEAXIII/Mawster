@@ -17,6 +17,7 @@ import AllianceVisitorsSection from './alliance-visitors-section'
 import AllianceDeleteButton from './alliance-delete-button'
 import AllianceRenameButton from './alliance-rename-button'
 import AllianceLeaveVisitButton from './alliance-leave-visit-button'
+import { CancelInvitationButton } from './cancel-invitation-button'
 import type { AllianceWithVisitorFlag } from '@/hooks/use-alliance-selector'
 import type { AllianceActions } from '../_viewmodels/use-alliance-actions'
 
@@ -313,15 +314,11 @@ export default function AllianceCard({
                     </p>
                   </div>
                   {onCancelInvitation && (
-                    <Button
-                      size='sm'
-                      variant='ghost'
-                      className='text-destructive hover:text-destructive/80 hover:bg-destructive/10'
-                      onClick={() => onCancelInvitation(alliance.id, inv.id)}
-                    >
-                      <X className='size-3 mr-1' />
-                      {t.game.alliances.cancelInvitation}
-                    </Button>
+                    <CancelInvitationButton
+                      invitation={inv}
+                      index={index}
+                      onConfirm={() => onCancelInvitation(alliance.id, inv.id)}
+                    />
                   )}
                 </div>
               ))}
