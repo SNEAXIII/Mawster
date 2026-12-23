@@ -15,7 +15,6 @@ from src.dto.account.game.dto_vision_result import (
 )
 from src.enums.VisionImportStatus import VisionImportStatus
 from src.enums.VisionJobStatus import VisionJobStatus
-from src.messaging import get_publisher
 from src.models.vision.VisionCorrection import VisionCorrection
 from src.models.vision.VisionImport import VisionImport
 from src.models.vision.VisionJob import VisionJob
@@ -26,7 +25,6 @@ from src.services.account.game.VisionImportService import (
     UPLOAD_URL_TTL_SECONDS,
 )
 from src.services.account.game.VisionResultService import VisionResultService
-from src.storage import get_storage
 from src.storage.base import ObjectStat, screen_key
 from src.utils.db import get_session
 from tests.integration.endpoints.setup.game_setup import push_game_account
@@ -34,6 +32,7 @@ from tests.integration.endpoints.setup.user_setup import push_one_user, push_use
 from tests.utils.utils_client import create_auth_headers, get_test_client
 from tests.utils.utils_constant import GAME_PSEUDO, GAME_PSEUDO_2, USER2_ID, USER_ID
 from tests.utils.utils_db import get_test_session
+from tests.utils.utils_vision_remote import reset_remote_vision
 
 app.dependency_overrides[get_session] = get_test_session
 
@@ -109,13 +108,8 @@ class FakePublisher:
 
 @pytest.fixture
 def fake_infra():
-    storage = FakeStorage()
-    publisher = FakePublisher()
-    app.dependency_overrides[get_storage] = lambda: storage
-    app.dependency_overrides[get_publisher] = lambda: publisher
-    yield storage, publisher
-    app.dependency_overrides.pop(get_storage, None)
-    app.dependency_overrides.pop(get_publisher, None)
+    # apirs harness: the fakes live in the server, reached over /dev/vision/*.
+    return reset_remote_vision()
 
 
 def _png(name: str) -> tuple[str, tuple[str, io.BytesIO, str]]:
