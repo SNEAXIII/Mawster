@@ -123,3 +123,26 @@ pub mod py_bool {
         parse(&raw).ok_or_else(|| D::Error::custom("Input should be a valid boolean"))
     }
 }
+
+/// `Path(ge=min, le=max)` on an integer segment: the 422 FastAPI raises before the handler runs.
+pub fn path_in_range(name: &str, value: i32, min: i32, max: i32) -> Result<i32, ApiError> {
+    if (min..=max).contains(&value) {
+        return Ok(value);
+    }
+    let (kind, message) = if value < min {
+        ("greater_than_equal", format!("Input should be greater than or equal to {min}"))
+    } else {
+        ("less_than_equal", format!("Input should be less than or equal to {max}"))
+    };
+    let mut errors = serde_json::Map::new();
+    errors.insert(name.to_owned(), json!({ "type": kind, "message": message }));
+    Err(ApiError::Invalid(errors))
+}
+
+pub fn battlegroup(value: i32) -> Result<i32, ApiError> {
+    path_in_range("battlegroup", value, 1, 3)
+}
+
+pub fn node_number(value: i32) -> Result<i32, ApiError> {
+    path_in_range("node_number", value, 1, 50)
+}

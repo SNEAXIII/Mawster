@@ -80,3 +80,4 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 | champion-users + upgrade requests | 13 | ✅ |
 | alliances (core, members, ranks, invitations, visitors, roster) | 31 | ✅ (2 tests wait on defense) |
 | seasons (+admin) + saga | 9 | ✅ |
+| defense (plans, nodes, templates) | 21 | ✅ |

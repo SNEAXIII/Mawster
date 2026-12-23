@@ -10,3 +10,4 @@ pub mod roster_service;
 pub mod alliance_service;
 pub mod alliance_social_service;
 pub mod season_service;
+pub mod defense_service;
