@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT 1 FROM game_account WHERE user_id = $1 AND alliance_id IS NOT NULL) OR EXISTS(SELECT 1 FROM alliance_visitor v JOIN game_account g ON g.id = v.game_account_id WHERE g.user_id = $1) AS \"value!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f74f30ea95b991c1893fbb6acb44a03e87f1f997d27b361e0738d1cb7fe9dbe2"
+}

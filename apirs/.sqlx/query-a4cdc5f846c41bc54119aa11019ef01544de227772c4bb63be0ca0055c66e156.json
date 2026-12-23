@@ -1,0 +1,181 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.id, i.alliance_id, a.name AS alliance_name, a.tag AS alliance_tag, i.game_account_id, g.game_pseudo AS game_account_pseudo, i.invited_by_game_account_id, b.game_pseudo AS invited_by_pseudo, i.status, i.type AS kind, i.created_at, i.responded_at FROM alliance_invitation i JOIN alliance a ON a.id = i.alliance_id JOIN game_account g ON g.id = i.game_account_id JOIN game_account b ON b.id = i.invited_by_game_account_id WHERE i.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "alliance_invitation",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "alliance_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "alliance_invitation",
+            "name": "alliance_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "alliance_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "alliance",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "alliance_tag",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "alliance",
+            "name": "tag"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "game_account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "alliance_invitation",
+            "name": "game_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "game_account_pseudo",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "game_pseudo"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "invited_by_game_account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "alliance_invitation",
+            "name": "invited_by_game_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "invited_by_pseudo",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "game_pseudo"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "status",
+        "type_info": {
+          "Custom": {
+            "name": "invitationstatus",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "ACCEPTED",
+                "DECLINED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "alliance_invitation",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "kind",
+        "type_info": {
+          "Custom": {
+            "name": "invitationtype",
+            "kind": {
+              "Enum": [
+                "MEMBER",
+                "VISITOR"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "alliance_invitation",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "alliance_invitation",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "responded_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "alliance_invitation",
+            "name": "responded_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "a4cdc5f846c41bc54119aa11019ef01544de227772c4bb63be0ca0055c66e156"
+}

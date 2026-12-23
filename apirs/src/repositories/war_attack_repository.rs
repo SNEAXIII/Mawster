@@ -40,11 +40,13 @@ pub async fn prefight_slots(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32
 
 /// Roster entries on the battlegroup's active defense plan.
 pub async fn defender_ids(executor: impl PgExecutor<'_>, alliance_id: Uuid, format: SeasonFormat, bg: i32) -> sqlx::Result<Vec<Uuid>> {
-    sqlx::query_scalar::<_, Uuid>(
-        "SELECT n.champion_user_id FROM defense_plan_node n JOIN defense_active_plan a ON a.plan_id = n.plan_id \
+    sqlx::query_scalar!(
+        "SELECT n.champion_user_id AS \"champion_user_id!\" FROM defense_plan_node n JOIN defense_active_plan a ON a.plan_id = n.plan_id \
          WHERE a.alliance_id = $1 AND a.format = $2 AND a.battlegroup = $3 AND n.champion_user_id IS NOT NULL",
-    )
-    .bind(alliance_id).bind(format).bind(bg).fetch_all(executor).await
+        alliance_id,
+        format,
+        bg
+    ).fetch_all(executor).await
 }
 
 /// A roster copy with its player's alliance slot and its champion's prefight ability.
@@ -60,19 +62,23 @@ pub struct RosterCopy {
 }
 
 pub async fn copy(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Option<RosterCopy>> {
-    sqlx::query_as(
+    sqlx::query_as!(
+        RosterCopy,
         "SELECT cu.id, cu.champion_id, cu.game_account_id, g.user_id, g.alliance_id, g.alliance_group, c.has_prefight \
          FROM champion_user cu JOIN game_account g ON g.id = cu.game_account_id JOIN champion c ON c.id = cu.champion_id WHERE cu.id = $1",
+        id
     )
-    .bind(id)
     .fetch_optional(executor)
     .await
 }
 
 /// The account's copies of a champion.
 pub async fn copies_of(executor: impl PgExecutor<'_>, account: Uuid, champion_id: Uuid) -> sqlx::Result<Vec<Uuid>> {
-    sqlx::query_scalar("SELECT id FROM champion_user WHERE game_account_id = $1 AND champion_id = $2")
-        .bind(account).bind(champion_id).fetch_all(executor).await
+    sqlx::query_scalar!(
+        "SELECT id FROM champion_user WHERE game_account_id = $1 AND champion_id = $2",
+        account,
+        champion_id
+    ).fetch_all(executor).await
 }
 
 /// `(account, pseudo)` of the battlegroup's members, `only` narrowing to one.
@@ -101,12 +107,13 @@ pub struct AttackerCopy {
 }
 
 pub async fn attacker_copies(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<AttackerCopy>> {
-    sqlx::query_as(
+    sqlx::query_as!(
+        AttackerCopy,
         "SELECT cu.id, cu.game_account_id, cu.champion_id, c.name, c.alias, c.champion_class, c.image_url, cu.stars, cu.rank, \
          cu.ascension, cu.signature, cu.attack_preference FROM champion_user cu JOIN champion c ON c.id = cu.champion_id \
          WHERE cu.game_account_id = ANY($1) ORDER BY cu.ctid",
-    )
-    .bind(ids).fetch_all(executor).await
+        ids
+    ).fetch_all(executor).await
 }
 
 /// A battlegroup member's copy of a prefight champion not banned in the war.
@@ -127,77 +134,100 @@ pub struct PrefightCopy {
 }
 
 pub async fn prefight_copies(executor: impl PgExecutor<'_>, alliance_id: Uuid, bg: i32, banned: &[Uuid]) -> sqlx::Result<Vec<PrefightCopy>> {
-    sqlx::query_as(
+    sqlx::query_as!(
+        PrefightCopy,
         "SELECT cu.id, cu.game_account_id, g.game_pseudo, cu.champion_id, c.name, c.champion_class, c.alias, c.image_url, \
          cu.stars, cu.rank, cu.ascension, cu.attack_preference FROM champion_user cu JOIN game_account g ON g.id = cu.game_account_id \
          JOIN champion c ON c.id = cu.champion_id WHERE g.alliance_id = $1 AND g.alliance_group = $2 AND c.has_prefight \
          AND NOT (cu.champion_id = ANY($3)) ORDER BY cu.ctid",
-    )
-    .bind(alliance_id).bind(bg).bind(banned).fetch_all(executor).await
+        alliance_id,
+        bg,
+        banned
+    ).fetch_all(executor).await
 }
 
 pub async fn set_attacker(executor: impl PgExecutor<'_>, placement_id: Uuid, cu_id: Uuid) -> sqlx::Result<()> {
-    sqlx::query("UPDATE war_defense_placement SET attacker_champion_user_id = $2 WHERE id = $1")
-        .bind(placement_id).bind(cu_id).execute(executor).await?;
+    sqlx::query!(
+        "UPDATE war_defense_placement SET attacker_champion_user_id = $2 WHERE id = $1",
+        placement_id,
+        cu_id
+    ).execute(executor).await?;
     Ok(())
 }
 
 /// No attacker, no assist, no KO, no boost.
 pub async fn clear_attack(executor: impl PgExecutor<'_>, placement_id: Uuid) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "UPDATE war_defense_placement SET attacker_champion_user_id = NULL, assist_champion_user_id = NULL, ko_count = 0, \
          assist_ko_count = 0, war_boost = NULL, has_defense_boost = false, has_power_boost = false, has_specials_boost = false WHERE id = $1",
-    )
-    .bind(placement_id).execute(executor).await?;
+        placement_id
+    ).execute(executor).await?;
     Ok(())
 }
 
 pub async fn set_boosts(executor: impl PgExecutor<'_>, placement_id: Uuid, b: &WarBoostUpdateRequest) -> sqlx::Result<()> {
-    sqlx::query("UPDATE war_defense_placement SET war_boost = $2, has_defense_boost = $3, has_power_boost = $4, has_specials_boost = $5 WHERE id = $1")
-        .bind(placement_id).bind(b.war_boost).bind(b.has_defense_boost).bind(b.has_power_boost).bind(b.has_specials_boost)
+    sqlx::query!(
+        "UPDATE war_defense_placement SET war_boost = $2, has_defense_boost = $3, has_power_boost = $4, has_specials_boost = $5 WHERE id = $1",
+        placement_id,
+        b.war_boost,
+        b.has_defense_boost,
+        b.has_power_boost,
+        b.has_specials_boost
+    )
         .execute(executor).await?;
     Ok(())
 }
 
 pub async fn set_ko(executor: impl PgExecutor<'_>, placement_id: Uuid, ko: i32) -> sqlx::Result<()> {
-    sqlx::query("UPDATE war_defense_placement SET ko_count = $2 WHERE id = $1").bind(placement_id).bind(ko).execute(executor).await?;
+    sqlx::query!(
+        "UPDATE war_defense_placement SET ko_count = $2 WHERE id = $1",
+        placement_id,
+        ko
+    ).execute(executor).await?;
     Ok(())
 }
 
 pub async fn set_assist_ko(executor: impl PgExecutor<'_>, placement_id: Uuid, ko: i32) -> sqlx::Result<()> {
-    sqlx::query("UPDATE war_defense_placement SET assist_ko_count = $2 WHERE id = $1").bind(placement_id).bind(ko).execute(executor).await?;
+    sqlx::query!(
+        "UPDATE war_defense_placement SET assist_ko_count = $2 WHERE id = $1",
+        placement_id,
+        ko
+    ).execute(executor).await?;
     Ok(())
 }
 
 pub async fn set_fight_status(executor: impl PgExecutor<'_>, placement_id: Uuid, status: FightStatus) -> sqlx::Result<()> {
-    sqlx::query("UPDATE war_defense_placement SET fight_status = $2 WHERE id = $1").bind(placement_id).bind(status).execute(executor).await?;
+    sqlx::query!(
+        "UPDATE war_defense_placement SET fight_status = $2 WHERE id = $1",
+        placement_id,
+        status
+    ).execute(executor).await?;
     Ok(())
 }
 
 pub async fn toggle_planning_error(executor: impl PgExecutor<'_>, placement_id: Uuid) -> sqlx::Result<()> {
-    sqlx::query("UPDATE war_defense_placement SET is_planning_error = NOT is_planning_error WHERE id = $1").bind(placement_id).execute(executor).await?;
+    sqlx::query!("UPDATE war_defense_placement SET is_planning_error = NOT is_planning_error WHERE id = $1", placement_id).execute(executor).await?;
     Ok(())
 }
 
 /// The account owning a roster copy.
 pub async fn copy_owner(executor: impl PgExecutor<'_>, cu_id: Uuid) -> sqlx::Result<Option<Uuid>> {
-    sqlx::query_scalar("SELECT game_account_id FROM champion_user WHERE id = $1")
-        .bind(cu_id).fetch_optional(executor).await
+    sqlx::query_scalar!("SELECT game_account_id FROM champion_user WHERE id = $1", cu_id).fetch_optional(executor).await
 }
 
 /// A new assistor starts at zero KO; the same one keeps its count.
 pub async fn set_assist(executor: impl PgExecutor<'_>, placement_id: Uuid, cu_id: Uuid) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "UPDATE war_defense_placement SET assist_ko_count = CASE WHEN assist_champion_user_id IS DISTINCT FROM $2 THEN 0 ELSE assist_ko_count END, \
          assist_champion_user_id = $2 WHERE id = $1",
-    )
-    .bind(placement_id).bind(cu_id).execute(executor).await?;
+        placement_id,
+        cu_id
+    ).execute(executor).await?;
     Ok(())
 }
 
 pub async fn clear_assist(executor: impl PgExecutor<'_>, placement_id: Uuid) -> sqlx::Result<()> {
-    sqlx::query("UPDATE war_defense_placement SET assist_champion_user_id = NULL, assist_ko_count = 0 WHERE id = $1")
-        .bind(placement_id).execute(executor).await?;
+    sqlx::query!("UPDATE war_defense_placement SET assist_champion_user_id = NULL, assist_ko_count = 0 WHERE id = $1", placement_id).execute(executor).await?;
     Ok(())
 }
 
@@ -218,24 +248,10 @@ pub struct Entry {
     pub rank: Option<i32>,
     pub ascension: Option<i32>,
     pub created_at: DateTime<Utc>,
-    #[sqlx(default)]
     pub target_champion_user_id: Option<Uuid>,
-    #[sqlx(default)]
     pub target_champion_name: Option<String>,
-    #[sqlx(default)]
     pub target_node_number: Option<i32>,
 }
-
-const SYNERGY_SELECT: &str = "SELECT s.id, s.war_id, s.battlegroup, s.game_account_id, g.game_pseudo, s.champion_user_id, s.champion_id, \
-    c.name AS champion_name, c.champion_class, c.image_url, cu.stars, cu.rank, cu.ascension, s.created_at, s.target_champion_user_id, \
-    tc.name AS target_champion_name FROM war_synergy_attacker s JOIN game_account g ON g.id = s.game_account_id \
-    JOIN champion c ON c.id = s.champion_id LEFT JOIN champion_user cu ON cu.id = s.champion_user_id \
-    JOIN champion_user t ON t.id = s.target_champion_user_id JOIN champion tc ON tc.id = t.champion_id";
-
-const PREFIGHT_SELECT: &str = "SELECT s.id, s.war_id, s.battlegroup, s.game_account_id, g.game_pseudo, s.champion_user_id, s.champion_id, \
-    c.name AS champion_name, c.champion_class, c.image_url, cu.stars, cu.rank, cu.ascension, s.created_at, s.target_node_number \
-    FROM war_prefight_attacker s JOIN game_account g ON g.id = s.game_account_id \
-    JOIN champion c ON c.id = s.champion_id LEFT JOIN champion_user cu ON cu.id = s.champion_user_id";
 
 /// `(copy, account, champion)` of these accounts' copies of these champions.
 pub async fn copies_among(executor: impl PgExecutor<'_>, accounts: &[Uuid], champions: &[Uuid]) -> sqlx::Result<Vec<(Uuid, Uuid, Uuid)>> {
@@ -246,30 +262,48 @@ pub async fn copies_among(executor: impl PgExecutor<'_>, accounts: &[Uuid], cham
 }
 
 pub async fn synergies(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32) -> sqlx::Result<Vec<Entry>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!("{SYNERGY_SELECT} WHERE s.war_id = $1 AND s.battlegroup = $2 ORDER BY s.ctid")))
-        .bind(war_id).bind(bg).fetch_all(executor).await
+    sqlx::query_as!(
+        Entry,
+        r#"SELECT s.id, s.war_id, s.battlegroup, s.game_account_id, g.game_pseudo, s.champion_user_id, s.champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars AS "stars?", cu.rank AS "rank?", cu.ascension AS "ascension?", s.created_at, s.target_champion_user_id AS "target_champion_user_id?", tc.name AS "target_champion_name?", NULL::int AS "target_node_number?" FROM war_synergy_attacker s JOIN game_account g ON g.id = s.game_account_id JOIN champion c ON c.id = s.champion_id LEFT JOIN champion_user cu ON cu.id = s.champion_user_id JOIN champion_user t ON t.id = s.target_champion_user_id JOIN champion tc ON tc.id = t.champion_id WHERE s.war_id = $1 AND s.battlegroup = $2 ORDER BY s.ctid"#,
+        war_id,
+        bg
+    ).fetch_all(executor).await
 }
 
 pub async fn prefights(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32) -> sqlx::Result<Vec<Entry>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!("{PREFIGHT_SELECT} WHERE s.war_id = $1 AND s.battlegroup = $2 ORDER BY s.ctid")))
-        .bind(war_id).bind(bg).fetch_all(executor).await
+    sqlx::query_as!(
+        Entry,
+        r#"SELECT s.id, s.war_id, s.battlegroup, s.game_account_id, g.game_pseudo, s.champion_user_id, s.champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars AS "stars?", cu.rank AS "rank?", cu.ascension AS "ascension?", s.created_at, NULL::uuid AS "target_champion_user_id?", NULL::text AS "target_champion_name?", s.target_node_number AS "target_node_number?" FROM war_prefight_attacker s JOIN game_account g ON g.id = s.game_account_id JOIN champion c ON c.id = s.champion_id LEFT JOIN champion_user cu ON cu.id = s.champion_user_id WHERE s.war_id = $1 AND s.battlegroup = $2 ORDER BY s.ctid"#,
+        war_id,
+        bg
+    ).fetch_all(executor).await
 }
 
 /// Zero or one row.
 pub async fn synergy(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Vec<Entry>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!("{SYNERGY_SELECT} WHERE s.id = $1"))).bind(id).fetch_all(executor).await
+    sqlx::query_as!(
+        Entry,
+        r#"SELECT s.id, s.war_id, s.battlegroup, s.game_account_id, g.game_pseudo, s.champion_user_id, s.champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars AS "stars?", cu.rank AS "rank?", cu.ascension AS "ascension?", s.created_at, s.target_champion_user_id AS "target_champion_user_id?", tc.name AS "target_champion_name?", NULL::int AS "target_node_number?" FROM war_synergy_attacker s JOIN game_account g ON g.id = s.game_account_id JOIN champion c ON c.id = s.champion_id LEFT JOIN champion_user cu ON cu.id = s.champion_user_id JOIN champion_user t ON t.id = s.target_champion_user_id JOIN champion tc ON tc.id = t.champion_id WHERE s.id = $1"#,
+        id
+    ).fetch_all(executor).await
 }
 
 /// Zero or one row.
 pub async fn prefight(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Vec<Entry>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!("{PREFIGHT_SELECT} WHERE s.id = $1"))).bind(id).fetch_all(executor).await
+    sqlx::query_as!(
+        Entry,
+        r#"SELECT s.id, s.war_id, s.battlegroup, s.game_account_id, g.game_pseudo, s.champion_user_id, s.champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars AS "stars?", cu.rank AS "rank?", cu.ascension AS "ascension?", s.created_at, NULL::uuid AS "target_champion_user_id?", NULL::text AS "target_champion_name?", s.target_node_number AS "target_node_number?" FROM war_prefight_attacker s JOIN game_account g ON g.id = s.game_account_id JOIN champion c ON c.id = s.champion_id LEFT JOIN champion_user cu ON cu.id = s.champion_user_id WHERE s.id = $1"#,
+        id
+    ).fetch_all(executor).await
 }
 
 pub async fn attacks_a_node(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32, cu_id: Uuid) -> sqlx::Result<bool> {
-    sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM war_defense_placement WHERE war_id = $1 AND battlegroup = $2 AND attacker_champion_user_id = $3)",
-    )
-    .bind(war_id).bind(bg).bind(cu_id).fetch_one(executor).await
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS(SELECT 1 FROM war_defense_placement WHERE war_id = $1 AND battlegroup = $2 AND attacker_champion_user_id = $3) AS "value!""#,
+        war_id,
+        bg,
+        cu_id
+    ).fetch_one(executor).await
 }
 
 pub async fn insert_synergy(
@@ -280,19 +314,29 @@ pub async fn insert_synergy(
     (champion_user_id, champion_id): (Option<Uuid>, Uuid),
     target: Uuid,
 ) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO war_synergy_attacker (id, created_at, war_id, battlegroup, game_account_id, champion_user_id, champion_id, target_champion_user_id) \
          VALUES ($1, now(), $2, $3, $4, $5, $6, $7)",
+        id,
+        war_id,
+        bg,
+        account,
+        champion_user_id,
+        champion_id,
+        target
     )
-    .bind(id).bind(war_id).bind(bg).bind(account).bind(champion_user_id).bind(champion_id).bind(target)
     .execute(executor).await?;
     Ok(())
 }
 
 /// True if the row was there.
 pub async fn delete_synergy(executor: impl PgExecutor<'_>, id: Uuid, war_id: Uuid, bg: i32) -> sqlx::Result<bool> {
-    sqlx::query("DELETE FROM war_synergy_attacker WHERE id = $1 AND war_id = $2 AND battlegroup = $3")
-        .bind(id).bind(war_id).bind(bg).execute(executor).await
+    sqlx::query!(
+        "DELETE FROM war_synergy_attacker WHERE id = $1 AND war_id = $2 AND battlegroup = $3",
+        id,
+        war_id,
+        bg
+    ).execute(executor).await
         .map(|r| r.rows_affected() > 0)
 }
 
@@ -304,18 +348,28 @@ pub async fn insert_prefight(
     (champion_user_id, champion_id): (Option<Uuid>, Uuid),
     target_node: i32,
 ) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO war_prefight_attacker (id, created_at, war_id, battlegroup, game_account_id, champion_user_id, champion_id, target_node_number) \
          VALUES ($1, now(), $2, $3, $4, $5, $6, $7)",
+        id,
+        war_id,
+        bg,
+        account,
+        champion_user_id,
+        champion_id,
+        target_node
     )
-    .bind(id).bind(war_id).bind(bg).bind(account).bind(champion_user_id).bind(champion_id).bind(target_node)
     .execute(executor).await?;
     Ok(())
 }
 
 /// True if the row was there.
 pub async fn delete_prefight(executor: impl PgExecutor<'_>, id: Uuid, war_id: Uuid, bg: i32) -> sqlx::Result<bool> {
-    sqlx::query("DELETE FROM war_prefight_attacker WHERE id = $1 AND war_id = $2 AND battlegroup = $3")
-        .bind(id).bind(war_id).bind(bg).execute(executor).await
+    sqlx::query!(
+        "DELETE FROM war_prefight_attacker WHERE id = $1 AND war_id = $2 AND battlegroup = $3",
+        id,
+        war_id,
+        bg
+    ).execute(executor).await
         .map(|r| r.rows_affected() > 0)
 }

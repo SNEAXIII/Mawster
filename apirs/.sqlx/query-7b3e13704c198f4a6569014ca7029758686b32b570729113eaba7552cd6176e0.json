@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT snapshotted_at FROM war WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "snapshotted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "snapshotted_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "7b3e13704c198f4a6569014ca7029758686b32b570729113eaba7552cd6176e0"
+}

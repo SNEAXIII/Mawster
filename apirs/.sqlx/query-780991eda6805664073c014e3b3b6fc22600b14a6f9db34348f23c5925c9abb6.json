@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"value!\" FROM note_report r JOIN war_fight_note n ON n.id = r.note_id JOIN alliance a ON a.id = n.alliance_id JOIN game_account g ON g.id = r.reporter_game_account_id WHERE ($1::notereportstatus IS NULL OR r.status = $1) AND ($2::uuid IS NULL OR n.alliance_id = $2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "notereportstatus",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "RESOLVED",
+                "DISMISSED"
+              ]
+            }
+          }
+        },
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "780991eda6805664073c014e3b3b6fc22600b14a6f9db34348f23c5925c9abb6"
+}

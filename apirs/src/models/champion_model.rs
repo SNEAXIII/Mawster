@@ -16,12 +16,3 @@ pub struct Champion {
     pub alias: Option<String>,
 }
 
-#[macro_export]
-macro_rules! champion_columns {
-    ($p:literal) => {
-        concat!(
-            $p, ".id, ", $p, ".name, ", $p, ".champion_class, ", $p, ".image_url, ",
-            $p, ".is_7_stars_available, ", $p, ".is_ascendable, ", $p, ".has_prefight, ", $p, ".alias"
-        )
-    };
-}

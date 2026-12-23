@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT elo FROM alliance WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "elo",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "alliance",
+            "name": "elo"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "bf015b370c61ad2ae38971f7c880cb94c43b453b2aeb5fe0a89de4f2d581ccf5"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE game_account SET deleted_at = now(), is_primary = false WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7948488bf998a9747aadc526a6e93b5260508f8f316375ea5c38a58f93c3dc95"
+}

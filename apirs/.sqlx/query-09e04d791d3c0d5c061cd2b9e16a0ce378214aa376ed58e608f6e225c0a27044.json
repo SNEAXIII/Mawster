@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vision_job (id, created_at, import_id, status, object_key, filename, attempts, missing_cells) VALUES ($1, $2, $3, $4, $5, $6, 0, 0)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "visionjobstatus",
+            "kind": {
+              "Enum": [
+                "AWAITING_UPLOAD",
+                "PENDING",
+                "RUNNING",
+                "DONE",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "Varchar",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "09e04d791d3c0d5c061cd2b9e16a0ce378214aa376ed58e608f6e225c0a27044"
+}

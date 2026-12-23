@@ -108,24 +108,30 @@ pub async fn alliance_champion_usage(
 pub type WarDeathsRow = (Uuid, String, Option<bool>, Option<i32>, Option<i32>, i32);
 
 pub async fn season_war_deaths(executor: impl PgExecutor<'_>, alliance_id: Uuid, season: Uuid) -> sqlx::Result<Vec<WarDeathsRow>> {
-    sqlx::query_as(
-        "SELECT w.id, w.opponent_name, w.win, w.opponent_deaths, p.battlegroup, COALESCE(SUM(p.ko_count + p.assist_ko_count), 0)::int \
+    let rows = sqlx::query!(
+        "SELECT w.id, w.opponent_name, w.win, w.opponent_deaths, p.battlegroup AS \"battlegroup?\", \
+         COALESCE(SUM(p.ko_count + p.assist_ko_count), 0)::int AS \"deaths!\" \
          FROM war w LEFT JOIN war_defense_placement p ON p.war_id = w.id WHERE w.alliance_id = $1 AND w.season_id = $2 AND w.status = 'ENDED' \
          GROUP BY w.id, w.opponent_name, w.win, w.opponent_deaths, w.created_at, p.battlegroup ORDER BY w.created_at ASC, p.battlegroup ASC",
+        alliance_id,
+        season
     )
-    .bind(alliance_id).bind(season).fetch_all(executor).await
+    .fetch_all(executor)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.id, r.opponent_name, r.win, r.opponent_deaths, r.battlegroup, r.deaths)).collect())
 }
 
 // ─── One player ───────────────────────────────────────────────
 
 pub async fn seasons_of_account(executor: impl PgExecutor<'_>, game_account_id: Uuid) -> sqlx::Result<Vec<PlayerSeasonOption>> {
-    sqlx::query_as(
+    sqlx::query_as!(
+        PlayerSeasonOption,
         "SELECT s.id AS season_id, s.number, s.status FROM season s WHERE s.id IN ( \
            SELECT w.season_id FROM war w JOIN war_defense_placement p ON p.war_id = w.id \
            JOIN champion_user cu ON cu.id = p.attacker_champion_user_id OR cu.id = p.assist_champion_user_id \
            WHERE cu.game_account_id = $1 AND w.status = 'ENDED') ORDER BY s.number DESC",
-    )
-    .bind(game_account_id).fetch_all(executor).await
+        game_account_id
+    ).fetch_all(executor).await
 }
 
 /// Attacker fights and assists, each at weight 1; not-fought is attacker-only.
@@ -158,11 +164,11 @@ pub async fn player_card(executor: impl PgExecutor<'_>, game_account_id: Uuid, s
 }
 
 pub async fn player_assists(executor: impl PgExecutor<'_>, game_account_id: Uuid, season_id: Option<Uuid>) -> sqlx::Result<i64> {
-    sqlx::query_scalar(
-        "SELECT count(p.id) FROM war_defense_placement p JOIN war w ON w.id = p.war_id JOIN champion_user cu ON cu.id = p.assist_champion_user_id \
-         WHERE cu.game_account_id = $1 AND w.status = 'ENDED' AND ($2::uuid IS NULL OR w.season_id = $2)",
-    )
-    .bind(game_account_id).bind(season_id).fetch_one(executor).await
+    sqlx::query_scalar!(
+        r#"SELECT count(p.id) AS "value!" FROM war_defense_placement p JOIN war w ON w.id = p.war_id JOIN champion_user cu ON cu.id = p.assist_champion_user_id WHERE cu.game_account_id = $1 AND w.status = 'ENDED' AND ($2::uuid IS NULL OR w.season_id = $2)"#,
+        game_account_id,
+        season_id
+    ).fetch_one(executor).await
 }
 
 /// `(label, ratio, fights)`: by war inside a season, else by season.

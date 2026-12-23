@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.id FROM game_account g JOIN alliance a ON a.id = $2 WHERE g.user_id = $1 AND g.deleted_at IS NULL AND a.deleted_at IS NULL AND ( a.owner_id = g.id OR ($3 AND EXISTS(SELECT 1 FROM alliance_officer o WHERE o.alliance_id = $2 AND o.game_account_id = g.id)) OR ($4 AND EXISTS(SELECT 1 FROM alliance_strategist s WHERE s.alliance_id = $2 AND s.game_account_id = g.id))) ORDER BY (a.owner_id = g.id) DESC, g.created_at, g.id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f39409bb28960f72b8d2c2b4f7692bef3b8ac6e3ea056b9145c7991bf731288f"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE champion SET is_ascendable = true WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4e607d25e1723c88ae2a91188b03ad88a1c9ba17524bca38dbd07cc929cfbeb2"
+}

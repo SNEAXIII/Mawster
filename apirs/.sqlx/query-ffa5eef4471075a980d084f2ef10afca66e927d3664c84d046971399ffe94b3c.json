@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE war_defense_placement SET assist_ko_count = CASE WHEN assist_champion_user_id IS DISTINCT FROM $2 THEN 0 ELSE assist_ko_count END, assist_champion_user_id = $2 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ffa5eef4471075a980d084f2ef10afca66e927d3664c84d046971399ffe94b3c"
+}
