@@ -1,6 +1,6 @@
 # apirs handoff
 
-State of the Rust rewrite on `chore/apirs-bootstrap` (not pushed). Rules and Python oddities live in
+State of the Rust rewrite on `chore/apirs-bootstrap` (pushed). Rules and Python oddities live in
 `PARITY.md`; this file is how to pick the work up.
 
 ## Goal
@@ -21,6 +21,19 @@ make integ TESTS=tests/integration/endpoints/<dir or file> ARGS="-q -rfE"
 The full suite takes ~4 min; redirect to a file and grep `^(FAILED|ERROR)`.
 A 500 has its cause in the server log printed in the same output (`grep -a ERROR`).
 
+### Against the front
+
+```sh
+cd apirs && make migrate && make dev                     # :8002, mawster_rs on postgres-dev 5402
+cd front && PORT=3002 npx cross-env API_PORT=8002 next dev -p 3002   # own .next-3002, beside :3000
+```
+
+The DB starts empty: seed it with `POST /dev/batch-setup` (players, alliance, champions, season,
+roster, war), then dev-login on `/login`. Checked 2026-12-23: every player and admin screen loads,
+roster add works, no non-2xx. Known gaps: Discord/Google login and `/auth/refresh` (front sends the
+Python JSON body, apirs reads a cookie, so the session drops after the 30 min access token),
+and vision browser uploads (presigned URLs point at the fake `s3.test`).
+
 ## Done — every route of `api/` (full run 2026-12-23: 1372 passed, 8 failed, 46 skipped)
 
 The 8 failures are the untestable / deliberate cases listed in `PARITY.md` (monkeypatched Python,
@@ -31,12 +44,22 @@ The 8 failures are the untestable / deliberate cases listed in `PARITY.md` (monk
 - Vision backends: `services/vision_infra.rs` is in-memory only. Real RustFS (S3, presigned URLs
   signed on the public endpoint) and RabbitMQ (`vision.jobs` publish, `vision.results` consumer
   feeding a port of `VisionResultService.handle`), then `VisionReaperService`.
-- OpenAPI (utoipa) on the ported routes; the residual ponytails of `PARITY.md`.
+- The residual ponytails of `PARITY.md`.
+- Schema names still differing from Python's: the five `Alliance*Request` bodies share
+  `GameAccountIdRequest`, `WarUpdateRequest` is `WarCreateRequest`, `CatalogChampionResponse` is
+  `ChampionResponse` (same shapes); auth's own DTOs differ by design.
+- Front compatibility of `auth/`: `/auth/refresh` taking `{refresh_token}` in JSON, and the
+  Discord/Google exchange the front's NextAuth callbacks call (see "Against the front").
 
 ## How the port is written
 
 - One `services/<domain>_service.rs` + `controllers/<domain>_controller.rs`, merged in
-  `controllers/mod.rs::ported()`. Plain axum routes, no utoipa yet (ponytail).
+  `controllers/mod.rs::ported()`. Controllers stay thin: no SQL, no business rule; the service owns both.
+- Each handler has a `#[utoipa::path]`; `routes!(handler)` mounts it from that path. Audited admin
+  routes: `routes!(h).map(|r| audit::<Dto<T>|NoBody>(a, r))`. `const TAG` + `.tagged(TAG)` per
+  controller; bearer security is global, public routes add `security(())`.
+- Responses are typed structs (`Serialize + ToSchema`) named after `api/`'s DTOs, never `json!`.
+  An extractor written `X(_)` breaks utoipa: bind a name (`_user: CurrentUser`).
 - Runtime SQL (`sqlx::query_as::<_, T>`), `concat!` with the `*_columns!` macros, or
   `sqlx::AssertSqlSafe(format!(..))` for constant fragments. No `.sqlx` cache for these.
 - Extractors from `shared::extract`: `Path`, `Query` (serde_html_form, `py_bool`), `Json`,
