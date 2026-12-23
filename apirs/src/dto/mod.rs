@@ -9,3 +9,4 @@ pub mod ascension_dto;
 pub mod fight_record_dto;
 pub mod dev_dto;
 pub mod vision_stats_dto;
+pub mod admin_dto;
