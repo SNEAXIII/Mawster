@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 use validator::Validate;
@@ -127,7 +127,7 @@ pub async fn require_map_edit(pool: &PgPool, war: &War, user_id: Uuid) -> ApiRes
 
 // ─── Requests ──────────────────────────────────────────────────
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct WarCreateRequest {
     #[validate(length(min = 1, max = 100))]
     pub opponent_name: String,
@@ -136,14 +136,14 @@ pub struct WarCreateRequest {
     pub banned_champion_ids: Vec<Uuid>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct WarOpponentDeathsRequest {
     #[serde(default)]
     #[validate(range(min = 0))]
     pub opponent_deaths: Option<i32>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct WarEndRequest {
     #[serde(default)]
     #[validate(range(min = 0))]
@@ -153,7 +153,7 @@ pub struct WarEndRequest {
     pub elo_change: Option<i32>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct WarPlacementCreateRequest {
     #[validate(range(min = 1, max = 50))]
     pub node_number: i32,
@@ -167,20 +167,42 @@ pub struct WarPlacementCreateRequest {
     pub ascension: i32,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct WarBgReadyRequest {
     pub ready: bool,
 }
 
 // ─── War response ──────────────────────────────────────────────
 
-pub async fn war_response(pool: &PgPool, war: &War) -> ApiResult<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct WarResponse {
+    pub id: Uuid,
+    pub alliance_id: Uuid,
+    pub opponent_name: String,
+    pub status: WarStatus,
+    pub created_by_pseudo: String,
+    pub created_at: DateTime<Utc>,
+    pub banned_champions: Vec<ChampionResponse>,
+    pub season_id: Option<Uuid>,
+    pub season_number: Option<i32>,
+    pub win: Option<bool>,
+    pub opponent_deaths: Option<i32>,
+    pub elo_change: Option<i32>,
+    pub tier: Option<i32>,
+    pub is_map_correctable: bool,
+    pub format: SeasonFormat,
+    pub node_count: i32,
+    pub max_attackers_per_member: i64,
+    pub max_ko_count: i32,
+}
+
+pub async fn war_response(pool: &PgPool, war: &War) -> ApiResult<WarResponse> {
     let latest = display_season(pool).await?;
     let format = war_format(pool, Some(war)).await?;
     war_dto(pool, war, latest.as_ref(), format).await
 }
 
-async fn war_dto(pool: &PgPool, war: &War, latest: Option<&Season>, format: SeasonFormat) -> ApiResult<Value> {
+async fn war_dto(pool: &PgPool, war: &War, latest: Option<&Season>, format: SeasonFormat) -> ApiResult<WarResponse> {
     let params = for_format(format);
     let created_by: String = sqlx::query_scalar("SELECT game_pseudo FROM game_account WHERE id = $1")
         .bind(war.created_by_id)
@@ -192,26 +214,26 @@ async fn war_dto(pool: &PgPool, war: &War, latest: Option<&Season>, format: Seas
     .bind(war.id)
     .fetch_all(pool)
     .await?;
-    Ok(json!({
-        "id": war.id,
-        "alliance_id": war.alliance_id,
-        "opponent_name": war.opponent_name,
-        "status": war.status,
-        "created_by_pseudo": created_by,
-        "created_at": war.created_at,
-        "banned_champions": bans.into_iter().map(|c| ChampionResponse::new(c, (false, false))).collect::<Vec<_>>(),
-        "season_id": war.season_id,
-        "season_number": war.season.as_ref().map(|s| s.number),
-        "win": war.win,
-        "opponent_deaths": war.opponent_deaths,
-        "elo_change": war.elo_change,
-        "tier": war.tier,
-        "is_map_correctable": is_map_correctable(war, latest),
-        "format": format,
-        "node_count": params.node_count,
-        "max_attackers_per_member": params.max_attackers_per_member,
-        "max_ko_count": params.max_ko_count,
-    }))
+    Ok(WarResponse {
+        id: war.id,
+        alliance_id: war.alliance_id,
+        opponent_name: war.opponent_name.clone(),
+        status: war.status,
+        created_by_pseudo: created_by,
+        created_at: war.created_at,
+        banned_champions: bans.into_iter().map(|c| ChampionResponse::new(c, (false, false))).collect(),
+        season_id: war.season_id,
+        season_number: war.season.as_ref().map(|s| s.number),
+        win: war.win,
+        opponent_deaths: war.opponent_deaths,
+        elo_change: war.elo_change,
+        tier: war.tier,
+        is_map_correctable: is_map_correctable(war, latest),
+        format,
+        node_count: params.node_count,
+        max_attackers_per_member: params.max_attackers_per_member,
+        max_ko_count: params.max_ko_count,
+    })
 }
 
 async fn check_bans(pool: &PgPool, bans: &[Uuid]) -> ApiResult<()> {
@@ -231,7 +253,7 @@ async fn check_bans(pool: &PgPool, bans: &[Uuid]) -> ApiResult<()> {
     Ok(())
 }
 
-pub async fn create(pool: &PgPool, alliance_id: Uuid, opponent_name: &str, created_by: Uuid, bans: &[Uuid]) -> ApiResult<Value> {
+pub async fn create(pool: &PgPool, alliance_id: Uuid, opponent_name: &str, created_by: Uuid, bans: &[Uuid]) -> ApiResult<WarResponse> {
     check_bans(pool, bans).await?;
     let active: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM war WHERE alliance_id = $1 AND status = 'ACTIVE')")
         .bind(alliance_id)
@@ -262,7 +284,7 @@ async fn insert_bans(tx: &mut PgConnection, war_id: Uuid, bans: &[Uuid]) -> sqlx
     Ok(())
 }
 
-pub async fn update(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, opponent_name: &str, bans: &[Uuid]) -> ApiResult<Value> {
+pub async fn update(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, opponent_name: &str, bans: &[Uuid]) -> ApiResult<WarResponse> {
     let war = get(pool, war_id, alliance_id).await?;
     assert_open(&war)?;
     check_bans(pool, bans).await?;
@@ -274,7 +296,7 @@ pub async fn update(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, opponent_nam
     war_response(pool, &load(pool, war_id).await?).await
 }
 
-pub async fn list(pool: &PgPool, alliance_id: Uuid) -> ApiResult<Vec<Value>> {
+pub async fn list(pool: &PgPool, alliance_id: Uuid) -> ApiResult<Vec<WarResponse>> {
     let ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM war WHERE alliance_id = $1 ORDER BY created_at DESC")
         .bind(alliance_id)
         .fetch_all(pool)
@@ -293,7 +315,7 @@ pub async fn list(pool: &PgPool, alliance_id: Uuid) -> ApiResult<Vec<Value>> {
     Ok(out)
 }
 
-pub async fn current(pool: &PgPool, alliance_id: Uuid) -> ApiResult<Value> {
+pub async fn current(pool: &PgPool, alliance_id: Uuid) -> ApiResult<WarResponse> {
     let id: Option<Uuid> = sqlx::query_scalar("SELECT id FROM war WHERE alliance_id = $1 AND status = 'ACTIVE' LIMIT 1")
         .bind(alliance_id)
         .fetch_optional(pool)
@@ -303,13 +325,13 @@ pub async fn current(pool: &PgPool, alliance_id: Uuid) -> ApiResult<Value> {
 }
 
 /// Correctable on an ended war too: nothing tracked it before the field existed.
-pub async fn set_opponent_deaths(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, deaths: Option<i32>) -> ApiResult<Value> {
+pub async fn set_opponent_deaths(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, deaths: Option<i32>) -> ApiResult<WarResponse> {
     get(pool, war_id, alliance_id).await?;
     sqlx::query("UPDATE war SET opponent_deaths = $2 WHERE id = $1").bind(war_id).bind(deaths).execute(pool).await?;
     war_response(pool, &load(pool, war_id).await?).await
 }
 
-pub async fn end(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, body: &WarEndRequest) -> ApiResult<Value> {
+pub async fn end(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, body: &WarEndRequest) -> ApiResult<WarResponse> {
     let war = get(pool, war_id, alliance_id).await?;
     assert_open(&war)?;
     let (elo, tier): (i32, i32) = sqlx::query_as("SELECT elo, tier FROM alliance WHERE id = $1")
@@ -534,8 +556,62 @@ pub struct NoteInfo {
     pub blocked: bool,
 }
 
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[allow(clippy::struct_excessive_bools)] // the wire shape of `api/`'s WarPlacementResponse
+pub struct WarPlacementResponse {
+    pub battlegroup: i32,
+    pub node_number: i32,
+    pub champion_name: String,
+    pub champion_class: String,
+    pub image_url: Option<String>,
+    pub champion_id: Uuid,
+    pub is_saga_attacker: bool,
+    pub is_saga_defender: bool,
+    pub id: Uuid,
+    pub war_id: Uuid,
+    pub rarity: String,
+    pub ascension: i32,
+    pub placed_by_pseudo: Option<String>,
+    pub created_at: DateTime<Utc>,
+    /// `null` while the note is blocked by reports.
+    pub note: Option<String>,
+    pub note_id: Option<Uuid>,
+    pub note_blocked: bool,
+    pub ko_count: i32,
+    pub fight_status: FightStatus,
+    pub is_planning_error: bool,
+    pub war_boost: Option<WarBoost>,
+    pub has_defense_boost: bool,
+    pub has_power_boost: bool,
+    pub has_specials_boost: bool,
+    pub attacker_champion_user_id: Option<Uuid>,
+    pub attacker_champion_id: Option<Uuid>,
+    pub attacker_game_account_id: Option<Uuid>,
+    pub attacker_pseudo: Option<String>,
+    pub attacker_champion_name: Option<String>,
+    pub attacker_champion_class: Option<String>,
+    pub attacker_image_url: Option<String>,
+    pub attacker_rarity: Option<String>,
+    pub attacker_ascension: Option<i32>,
+    pub assistor_game_account_id: Option<Uuid>,
+    pub assistor_pseudo: Option<String>,
+    pub assistor_champion_name: Option<String>,
+    pub assistor_champion_class: Option<String>,
+    pub assistor_image_url: Option<String>,
+    pub assistor_rarity: Option<String>,
+    pub assistor_ascension: Option<i32>,
+    pub attacker_attack_preference: Option<AttackPreference>,
+    pub attacker_is_saga_attacker: Option<bool>,
+    pub attacker_is_saga_defender: Option<bool>,
+    /// An ended war's fight by a player who left the battlegroup.
+    pub is_attacker_locked: bool,
+    pub is_assisted: bool,
+    pub assistor_champion_user_id: Option<Uuid>,
+    pub assist_ko_count: i32,
+}
+
 /// `WarPlacementResponse`, saga roles and the attacker lock filled in.
-pub async fn placement_dtos(pool: &PgPool, placements: &[Placement], notes: &HashMap<i32, NoteInfo>) -> ApiResult<Vec<Value>> {
+pub async fn placement_dtos(pool: &PgPool, placements: &[Placement], notes: &HashMap<i32, NoteInfo>) -> ApiResult<Vec<WarPlacementResponse>> {
     if placements.is_empty() {
         return Ok(Vec::new());
     }
@@ -571,59 +647,61 @@ pub async fn placement_dtos(pool: &PgPool, placements: &[Placement], notes: &Has
         let assistor = p.assist_champion_user_id.and_then(|id| fighters.get(&id));
         let (sa, sd) = saga.get(&p.champion_id).copied().unwrap_or_default();
         let note = notes.get(&p.node_number);
-        let mut map = serde_json::Map::new();
-        let mut put = |k: &str, v: Value| {
-            map.insert(k.to_owned(), v);
-        };
-        put("battlegroup", json!(p.battlegroup));
-        put("node_number", json!(p.node_number));
-        put("champion_name", json!(champion.map(|c| c.name.clone())));
-        put("champion_class", json!(champion.map(|c| c.champion_class.clone())));
-        put("image_url", json!(champion.and_then(|c| c.image_url.clone())));
-        put("champion_id", json!(p.champion_id));
-        put("is_saga_attacker", json!(sa));
-        put("is_saga_defender", json!(sd));
-        put("id", json!(p.id));
-        put("war_id", json!(p.war_id));
-        put("rarity", json!(rarity(p.stars, p.rank)));
-        put("ascension", json!(p.ascension));
-        put("placed_by_pseudo", json!(p.placed_by_id.and_then(|id| pseudos.get(&id).cloned())));
-        put("created_at", json!(p.created_at));
-        put("note", json!(note.and_then(|n| n.content.clone())));
-        put("note_id", json!(note.and_then(|n| n.id)));
-        put("note_blocked", json!(note.is_some_and(|n| n.blocked)));
-        put("ko_count", json!(p.ko_count));
-        put("fight_status", json!(p.fight_status));
-        put("is_planning_error", json!(p.is_planning_error));
-        put("war_boost", json!(p.war_boost));
-        put("has_defense_boost", json!(p.has_defense_boost));
-        put("has_power_boost", json!(p.has_power_boost));
-        put("has_specials_boost", json!(p.has_specials_boost));
-        put("attacker_champion_user_id", json!(p.attacker_champion_user_id));
-        put("attacker_champion_id", json!(attacker.map(|a| a.champion_id)));
-        for (prefix, fighter) in [("attacker", attacker), ("assistor", assistor)] {
-            put(&format!("{prefix}_game_account_id"), json!(fighter.map(|f| f.game_account_id)));
-            put(&format!("{prefix}_pseudo"), json!(fighter.map(|f| f.pseudo.clone())));
-            put(&format!("{prefix}_champion_name"), json!(fighter.map(|f| f.champion_name.clone())));
-            put(&format!("{prefix}_champion_class"), json!(fighter.map(|f| f.champion_class.clone())));
-            put(&format!("{prefix}_image_url"), json!(fighter.and_then(|f| f.image_url.clone())));
-            put(&format!("{prefix}_rarity"), json!(fighter.map(|f| rarity(f.stars, f.rank))));
-            put(&format!("{prefix}_ascension"), json!(fighter.map(|f| f.ascension)));
-        }
-        put("attacker_attack_preference", json!(attacker.map(|a| a.attack_preference)));
         let attacker_saga = attacker.map(|a| saga.get(&a.champion_id).copied().unwrap_or_default());
-        put("attacker_is_saga_attacker", json!(attacker_saga.map(|s| s.0)));
-        put("attacker_is_saga_defender", json!(attacker_saga.map(|s| s.1)));
-        put("is_attacker_locked", json!(locked(&war, p, attacker)));
-        put("is_assisted", json!(p.assist_champion_user_id.is_some()));
-        put("assistor_champion_user_id", json!(p.assist_champion_user_id));
-        put("assist_ko_count", json!(p.assist_ko_count));
-        out.push(Value::Object(map));
+        out.push(WarPlacementResponse {
+            battlegroup: p.battlegroup,
+            node_number: p.node_number,
+            champion_name: champion.map_or_else(String::new, |c| c.name.clone()),
+            champion_class: champion.map_or_else(String::new, |c| c.champion_class.clone()),
+            image_url: champion.and_then(|c| c.image_url.clone()),
+            champion_id: p.champion_id,
+            is_saga_attacker: sa,
+            is_saga_defender: sd,
+            id: p.id,
+            war_id: p.war_id,
+            rarity: rarity(p.stars, p.rank),
+            ascension: p.ascension,
+            placed_by_pseudo: p.placed_by_id.and_then(|id| pseudos.get(&id).cloned()),
+            created_at: p.created_at,
+            note: note.and_then(|n| n.content.clone()),
+            note_id: note.and_then(|n| n.id),
+            note_blocked: note.is_some_and(|n| n.blocked),
+            ko_count: p.ko_count,
+            fight_status: p.fight_status,
+            is_planning_error: p.is_planning_error,
+            war_boost: p.war_boost,
+            has_defense_boost: p.has_defense_boost,
+            has_power_boost: p.has_power_boost,
+            has_specials_boost: p.has_specials_boost,
+            attacker_champion_user_id: p.attacker_champion_user_id,
+            attacker_champion_id: attacker.map(|a| a.champion_id),
+            attacker_game_account_id: attacker.map(|f| f.game_account_id),
+            attacker_pseudo: attacker.map(|f| f.pseudo.clone()),
+            attacker_champion_name: attacker.map(|f| f.champion_name.clone()),
+            attacker_champion_class: attacker.map(|f| f.champion_class.clone()),
+            attacker_image_url: attacker.and_then(|f| f.image_url.clone()),
+            attacker_rarity: attacker.map(|f| rarity(f.stars, f.rank)),
+            attacker_ascension: attacker.map(|f| f.ascension),
+            assistor_game_account_id: assistor.map(|f| f.game_account_id),
+            assistor_pseudo: assistor.map(|f| f.pseudo.clone()),
+            assistor_champion_name: assistor.map(|f| f.champion_name.clone()),
+            assistor_champion_class: assistor.map(|f| f.champion_class.clone()),
+            assistor_image_url: assistor.and_then(|f| f.image_url.clone()),
+            assistor_rarity: assistor.map(|f| rarity(f.stars, f.rank)),
+            assistor_ascension: assistor.map(|f| f.ascension),
+            attacker_attack_preference: attacker.map(|a| a.attack_preference),
+            attacker_is_saga_attacker: attacker_saga.map(|s| s.0),
+            attacker_is_saga_defender: attacker_saga.map(|s| s.1),
+            is_attacker_locked: locked(&war, p, attacker),
+            is_assisted: p.assist_champion_user_id.is_some(),
+            assistor_champion_user_id: p.assist_champion_user_id,
+            assist_ko_count: p.assist_ko_count,
+        });
     }
     Ok(out)
 }
 
-pub async fn placement_response(pool: &PgPool, placement_id: Uuid) -> ApiResult<Value> {
+pub async fn placement_response(pool: &PgPool, placement_id: Uuid) -> ApiResult<WarPlacementResponse> {
     let placement: Placement = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {PLACEMENT_COLUMNS} FROM war_defense_placement p WHERE p.id = $1"
     )))
@@ -633,7 +711,33 @@ pub async fn placement_response(pool: &PgPool, placement_id: Uuid) -> ApiResult<
     Ok(placement_dtos(pool, &[placement], &HashMap::new()).await?.remove(0))
 }
 
-pub async fn war_defense(pool: &PgPool, war_id: Uuid, battlegroup: i32) -> ApiResult<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct WarBgProgressResponse {
+    pub battlegroup: i32,
+    pub completed: i64,
+    pub total: i32,
+    pub ko_count: i64,
+}
+
+/// `completed` counts a node once validated or flagged as not fought.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct WarProgressResponse {
+    pub completed: i64,
+    pub total: i32,
+    pub ko_count: i64,
+    pub battlegroups: Vec<WarBgProgressResponse>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct WarDefenseSummaryResponse {
+    pub war_id: Uuid,
+    pub battlegroup: i32,
+    pub placements: Vec<WarPlacementResponse>,
+    pub progress: Option<WarProgressResponse>,
+    pub is_ready: bool,
+}
+
+pub async fn war_defense(pool: &PgPool, war_id: Uuid, battlegroup: i32) -> ApiResult<WarDefenseSummaryResponse> {
     // ponytail: no ORDER BY in Python either; heap order.
     let placements: Vec<Placement> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {PLACEMENT_COLUMNS} FROM war_defense_placement p WHERE p.war_id = $1 AND p.battlegroup = $2 ORDER BY p.ctid"
@@ -660,17 +764,17 @@ pub async fn war_defense(pool: &PgPool, war_id: Uuid, battlegroup: i32) -> ApiRe
         .bind(battlegroup)
         .fetch_one(pool)
         .await?;
-    Ok(json!({
-        "war_id": war_id,
-        "battlegroup": battlegroup,
-        "placements": placement_dtos(pool, &placements, &by_node).await?,
-        "progress": progress(pool, war_id).await?,
-        "is_ready": ready,
-    }))
+    Ok(WarDefenseSummaryResponse {
+        war_id,
+        battlegroup,
+        placements: placement_dtos(pool, &placements, &by_node).await?,
+        progress: Some(progress(pool, war_id).await?),
+        is_ready: ready,
+    })
 }
 
 /// A node counts as handled once validated or flagged as not fought.
-pub async fn progress(pool: &PgPool, war_id: Uuid) -> ApiResult<Value> {
+pub async fn progress(pool: &PgPool, war_id: Uuid) -> ApiResult<WarProgressResponse> {
     let war = load(pool, war_id).await?;
     let node_count = for_format(war_format(pool, Some(&war)).await?).node_count;
     let rows: Vec<(i32, i64, i64)> = sqlx::query_as(
@@ -681,15 +785,15 @@ pub async fn progress(pool: &PgPool, war_id: Uuid) -> ApiResult<Value> {
     .fetch_all(pool)
     .await?;
     let totals: HashMap<i32, (i64, i64)> = rows.into_iter().map(|(bg, c, k)| (bg, (c, k))).collect();
-    let bgs: Vec<Value> = (1..=3)
+    let battlegroups: Vec<WarBgProgressResponse> = (1..=3)
         .map(|bg| {
-            let (c, k) = totals.get(&bg).copied().unwrap_or_default();
-            json!({ "battlegroup": bg, "completed": c, "total": node_count, "ko_count": k })
+            let (completed, ko_count) = totals.get(&bg).copied().unwrap_or_default();
+            WarBgProgressResponse { battlegroup: bg, completed, total: node_count, ko_count }
         })
         .collect();
     let completed: i64 = (1..=3).map(|bg| totals.get(&bg).map_or(0, |t| t.0)).sum();
     let ko: i64 = (1..=3).map(|bg| totals.get(&bg).map_or(0, |t| t.1)).sum();
-    Ok(json!({ "completed": completed, "total": node_count * 3, "ko_count": ko, "battlegroups": bgs }))
+    Ok(WarProgressResponse { completed, total: node_count * 3, ko_count: ko, battlegroups })
 }
 
 pub async fn set_ready(pool: &PgPool, war: &War, battlegroup: i32, ready: bool) -> ApiResult<bool> {
@@ -735,7 +839,7 @@ pub async fn cleanup_attacker_associations(
     Ok(())
 }
 
-pub async fn place_defender(pool: &PgPool, war_id: Uuid, battlegroup: i32, body: &WarPlacementCreateRequest, placed_by: Uuid) -> ApiResult<Value> {
+pub async fn place_defender(pool: &PgPool, war_id: Uuid, battlegroup: i32, body: &WarPlacementCreateRequest, placed_by: Uuid) -> ApiResult<WarPlacementResponse> {
     if crate::services::champion_service::find(pool, body.champion_id).await?.is_none() {
         return Err(not_found("Champion not found"));
     }
@@ -823,4 +927,21 @@ pub async fn clear_unfinished_attackers(pool: &PgPool, war: &War, battlegroup: i
         sync_node(pool, *id, false).await?;
     }
     Ok(rows.len())
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct WarClearBgResponse {
+    /// Defenders removed.
+    pub deleted: u64,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct WarClearAttackersResponse {
+    /// Nodes whose unfinished attacker was removed.
+    pub cleared: usize,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct WarBgReadyResponse {
+    pub ready: bool,
 }

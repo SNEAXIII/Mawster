@@ -13,7 +13,7 @@ use crate::shared::error::{ApiError, ApiResult, bad_request};
 
 // ─── Users ─────────────────────────────────────────────────────
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct UsersQuery {
     #[serde(default = "one")]
     #[validate(range(min = 1))]
@@ -55,26 +55,35 @@ fn push_user_filters(sql: &mut QueryBuilder<Postgres>, q: &UsersQuery) {
     }
 }
 
-pub async fn users(pool: &PgPool, q: &UsersQuery) -> ApiResult<Value> {
+#[derive(Debug, sqlx::FromRow, Serialize, utoipa::ToSchema)]
+pub struct UserAdminViewSingleUser {
+    pub login: String,
+    pub role: Role,
+    pub id: Uuid,
+    pub created_at: DateTime<Utc>,
+    pub last_login_date: Option<DateTime<Utc>>,
+    pub disabled_at: Option<DateTime<Utc>>,
+    pub deleted_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct UserAdminViewAllUsers {
+    pub users: Vec<UserAdminViewSingleUser>,
+    pub total_users: i64,
+    pub total_pages: i64,
+    pub current_page: i64,
+}
+
+pub async fn users(pool: &PgPool, q: &UsersQuery) -> ApiResult<UserAdminViewAllUsers> {
     let mut count = QueryBuilder::<Postgres>::new("SELECT count(id) FROM \"user\"");
     push_user_filters(&mut count, q);
     let total: i64 = count.build_query_scalar().fetch_one(pool).await?;
-    #[derive(sqlx::FromRow, Serialize)]
-    struct Row {
-        login: String,
-        role: Role,
-        id: Uuid,
-        created_at: DateTime<Utc>,
-        last_login_date: Option<DateTime<Utc>>,
-        disabled_at: Option<DateTime<Utc>>,
-        deleted_at: Option<DateTime<Utc>>,
-    }
     let mut sql = QueryBuilder::<Postgres>::new("SELECT login, role, id, created_at, last_login_date, disabled_at, deleted_at FROM \"user\"");
     push_user_filters(&mut sql, q);
     // ponytail: no ORDER BY in Python: pages are in heap order, unstable across updates.
     sql.push(" ORDER BY ctid OFFSET ").push_bind((q.page - 1) * q.size).push(" LIMIT ").push_bind(q.size);
-    let rows: Vec<Row> = sql.build_query_as().fetch_all(pool).await?;
-    Ok(json!({ "users": rows, "total_users": total, "total_pages": (total + q.size - 1) / q.size, "current_page": q.page }))
+    let users = sql.build_query_as().fetch_all(pool).await?;
+    Ok(UserAdminViewAllUsers { users, total_users: total, total_pages: (total + q.size - 1) / q.size, current_page: q.page })
 }
 
 #[derive(sqlx::FromRow)]
@@ -153,11 +162,17 @@ pub async fn demote(pool: &PgPool, id: Uuid) -> ApiResult<()> {
 
 // ─── War snapshots ─────────────────────────────────────────────
 
-pub async fn force_snapshot(pool: &PgPool) -> ApiResult<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct ForceSnapshotResponse {
+    pub snapshotted: i64,
+    pub skipped: i64,
+}
+
+pub async fn force_snapshot(pool: &PgPool) -> ApiResult<ForceSnapshotResponse> {
     let wars: Vec<(Uuid, Option<DateTime<Utc>>)> = sqlx::query_as("SELECT id, snapshotted_at FROM war WHERE status = 'ENDED' ORDER BY ctid")
         .fetch_all(pool)
         .await?;
-    let (mut snapshotted, mut skipped) = (0, 0);
+    let (mut snapshotted, mut skipped) = (0_i64, 0_i64);
     for (id, at) in wars {
         if at.is_some() {
             skipped += 1;
@@ -166,31 +181,32 @@ pub async fn force_snapshot(pool: &PgPool) -> ApiResult<Value> {
             snapshotted += 1;
         }
     }
-    Ok(json!({ "snapshotted": snapshotted, "skipped": skipped }))
+    Ok(ForceSnapshotResponse { snapshotted, skipped })
 }
 
-pub async fn snapshot_stats(pool: &PgPool) -> ApiResult<Value> {
-    #[derive(sqlx::FromRow, Serialize)]
-    struct Row {
-        alliance_id: Uuid,
-        alliance_name: String,
-        created_at: DateTime<Utc>,
-        war_count: i64,
-        last_war_at: Option<DateTime<Utc>>,
-    }
-    let rows: Vec<Row> = sqlx::query_as(
+#[derive(Debug, sqlx::FromRow, Serialize, utoipa::ToSchema)]
+pub struct AllianceSnapshotStatResponse {
+    pub alliance_id: Uuid,
+    pub alliance_name: String,
+    pub created_at: DateTime<Utc>,
+    /// Snapshotted wars.
+    pub war_count: i64,
+    pub last_war_at: Option<DateTime<Utc>>,
+}
+
+pub async fn snapshot_stats(pool: &PgPool) -> ApiResult<Vec<AllianceSnapshotStatResponse>> {
+    Ok(sqlx::query_as(
         "SELECT a.id AS alliance_id, a.name AS alliance_name, a.created_at, count(w.snapshotted_at) AS war_count, \
          max(CASE WHEN w.status = 'ENDED' THEN w.created_at END) AS last_war_at FROM alliance a \
          LEFT JOIN war w ON w.alliance_id = a.id WHERE a.deleted_at IS NULL GROUP BY a.id, a.name, a.created_at",
     )
     .fetch_all(pool)
-    .await?;
-    Ok(json!(rows))
+    .await?)
 }
 
 // ─── Login stats ───────────────────────────────────────────────
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct LoginStatsQuery {
     #[serde(default = "year")]
     #[validate(range(min = 0, max = 365))]
@@ -212,19 +228,57 @@ pub fn window_start(days: i64) -> Option<DateTime<Utc>> {
     (days > 0).then(|| (Utc::now().date_naive() - Duration::days(days - 1)).and_hms_opt(0, 0, 0).map(|d| d.and_utc())).flatten()
 }
 
-fn bucket(events: &[&(Uuid, chrono::NaiveDateTime, LoginEventKind)]) -> serde_json::Map<String, Value> {
+/// `accounts` counts distinct accounts (reach), `events` the rows (activity).
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct LoginBucket {
+    pub accounts: usize,
+    pub events: usize,
+    pub logins: usize,
+    pub refreshes: usize,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct LoginMonthStat {
+    #[serde(flatten)]
+    pub bucket: LoginBucket,
+    /// `YYYY-MM`.
+    pub month: String,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct LoginWeekdayStat {
+    #[serde(flatten)]
+    pub bucket: LoginBucket,
+    /// 0 is Monday.
+    pub weekday: u32,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct LoginHourStat {
+    #[serde(flatten)]
+    pub bucket: LoginBucket,
+    pub hour: u32,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct LoginStatsResponse {
+    pub total_accounts: usize,
+    pub total_events: usize,
+    pub total_logins: usize,
+    pub total_refreshes: usize,
+    pub by_month: Vec<LoginMonthStat>,
+    pub by_weekday: Vec<LoginWeekdayStat>,
+    pub by_hour: Vec<LoginHourStat>,
+}
+
+fn bucket(events: &[&(Uuid, chrono::NaiveDateTime, LoginEventKind)]) -> LoginBucket {
     let logins = events.iter().filter(|e| e.2 == LoginEventKind::Login).count();
     let accounts: std::collections::HashSet<Uuid> = events.iter().map(|e| e.0).collect();
-    let mut map = serde_json::Map::new();
-    map.insert("accounts".into(), json!(accounts.len()));
-    map.insert("events".into(), json!(events.len()));
-    map.insert("logins".into(), json!(logins));
-    map.insert("refreshes".into(), json!(events.len() - logins));
-    map
+    LoginBucket { accounts: accounts.len(), events: events.len(), logins, refreshes: events.len() - logins }
 }
 
 /// Buckets in the asked time zone; the zone is validated (and applied) by Postgres' IANA db.
-pub async fn login_stats(pool: &PgPool, q: &LoginStatsQuery) -> ApiResult<Value> {
+pub async fn login_stats(pool: &PgPool, q: &LoginStatsQuery) -> ApiResult<LoginStatsResponse> {
     use chrono::{Datelike, Timelike};
     let zone_ok = sqlx::query("SELECT now() AT TIME ZONE $1").bind(&q.tz).execute(pool).await;
     if zone_ok.is_err() {
@@ -248,35 +302,33 @@ pub async fn login_stats(pool: &PgPool, q: &LoginStatsQuery) -> ApiResult<Value>
         while (y, m) <= (last.year(), last.month()) {
             let key = format!("{y:04}-{m:02}");
             let group: Vec<_> = rows.iter().filter(|r| r.1.year() == y && r.1.month() == m).collect();
-            let mut b = bucket(&group);
-            b.insert("month".into(), json!(key));
-            months.push(Value::Object(b));
+            months.push(LoginMonthStat { bucket: bucket(&group), month: key });
             (y, m) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
         }
     }
-    let weekdays: Vec<Value> = (0..7u32)
-        .map(|d| {
-            let group: Vec<_> = rows.iter().filter(|r| r.1.weekday().num_days_from_monday() == d).collect();
-            let mut b = bucket(&group);
-            b.insert("weekday".into(), json!(d));
-            Value::Object(b)
+    let by_weekday = (0..7u32)
+        .map(|weekday| {
+            let group: Vec<_> = rows.iter().filter(|r| r.1.weekday().num_days_from_monday() == weekday).collect();
+            LoginWeekdayStat { bucket: bucket(&group), weekday }
         })
         .collect();
-    let hours: Vec<Value> = (0..24u32)
-        .map(|h| {
-            let group: Vec<_> = rows.iter().filter(|r| r.1.hour() == h).collect();
-            let mut b = bucket(&group);
-            b.insert("hour".into(), json!(h));
-            Value::Object(b)
+    let by_hour = (0..24u32)
+        .map(|hour| {
+            let group: Vec<_> = rows.iter().filter(|r| r.1.hour() == hour).collect();
+            LoginHourStat { bucket: bucket(&group), hour }
         })
         .collect();
     let all: Vec<_> = rows.iter().collect();
     let totals = bucket(&all);
-    Ok(json!({
-        "total_accounts": totals["accounts"], "total_events": totals["events"],
-        "total_logins": totals["logins"], "total_refreshes": totals["refreshes"],
-        "by_month": months, "by_weekday": weekdays, "by_hour": hours,
-    }))
+    Ok(LoginStatsResponse {
+        total_accounts: totals.accounts,
+        total_events: totals.events,
+        total_logins: totals.logins,
+        total_refreshes: totals.refreshes,
+        by_month: months,
+        by_weekday,
+        by_hour,
+    })
 }
 
 // ─── Audit tab ─────────────────────────────────────────────────
@@ -293,7 +345,7 @@ pub const AUDITED: &[(&str, &[(&str, &str)])] = &[
     ("Vision Stats", &[("GET", "/admin/vision/imports"), ("GET", "/admin/vision/stats"), ("GET", "/admin/vision/users")]),
 ];
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct AuditQuery {
     pub router: Option<String>,
     pub route: Option<String>,
@@ -316,7 +368,7 @@ const fn twenty() -> i64 {
     20
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum AuditResult {
     Success,
@@ -335,7 +387,7 @@ fn aware_option<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<DateTim
     .transpose()
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct PurgeQuery {
     #[serde(deserialize_with = "aware")]
     pub before: DateTime<Utc>,
@@ -346,7 +398,7 @@ fn aware<'de, D: serde::Deserializer<'de>>(d: D) -> Result<DateTime<Utc>, D::Err
     aware_option(d)?.ok_or_else(|| serde::de::Error::custom("Field required"))
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum PurgeScope {
     Anonymous,
@@ -354,7 +406,31 @@ pub enum PurgeScope {
     Admins,
 }
 
-pub async fn audit_entries(pool: &PgPool, q: &AuditQuery) -> ApiResult<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct AuditEntryResponse {
+    pub id: Uuid,
+    pub created_at: DateTime<Utc>,
+    pub user_id: Option<Uuid>,
+    pub user_login: Option<String>,
+    pub role: Option<Role>,
+    pub method: String,
+    pub route: String,
+    pub status_code: i32,
+    pub result: AuditResult,
+    #[schema(value_type = Option<Object>)]
+    pub details: Option<Value>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct PaginatedAuditEntries {
+    pub items: Vec<AuditEntryResponse>,
+    pub total: i64,
+    pub page: i64,
+    pub size: i64,
+    pub pages: i64,
+}
+
+pub async fn audit_entries(pool: &PgPool, q: &AuditQuery) -> ApiResult<PaginatedAuditEntries> {
     let mut routes: Option<Vec<String>> = q.router.as_ref().map(|name| {
         let mut set: Vec<String> = AUDITED
             .iter()
@@ -424,35 +500,80 @@ pub async fn audit_entries(pool: &PgPool, q: &AuditQuery) -> ApiResult<Value> {
     push(&mut sql);
     sql.push(" ORDER BY e.created_at DESC, e.id DESC OFFSET ").push_bind((q.page - 1) * q.size).push(" LIMIT ").push_bind(q.size);
     let rows: Vec<Row> = sql.build_query_as().fetch_all(pool).await?;
-    let items: Vec<Value> = rows
+    let items = rows
         .into_iter()
-        .map(|r| {
-            let result = if r.status_code < 400 { "success" } else if matches!(r.status_code, 401 | 403) { "refused" } else { "error" };
-            json!({
-                "id": r.id, "created_at": r.created_at, "user_id": r.user_id, "user_login": r.user_login, "role": r.role,
-                "method": r.method, "route": r.route, "status_code": r.status_code, "result": result,
-                "details": r.details.map(|d| d.0),
-            })
+        .map(|r| AuditEntryResponse {
+            result: if r.status_code < 400 {
+                AuditResult::Success
+            } else if matches!(r.status_code, 401 | 403) {
+                AuditResult::Refused
+            } else {
+                AuditResult::Error
+            },
+            id: r.id,
+            created_at: r.created_at,
+            user_id: r.user_id,
+            user_login: r.user_login,
+            role: r.role,
+            method: r.method,
+            route: r.route,
+            status_code: r.status_code,
+            details: r.details.map(|d| d.0),
         })
         .collect();
     let pages = ((total + q.size - 1) / q.size).max(1);
-    Ok(json!({ "items": items, "total": total, "page": q.page, "size": q.size, "pages": pages }))
+    Ok(PaginatedAuditEntries { items, total, page: q.page, size: q.size, pages })
 }
 
-pub async fn audit_filters(pool: &PgPool) -> ApiResult<Value> {
-    let routers: Vec<Value> = AUDITED
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct AuditEndpointFilter {
+    pub method: String,
+    pub route: String,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct AuditRouterFilter {
+    pub name: String,
+    pub endpoints: Vec<AuditEndpointFilter>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct AuditAccountFilter {
+    pub id: Uuid,
+    pub login: String,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct AuditFiltersResponse {
+    pub routers: Vec<AuditRouterFilter>,
+    pub accounts: Vec<AuditAccountFilter>,
+}
+
+pub async fn audit_filters(pool: &PgPool) -> ApiResult<AuditFiltersResponse> {
+    let routers = AUDITED
         .iter()
-        .map(|(name, eps)| json!({ "name": name, "endpoints": eps.iter().map(|(m, r)| json!({ "method": m, "route": r })).collect::<Vec<_>>() }))
+        .map(|(name, eps)| AuditRouterFilter {
+            name: (*name).to_owned(),
+            endpoints: eps.iter().map(|(m, r)| AuditEndpointFilter { method: (*m).to_owned(), route: (*r).to_owned() }).collect(),
+        })
         .collect();
     let accounts: Vec<(Uuid, String)> = sqlx::query_as(
         "SELECT DISTINCT u.id, u.login FROM \"user\" u JOIN admin_audit_entry e ON e.user_id = u.id ORDER BY u.login",
     )
     .fetch_all(pool)
     .await?;
-    Ok(json!({ "routers": routers, "accounts": accounts.into_iter().map(|(id, login)| json!({ "id": id, "login": login })).collect::<Vec<_>>() }))
+    Ok(AuditFiltersResponse {
+        routers,
+        accounts: accounts.into_iter().map(|(id, login)| AuditAccountFilter { id, login }).collect(),
+    })
 }
 
-pub async fn purge(pool: &PgPool, q: &PurgeQuery) -> ApiResult<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct PurgeResponse {
+    pub deleted: u64,
+}
+
+pub async fn purge(pool: &PgPool, q: &PurgeQuery) -> ApiResult<PurgeResponse> {
     let scope = match q.scope {
         PurgeScope::Anonymous => "role IS NULL",
         PurgeScope::Users => "role = 'USER'",
@@ -463,5 +584,5 @@ pub async fn purge(pool: &PgPool, q: &PurgeQuery) -> ApiResult<Value> {
         .execute(pool)
         .await?
         .rows_affected();
-    Ok(json!({ "deleted": deleted }))
+    Ok(PurgeResponse { deleted })
 }

@@ -30,17 +30,17 @@ pub fn router(dev_login_enabled: bool, audit: &Audit) -> OpenApiRouter<AppState>
     let router = OpenApiRouter::new()
         .merge(auth_controller::router(dev_login_enabled))
         .merge(user_controller::router())
-        .merge(OpenApiRouter::from(ported(audit)))
-        .merge(OpenApiRouter::from(vision_controller::router(dev_login_enabled)));
+        .merge(ported(audit))
+        .merge(vision_controller::router());
     if dev_login_enabled {
-        return router.merge(OpenApiRouter::from(dev_controller::router()));
+        return router.merge(dev_controller::router()).merge(vision_controller::dev_router());
     }
     router
 }
 
-/// Routes ported from `api/` without an OpenAPI description yet.
-fn ported(audit: &Audit) -> axum::Router<AppState> {
-    axum::Router::new()
+/// Routes ported from `api/`.
+fn ported(audit: &Audit) -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
         .merge(game_account_controller::router())
         .merge(champion_controller::router(audit))
         .merge(ascension_controller::router(audit))

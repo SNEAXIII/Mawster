@@ -28,7 +28,7 @@ use crate::models::user_model::User;
 use crate::services::oauth_service::{self, Provider};
 use crate::services::user_service;
 use crate::shared::error::ApiResult;
-use crate::shared::openapi::ErrorResponse;
+use crate::shared::openapi::{ErrorResponse, Tagged};
 use crate::shared::validation::ValidatedJson;
 use crate::state::AppState;
 
@@ -66,6 +66,8 @@ fn sign_in_router() -> OpenApiRouter<AppState> {
         .layer(limit)
 }
 
+const TAG: &str = "Auth";
+
 pub fn router(dev_login_enabled: bool) -> OpenApiRouter<AppState> {
     let router = OpenApiRouter::new()
         .routes(routes!(get_session))
@@ -75,11 +77,8 @@ pub fn router(dev_login_enabled: bool) -> OpenApiRouter<AppState> {
         .merge(sign_in_router());
 
     // Minting a token from nothing but a login must not exist in a production router.
-    if dev_login_enabled {
-        router.routes(routes!(post_dev_login))
-    } else {
-        router
-    }
+    let router = if dev_login_enabled { router.routes(routes!(post_dev_login)) } else { router };
+    router.tagged(TAG)
 }
 
 /// `Secure` everywhere but plain-HTTP dev.
@@ -100,8 +99,6 @@ fn session_response(state: &AppState, user: User, status: StatusCode) -> ApiResu
 #[utoipa::path(
     get,
     path = "/auth/session",
-    tag = "Auth",
-    security(("bearer" = [])),
     responses(
         (status = 200, description = "Profile of the caller", body = UserProfile),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -115,7 +112,7 @@ async fn get_session(CurrentUser(user): CurrentUser) -> Json<UserProfile> {
 #[utoipa::path(
     post,
     path = "/auth/refresh",
-    tag = "Auth",
+    security(()),
     responses(
         (status = 200, description = "New session cookies; the body is the profile", body = UserProfile),
         (status = 401, description = "No valid refresh cookie, or unknown account", body = ErrorResponse),
@@ -136,7 +133,7 @@ async fn post_refresh_token(
 #[utoipa::path(
     post,
     path = "/auth/logout",
-    tag = "Auth",
+    security(()),
     responses((status = 204, description = "Session cookies cleared")),
 )]
 async fn post_logout(State(state): State<AppState>) -> ApiResult<Response> {
@@ -149,7 +146,7 @@ async fn post_logout(State(state): State<AppState>) -> ApiResult<Response> {
 #[utoipa::path(
     post,
     path = "/auth/dev-login",
-    tag = "Auth",
+    security(()),
     request_body = DevLoginRequest,
     responses(
         (status = 200, description = "Signed in: session cookies, the profile as the body", body = UserProfile),
@@ -168,7 +165,7 @@ async fn post_dev_login(
 #[utoipa::path(
     get,
     path = "/auth/providers",
-    tag = "Auth",
+    security(()),
     responses((status = 200, description = "Enabled sign-in providers", body = ProvidersResponse)),
 )]
 async fn get_providers(State(state): State<AppState>) -> ApiResult<Json<ProvidersResponse>> {
@@ -190,7 +187,7 @@ async fn get_providers(State(state): State<AppState>) -> ApiResult<Json<Provider
 #[utoipa::path(
     post,
     path = "/auth/discord",
-    tag = "Auth",
+    security(()),
     request_body = ProviderCodeRequest,
     responses(
         (status = 200, description = "Signed in: session cookies, the profile as the body", body = UserProfile),
@@ -211,7 +208,7 @@ async fn post_discord(
 #[utoipa::path(
     post,
     path = "/auth/google",
-    tag = "Auth",
+    security(()),
     request_body = ProviderCodeRequest,
     responses(
         (status = 200, description = "Signed in: session cookies, the profile as the body", body = UserProfile),

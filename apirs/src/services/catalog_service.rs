@@ -3,9 +3,9 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
+use utoipa::{IntoParams, ToSchema};
 use validator::Validate;
 
 use crate::champion_columns;
@@ -15,19 +15,36 @@ use crate::models::champion_model::Champion;
 use crate::services::season_service;
 use crate::shared::error::ApiResult;
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, IntoParams, utoipa::ToSchema)]
 pub struct CatalogQuery {
+    /// Season whose saga roles to show; the current season when absent.
     pub season_number: Option<i32>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct CatalogSeasonResponse {
     pub number: i32,
     pub status: SeasonStatus,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CatalogResponse {
+    /// The season the saga roles come from; `null` when there is none.
+    pub season_number: Option<i32>,
+    pub champions: Vec<ChampionResponse>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PublicStatsResponse {
+    /// Alliances that recorded a war over the last 30 days.
+    pub active_alliances: i64,
+    pub participating_players: i64,
+    pub knowledge_base_fights: i64,
+    pub wars_recorded: i64,
+}
+
 /// Every champion, with the saga roles of the chosen season, else the current one (none: all false).
-pub async fn public_catalog(pool: &PgPool, season_number: Option<i32>) -> ApiResult<Value> {
+pub async fn public_catalog(pool: &PgPool, season_number: Option<i32>) -> ApiResult<CatalogResponse> {
     let season = match season_number {
         Some(number) => Some(season_service::by_number(pool, number).await?),
         None => season_service::current(pool).await?,
@@ -50,7 +67,7 @@ pub async fn public_catalog(pool: &PgPool, season_number: Option<i32>) -> ApiRes
             ChampionResponse::new(c, roles)
         })
         .collect();
-    Ok(json!({ "season_number": season.map(|s| s.number), "champions": champions }))
+    Ok(CatalogResponse { season_number: season.map(|s| s.number), champions })
 }
 
 pub async fn regular_seasons(pool: &PgPool) -> sqlx::Result<Vec<CatalogSeasonResponse>> {
@@ -68,7 +85,7 @@ const FIGHT_CONTEXT: &str = "FROM war_fight_record f \
     JOIN champion_user cu ON p.attacker_champion_user_id = cu.id \
     WHERE p.fight_status <> 'NOT_DONE'";
 
-pub async fn public_stats(pool: &PgPool) -> sqlx::Result<Value> {
+pub async fn public_stats(pool: &PgPool) -> sqlx::Result<PublicStatsResponse> {
     let active_alliances: i64 = sqlx::query_scalar(
         "SELECT count(DISTINCT alliance_id) FROM war WHERE created_at >= now() - interval '30 days'",
     )
@@ -82,10 +99,5 @@ pub async fn public_stats(pool: &PgPool) -> sqlx::Result<Value> {
         .fetch_one(pool)
         .await?;
     let wars_recorded: i64 = sqlx::query_scalar("SELECT count(id) FROM war").fetch_one(pool).await?;
-    Ok(json!({
-        "active_alliances": active_alliances,
-        "participating_players": participating_players,
-        "knowledge_base_fights": knowledge_base_fights,
-        "wars_recorded": wars_recorded,
-    }))
+    Ok(PublicStatsResponse { active_alliances, participating_players, knowledge_base_fights, wars_recorded })
 }

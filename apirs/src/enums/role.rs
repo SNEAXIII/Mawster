@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 )]
 #[sqlx(type_name = "role", rename_all = "SCREAMING_SNAKE_CASE")]
 #[serde(rename_all = "snake_case")]
+#[schema(as = Roles)]
 pub enum Role {
     /// Ordered from least to most privileged.
     User,

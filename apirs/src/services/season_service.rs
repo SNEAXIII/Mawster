@@ -45,7 +45,7 @@ pub struct Season {
     pub format: SeasonFormat,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct SeasonResponse {
     pub id: Uuid,
     pub number: i32,
@@ -71,7 +71,7 @@ impl From<Season> for SeasonResponse {
     }
 }
 
-#[derive(Debug, Deserialize, Serialize, Validate)]
+#[derive(Debug, Deserialize, Serialize, Validate, utoipa::ToSchema)]
 pub struct SeasonCreateRequest {
     #[validate(range(min = 1, max = 9999))]
     pub number: i32,
@@ -83,7 +83,7 @@ const fn regular() -> SeasonFormat {
     SeasonFormat::Regular
 }
 
-#[derive(Debug, Deserialize, Serialize, Validate)]
+#[derive(Debug, Deserialize, Serialize, Validate, utoipa::ToSchema)]
 pub struct SagaRoleUpsertRequest {
     #[serde(default)]
     pub is_saga_attacker: bool,
@@ -91,7 +91,7 @@ pub struct SagaRoleUpsertRequest {
     pub is_saga_defender: bool,
 }
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct SagaRoleResponse {
     pub season_id: Uuid,
     pub champion_id: Uuid,

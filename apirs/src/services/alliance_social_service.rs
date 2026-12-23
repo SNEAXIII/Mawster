@@ -255,7 +255,7 @@ pub async fn remove_visitor(pool: &PgPool, alliance_id: Uuid, game_account_id: U
     Ok(())
 }
 
-#[derive(Debug, Default, serde::Deserialize, validator::Validate)]
+#[derive(Debug, Default, serde::Deserialize, validator::Validate, utoipa::IntoParams)]
 pub struct RosterFilters {
     pub name: Option<String>,
     pub champion_class: Option<String>,

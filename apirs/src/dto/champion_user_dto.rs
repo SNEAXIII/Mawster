@@ -9,7 +9,7 @@ use crate::enums::game::{AttackPreference, MAX_ASCENSION};
 use crate::models::champion_model::Champion;
 use crate::models::champion_user_model::ChampionUser;
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct ChampionUserCreateRequest {
     pub rarity: String,
     #[serde(default)]
@@ -24,7 +24,7 @@ pub struct ChampionUserCreateRequest {
     pub champion_id: Uuid,
 }
 
-#[derive(Debug, Deserialize, Serialize, Validate)]
+#[derive(Debug, Deserialize, Serialize, Validate, utoipa::ToSchema)]
 pub struct ChampionUserBulkEntry {
     pub rarity: String,
     #[serde(default)]
@@ -38,19 +38,19 @@ pub struct ChampionUserBulkEntry {
     pub champion_name: String,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct ChampionUserBulkRequest {
     pub game_account_id: Uuid,
     #[validate(length(min = 1), nested)]
     pub champions: Vec<ChampionUserBulkEntry>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct AttackPreferenceUpdateRequest {
     pub attack_preference: AttackPreference,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ChampionUserResponse {
     pub id: Uuid,
     pub game_account_id: Uuid,
@@ -75,7 +75,7 @@ impl From<&ChampionUser> for ChampionUserResponse {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ChampionUserDetailResponse {
     #[serde(flatten)]
     pub entry: ChampionUserResponse,
@@ -103,14 +103,14 @@ impl ChampionUserDetailResponse {
     }
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct UpgradeRequestCreate {
     pub champion_user_id: Uuid,
     #[validate(length(min = 3, max = 3))]
     pub requested_rarity: String,
 }
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct UpgradeRequestResponse {
     pub champion_name: String,
     pub champion_class: String,

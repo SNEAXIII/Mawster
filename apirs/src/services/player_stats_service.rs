@@ -1,11 +1,11 @@
 //! `/statistics/player/{game_account_id}*`: one account's own stats, across alliances.
 
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use uuid::Uuid;
 use validator::Validate;
 
+use crate::enums::game::{FightStatus, SeasonStatus};
 use crate::services::statistic_service::{ChampionUsage, NORMAL, NOT_DONE, PERSPECTIVE_RE, attacker, champion_usage_sql, ratio_sql};
 use crate::shared::error::{ApiResult, not_found};
 
@@ -18,25 +18,26 @@ async fn assert_can_view(pool: &PgPool, user_id: Uuid, game_account_id: Uuid) ->
     Ok(())
 }
 
-pub async fn seasons(pool: &PgPool, user_id: Uuid, game_account_id: Uuid) -> ApiResult<Value> {
+#[derive(Debug, sqlx::FromRow, Serialize, utoipa::ToSchema)]
+pub struct PlayerSeasonOption {
+    pub season_id: Uuid,
+    pub number: i32,
+    pub status: SeasonStatus,
+}
+
+/// Seasons the account fought in, newest first.
+pub async fn seasons(pool: &PgPool, user_id: Uuid, game_account_id: Uuid) -> ApiResult<Vec<PlayerSeasonOption>> {
     assert_can_view(pool, user_id, game_account_id).await?;
-    #[derive(sqlx::FromRow, serde::Serialize)]
-    struct Row {
-        season_id: Uuid,
-        number: i32,
-        status: crate::enums::game::SeasonStatus,
-    }
-    let rows: Vec<Row> = sqlx::query_as(
+    Ok(sqlx::query_as(
         "SELECT s.id AS season_id, s.number, s.status FROM season s WHERE s.id IN ( \
            SELECT w.season_id FROM war w JOIN war_defense_placement p ON p.war_id = w.id \
            JOIN champion_user cu ON cu.id = p.attacker_champion_user_id OR cu.id = p.assist_champion_user_id \
            WHERE cu.game_account_id = $1 AND w.status = 'ENDED') ORDER BY s.number DESC",
     )
-    .bind(game_account_id).fetch_all(pool).await?;
-    Ok(json!(rows))
+    .bind(game_account_id).fetch_all(pool).await?)
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct PlayerStatsQuery {
     pub season_id: Option<Uuid>,
 }
@@ -54,7 +55,40 @@ fn fights_cte() -> String {
     )
 }
 
-pub async fn stats(pool: &PgPool, user_id: Uuid, game_account_id: Uuid, season_id: Option<Uuid>) -> ApiResult<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct PlayerStatsCardResponse {
+    pub ratio: f64,
+    pub total_kos: i64,
+    pub total_not_fought: i64,
+    pub total_fights: f64,
+    pub total_assists: i64,
+    pub wars_participated: i64,
+    /// Latest fights in a row without a KO, across every season.
+    pub win_streak: i64,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct RatioEvolutionPoint {
+    pub label: String,
+    pub ratio: f64,
+    pub fights: f64,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct PlayerSeasonAllianceResponse {
+    pub name: String,
+    pub tag: String,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct PlayerStatsResponse {
+    pub card: PlayerStatsCardResponse,
+    /// By war inside a season, else by season.
+    pub evolution: Vec<RatioEvolutionPoint>,
+    pub alliances: Vec<PlayerSeasonAllianceResponse>,
+}
+
+pub async fn stats(pool: &PgPool, user_id: Uuid, game_account_id: Uuid, season_id: Option<Uuid>) -> ApiResult<PlayerStatsResponse> {
     assert_can_view(pool, user_id, game_account_id).await?;
     let ratio = ratio_sql("SUM(f.kos)", "SUM(f.fights)", "SUM(f.not_fought)");
     let card: (Option<i64>, Option<i64>, Option<f64>, Option<f64>, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -84,21 +118,28 @@ pub async fn stats(pool: &PgPool, user_id: Uuid, game_account_id: Uuid, season_i
         fights_cte()
     )))
     .bind(game_account_id).bind(season_id).fetch_all(pool).await?;
-    Ok(json!({
-        "card": {
-            "ratio": card.3.unwrap_or(100.0), "total_kos": card.0.unwrap_or(0), "total_not_fought": card.1.unwrap_or(0),
-            "total_fights": card.2.unwrap_or(0.0), "total_assists": assists, "wars_participated": card.4,
-            "win_streak": win_streak(pool, game_account_id).await?,
+    Ok(PlayerStatsResponse {
+        card: PlayerStatsCardResponse {
+            ratio: card.3.unwrap_or(100.0),
+            total_kos: card.0.unwrap_or(0),
+            total_not_fought: card.1.unwrap_or(0),
+            total_fights: card.2.unwrap_or(0.0),
+            total_assists: assists,
+            wars_participated: card.4,
+            win_streak: win_streak(pool, game_account_id).await?,
         },
-        "evolution": evolution.into_iter().map(|(l, r, f)| json!({ "label": l, "ratio": r.unwrap_or(100.0), "fights": f.unwrap_or(0.0) })).collect::<Vec<_>>(),
-        "alliances": alliances.into_iter().map(|(n, t)| json!({ "name": n, "tag": t })).collect::<Vec<_>>(),
-    }))
+        evolution: evolution
+            .into_iter()
+            .map(|(label, r, f)| RatioEvolutionPoint { label, ratio: r.unwrap_or(100.0), fights: f.unwrap_or(0.0) })
+            .collect(),
+        alliances: alliances.into_iter().map(|(name, tag)| PlayerSeasonAllianceResponse { name, tag }).collect(),
+    })
 }
 
 /// Latest fights in a row without a KO, across every season; an assist counts only when it took a KO.
 async fn win_streak(pool: &PgPool, game_account_id: Uuid) -> sqlx::Result<i64> {
     let scope = "cu.game_account_id = $1 AND w.status = 'ENDED' AND w.season_id IS NOT NULL AND NOT p.is_planning_error";
-    let rows: Vec<(i32, crate::enums::game::FightStatus)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let rows: Vec<(i32, FightStatus)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT ko, status FROM ( \
            SELECT p.ko_count AS ko, p.fight_status AS status, w.created_at, w.id AS war_id, p.node_number FROM war_defense_placement p \
            JOIN war w ON w.id = p.war_id JOIN champion_user cu ON cu.id = p.attacker_champion_user_id WHERE {scope} \
@@ -109,7 +150,7 @@ async fn win_streak(pool: &PgPool, game_account_id: Uuid) -> sqlx::Result<i64> {
     .bind(game_account_id).fetch_all(pool).await?;
     let mut streak = 0;
     for (ko, status) in rows {
-        if ko > 0 || status == crate::enums::game::FightStatus::NotDone {
+        if ko > 0 || status == FightStatus::NotDone {
             break;
         }
         streak += 1;
@@ -117,7 +158,7 @@ async fn win_streak(pool: &PgPool, game_account_id: Uuid) -> sqlx::Result<i64> {
     Ok(streak)
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct PlayerUsageQuery {
     pub season_id: Option<Uuid>,
     #[serde(default, deserialize_with = "crate::shared::extract::py_bool::option")]
@@ -127,10 +168,9 @@ pub struct PlayerUsageQuery {
     pub perspective: String,
 }
 
-pub async fn champion_usage(pool: &PgPool, user_id: Uuid, game_account_id: Uuid, q: &PlayerUsageQuery) -> ApiResult<Value> {
+pub async fn champion_usage(pool: &PgPool, user_id: Uuid, game_account_id: Uuid, q: &PlayerUsageQuery) -> ApiResult<Vec<ChampionUsage>> {
     assert_can_view(pool, user_id, game_account_id).await?;
     let conditions = "cu.game_account_id = $1 AND NOT p.is_planning_error AND ($2::uuid IS NULL OR w.season_id = $2)";
     let sql = champion_usage_sql(conditions, q.deathless, &q.perspective, true);
-    let rows: Vec<ChampionUsage> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(game_account_id).bind(q.season_id).fetch_all(pool).await?;
-    Ok(json!(rows))
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(game_account_id).bind(q.season_id).fetch_all(pool).await?)
 }

@@ -1,7 +1,6 @@
 //! `/statistics/*` for an alliance: season ratios, champion usage, war deaths.
 
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use uuid::Uuid;
 use validator::Validate;
@@ -34,19 +33,39 @@ async fn alliance_exists(pool: &PgPool, id: Uuid) -> sqlx::Result<bool> {
     sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM alliance WHERE id = $1)").bind(id).fetch_one(pool).await
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct SeasonStatsQuery {
     pub season_id: Option<Uuid>,
     pub war_id: Option<Uuid>,
 }
 
-pub async fn season_statistics(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, q: &SeasonStatsQuery) -> ApiResult<Value> {
+#[derive(Debug, sqlx::FromRow, serde::Serialize, utoipa::ToSchema)]
+pub struct PlayerSeasonStatsResponse {
+    pub id: Uuid,
+    pub game_pseudo: String,
+    pub alliance_group: Option<i32>,
+    pub total_kos: i32,
+    pub total_fights: f64,
+    pub total_fights_weighted: f64,
+    pub total_assists: i32,
+    pub total_times_helped: i32,
+    pub total_miniboss: i32,
+    pub total_boss: i32,
+    pub total_not_fought: i32,
+    pub ratio: f64,
+    pub wars_participated: i32,
+    pub avg_fights_per_war: Option<f64>,
+    pub avg_boss_miniboss_per_war: Option<f64>,
+    pub is_current_member: bool,
+}
+
+pub async fn season_statistics(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, q: &SeasonStatsQuery) -> ApiResult<Vec<PlayerSeasonStatsResponse>> {
     // ponytail: an outsider gets a 404 here but a 403 "Forbidden" on the two other alliance stats.
     if !alliance_exists(pool, alliance_id).await? || !is_visitor(pool, user_id, alliance_id).await? {
         return Err(not_found(ALLIANCE_NOT_FOUND));
     }
     let Some(season) = resolve_season(pool, q.season_id).await? else {
-        return Ok(json!([]));
+        return Ok(vec![]);
     };
     let scope = "w.season_id = $1 AND w.alliance_id = $2 AND w.status = 'ENDED' AND ($3::uuid IS NULL OR w.id = $3)";
     let kos = "(COALESCE(att.total_kos, 0) + COALESCE(ast.assist_kos, 0))";
@@ -85,27 +104,7 @@ pub async fn season_statistics(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, 
          LEFT JOIN att ON att.game_account_id = g.id LEFT JOIN ast ON ast.game_account_id = g.id",
         ratio = ratio_sql(kos, fights, not_fought),
     );
-    #[derive(sqlx::FromRow, serde::Serialize)]
-    struct Row {
-        id: Uuid,
-        game_pseudo: String,
-        alliance_group: Option<i32>,
-        total_kos: i32,
-        total_fights: f64,
-        total_fights_weighted: f64,
-        total_assists: i32,
-        total_times_helped: i32,
-        total_miniboss: i32,
-        total_boss: i32,
-        total_not_fought: i32,
-        ratio: f64,
-        wars_participated: i32,
-        avg_fights_per_war: Option<f64>,
-        avg_boss_miniboss_per_war: Option<f64>,
-        is_current_member: bool,
-    }
-    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(season).bind(alliance_id).bind(q.war_id).fetch_all(pool).await?;
-    Ok(json!(rows))
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(season).bind(alliance_id).bind(q.war_id).fetch_all(pool).await?)
 }
 
 async fn assert_visible(pool: &PgPool, user_id: Uuid, alliance_id: Uuid) -> ApiResult<()> {
@@ -118,7 +117,7 @@ async fn assert_visible(pool: &PgPool, user_id: Uuid, alliance_id: Uuid) -> ApiR
     Ok(())
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct ChampionUsageQuery {
     pub game_account_id: Option<Uuid>,
     pub war_id: Option<Uuid>,
@@ -163,7 +162,8 @@ pub fn champion_usage_sql(conditions: &str, deathless: Option<bool>, perspective
     )
 }
 
-#[derive(Debug, sqlx::FromRow, serde::Serialize)]
+#[derive(Debug, sqlx::FromRow, serde::Serialize, utoipa::ToSchema)]
+#[schema(as = ChampionUsageResponse)]
 pub struct ChampionUsage {
     pub champion_id: Uuid,
     pub champion_name: String,
@@ -172,30 +172,47 @@ pub struct ChampionUsage {
     pub image_url: Option<String>,
 }
 
-pub async fn champion_usage(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, q: &ChampionUsageQuery) -> ApiResult<Value> {
+pub async fn champion_usage(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, q: &ChampionUsageQuery) -> ApiResult<Vec<ChampionUsage>> {
     assert_visible(pool, user_id, alliance_id).await?;
     let Some(season) = resolve_season(pool, q.season_id).await? else {
-        return Ok(json!([]));
+        return Ok(vec![]);
     };
     let conditions = "w.alliance_id = $1 AND w.season_id = $2 AND ($3::uuid IS NULL OR cu.game_account_id = $3) \
         AND ($4::uuid IS NULL OR w.id = $4) AND ($5::int IS NULL OR g.alliance_group = $5)";
     let sql = champion_usage_sql(conditions, q.deathless, &q.perspective, false);
-    let rows: Vec<ChampionUsage> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(alliance_id).bind(season).bind(q.game_account_id).bind(q.war_id).bind(q.alliance_group)
-        .fetch_all(pool).await?;
-    Ok(json!(rows))
+        .fetch_all(pool).await?)
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct SeasonQuery {
     pub season_id: Option<Uuid>,
 }
 
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct WarBattlegroupDeaths {
+    pub battlegroup: i32,
+    pub deaths: i32,
+}
+
+/// Totals and averages stay out: the table derives them from these rows.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct SeasonWarStatsResponse {
+    pub war_id: Uuid,
+    pub war_number: usize,
+    pub opponent_name: String,
+    pub win: Option<bool>,
+    pub opponent_deaths: Option<i32>,
+    pub total_deaths: i64,
+    pub battlegroups: Vec<WarBattlegroupDeaths>,
+}
+
 /// Deaths per war and battlegroup; planning errors stay in: it is the real death count.
-pub async fn season_wars(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, season_id: Option<Uuid>) -> ApiResult<Value> {
+pub async fn season_wars(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, season_id: Option<Uuid>) -> ApiResult<Vec<SeasonWarStatsResponse>> {
     assert_visible(pool, user_id, alliance_id).await?;
     let Some(season) = resolve_season(pool, season_id).await? else {
-        return Ok(json!([]));
+        return Ok(vec![]);
     };
     let rows: Vec<(Uuid, String, Option<bool>, Option<i32>, Option<i32>, i32)> = sqlx::query_as(
         "SELECT w.id, w.opponent_name, w.win, w.opponent_deaths, p.battlegroup, COALESCE(SUM(p.ko_count + p.assist_ko_count), 0)::int \
@@ -203,21 +220,19 @@ pub async fn season_wars(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, season
          GROUP BY w.id, w.opponent_name, w.win, w.opponent_deaths, w.created_at, p.battlegroup ORDER BY w.created_at ASC, p.battlegroup ASC",
     )
     .bind(alliance_id).bind(season).fetch_all(pool).await?;
-    let mut wars: Vec<(Uuid, Value)> = Vec::new();
-    for (id, opponent, win, deaths, bg, d) in rows {
-        if !wars.iter().any(|(w, _)| *w == id) {
-            let number = wars.len() + 1;
-            wars.push((id, json!({ "war_id": id, "war_number": number, "opponent_name": opponent, "win": win,
-                "opponent_deaths": deaths, "total_deaths": 0, "battlegroups": [] })));
+    let mut wars: Vec<SeasonWarStatsResponse> = Vec::new();
+    for (id, opponent_name, win, opponent_deaths, bg, deaths) in rows {
+        if !wars.iter().any(|w| w.war_id == id) {
+            let war_number = wars.len() + 1;
+            wars.push(SeasonWarStatsResponse {
+                war_id: id, war_number, opponent_name, win, opponent_deaths, total_deaths: 0, battlegroups: vec![],
+            });
         }
-        let Some(bg) = bg else { continue };
-        if let Some((_, war)) = wars.iter_mut().find(|(w, _)| *w == id) {
-            if let Some(list) = war["battlegroups"].as_array_mut() {
-                list.push(json!({ "battlegroup": bg, "deaths": d }));
-            }
-            let total = war["total_deaths"].as_i64().unwrap_or(0) + i64::from(d);
-            war["total_deaths"] = json!(total);
+        let Some(battlegroup) = bg else { continue };
+        if let Some(war) = wars.iter_mut().find(|w| w.war_id == id) {
+            war.battlegroups.push(WarBattlegroupDeaths { battlegroup, deaths });
+            war.total_deaths += i64::from(deaths);
         }
     }
-    Ok(Value::Array(wars.into_iter().map(|(_, v)| v).collect()))
+    Ok(wars)
 }

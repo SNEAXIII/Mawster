@@ -15,7 +15,7 @@ pub static PSEUDO_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^[a-zA-Z0-9 ]+$").unwrap()
 });
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct GameAccountCreateRequest {
     #[validate(length(min = 2, max = 16), regex(path = *PSEUDO_RE))]
     pub game_pseudo: String,
@@ -23,7 +23,7 @@ pub struct GameAccountCreateRequest {
     pub is_primary: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct GameAccountResponse {
     pub id: Uuid,
     pub user_id: Uuid,
@@ -54,7 +54,7 @@ impl GameAccountResponse {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct DeletedGameAccountResponse {
     pub id: Uuid,
     pub game_pseudo: String,
@@ -63,7 +63,8 @@ pub struct DeletedGameAccountResponse {
     pub restorable_until: Option<DateTime<Utc>>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = GameAccountMasteryUpsertItem)]
 pub struct MasteryUpsertItem {
     pub mastery_id: Uuid,
     #[validate(range(min = 0))]
@@ -75,7 +76,7 @@ pub struct MasteryUpsertItem {
 }
 
 /// A JSON array body.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(transparent)]
 pub struct MasteryUpsertBody(pub Vec<MasteryUpsertItem>);
 
@@ -85,7 +86,7 @@ impl Validate for MasteryUpsertBody {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct GameAccountMasteryResponse {
     pub id: Option<Uuid>,
     pub mastery_id: Uuid,

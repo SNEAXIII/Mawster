@@ -1,10 +1,10 @@
 //! Defense templates and plans: their nodes, the plan state and the active plan per battlegroup.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 use validator::Validate;
@@ -20,14 +20,14 @@ pub const MAX_PLANS_PER_BATTLEGROUP_FORMAT: i64 = 10;
 
 // ─── Requests ──────────────────────────────────────────────────
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct DefenseNameRequest {
     #[serde(deserialize_with = "trimmed")]
     #[validate(length(min = 1, max = 50))]
     pub name: String,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[validate(schema(function = "one_source_at_most"))]
 pub struct DefensePlanCreateRequest {
     #[serde(deserialize_with = "trimmed")]
@@ -48,7 +48,7 @@ fn one_source_at_most(body: &DefensePlanCreateRequest) -> Result<(), validator::
     Ok(())
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[validate(schema(function = "names_a_champion"))]
 pub struct DefensePlanNodeRequest {
     #[serde(default)]
@@ -65,7 +65,7 @@ fn names_a_champion(body: &DefensePlanNodeRequest) -> Result<(), validator::Vali
     Ok(())
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct DefenseTemplateCreateRequest {
     #[serde(deserialize_with = "trimmed")]
     #[validate(length(min = 1, max = 50))]
@@ -75,17 +75,17 @@ pub struct DefenseTemplateCreateRequest {
     pub source_template_id: Option<Uuid>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct DefenseTemplateNodeRequest {
     pub champion_id: Uuid,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct FormatQuery {
     pub format: SeasonFormat,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct NodeQuery {
     #[validate(range(min = 1, max = 50))]
     pub node_number: Option<i32>,
@@ -261,11 +261,11 @@ fn held(plan: Option<&Plan>, skip_node: Option<i32>) -> HashMap<Uuid, i64> {
 }
 
 /// `compute_plan_state`; see ADR 0018 for why it is never stored.
-fn state_of(plan: &Plan, members: &HashSet<Uuid>) -> &'static str {
+fn state_of(plan: &Plan, members: &HashSet<Uuid>) -> DefensePlanState {
     let params = for_format(plan.format);
     let assignees: Vec<Option<Uuid>> = plan.nodes.iter().map(|n| n.cu_game_account_id).collect();
     if assignees.iter().any(|a| a.is_none_or(|a| !members.contains(&a))) {
-        return "incomplete";
+        return DefensePlanState::Incomplete;
     }
     let mut counts: HashMap<Uuid, i64> = HashMap::new();
     for account in assignees.iter().flatten() {
@@ -273,86 +273,168 @@ fn state_of(plan: &Plan, members: &HashSet<Uuid>) -> &'static str {
     }
     let cap = params.max_defenders_per_player;
     if counts.values().any(|&c| c > cap) {
-        return "incomplete";
+        return DefensePlanState::Incomplete;
     }
     if i32::try_from(assignees.len()).is_ok_and(|n| n == params.node_count) {
-        return "validated";
+        return DefensePlanState::Validated;
     }
     if !members.is_empty() && members.iter().all(|m| counts.get(m).copied().unwrap_or(0) == cap) {
-        return "validated";
+        return DefensePlanState::Validated;
     }
-    "incomplete"
+    DefensePlanState::Incomplete
 }
 
 // ─── Presenters ────────────────────────────────────────────────
 
-fn champion_json(c: &ChampionFields) -> serde_json::Map<String, Value> {
-    let mut map = serde_json::Map::new();
-    map.insert("champion_id".into(), json!(c.champion_id));
-    map.insert("champion_name".into(), json!(c.champion_name));
-    map.insert("champion_alias".into(), json!(c.champion_alias));
-    map.insert("champion_class".into(), json!(c.champion_class));
-    map.insert("champion_image_url".into(), json!(c.champion_image_url));
-    map
+/// The champion half of a plan or template node (Python's `ChampionFields`).
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = ChampionFields)]
+pub struct DefenseChampion {
+    pub champion_id: Uuid,
+    pub champion_name: String,
+    pub champion_alias: Option<String>,
+    pub champion_class: String,
+    pub champion_image_url: Option<String>,
 }
 
-fn plan_summary(plan: &Plan, members: &HashSet<Uuid>, is_active: bool) -> serde_json::Map<String, Value> {
-    let mut map = serde_json::Map::new();
-    map.insert("id".into(), json!(plan.id));
-    map.insert("name".into(), json!(plan.name));
-    map.insert("battlegroup".into(), json!(plan.battlegroup));
-    map.insert("format".into(), json!(plan.format));
-    map.insert("state".into(), json!(state_of(plan, members)));
-    map.insert("is_active".into(), json!(is_active));
-    map.insert("created_at".into(), json!(plan.created_at));
-    map
+impl From<&ChampionFields> for DefenseChampion {
+    fn from(c: &ChampionFields) -> Self {
+        Self {
+            champion_id: c.champion_id,
+            champion_name: c.champion_name.clone(),
+            champion_alias: c.champion_alias.clone(),
+            champion_class: c.champion_class.clone(),
+            champion_image_url: c.champion_image_url.clone(),
+        }
+    }
 }
 
-pub async fn plan_response(pool: &PgPool, plan: &Plan) -> ApiResult<Value> {
+/// Computed on read, never stored (ADR 0018).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DefensePlanState {
+    Incomplete,
+    Validated,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct DefensePlanSummary {
+    pub id: Uuid,
+    pub name: String,
+    pub battlegroup: i32,
+    pub format: SeasonFormat,
+    pub state: DefensePlanState,
+    pub is_active: bool,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct DefensePlanNodeResponse {
+    #[serde(flatten)]
+    pub champion: DefenseChampion,
+    pub is_saga_attacker: bool,
+    pub is_saga_defender: bool,
+    pub id: Uuid,
+    pub battlegroup: i32,
+    pub node_number: i32,
+    /// `null` while no player holds the champion.
+    pub champion_user_id: Option<Uuid>,
+    pub game_account_id: Option<Uuid>,
+    pub game_pseudo: Option<String>,
+    pub rarity: Option<String>,
+    pub signature: i32,
+    pub attack_preference: AttackPreference,
+    pub ascension: i32,
+    pub is_ascendable: bool,
+    pub placed_by_id: Option<Uuid>,
+    pub placed_by_pseudo: Option<String>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct DefensePlanResponse {
+    #[serde(flatten)]
+    pub summary: DefensePlanSummary,
+    pub node_count: i32,
+    pub nodes: Vec<DefensePlanNodeResponse>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct Quota {
+    pub used: usize,
+    pub limit: i64,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct DefensePlanListResponse {
+    pub plans: Vec<DefensePlanSummary>,
+    pub quota: Quota,
+}
+
+fn plan_summary(plan: &Plan, members: &HashSet<Uuid>, is_active: bool) -> DefensePlanSummary {
+    DefensePlanSummary {
+        id: plan.id,
+        name: plan.name.clone(),
+        battlegroup: plan.battlegroup,
+        format: plan.format,
+        state: state_of(plan, members),
+        is_active,
+        created_at: plan.created_at,
+    }
+}
+
+pub async fn plan_response(pool: &PgPool, plan: &Plan) -> ApiResult<DefensePlanResponse> {
     let members: HashSet<Uuid> = bg_members(pool, plan.alliance_id, plan.battlegroup).await?.into_iter().map(|m| m.0).collect();
     let active = active_plan_ids(pool, plan.alliance_id, plan.battlegroup, plan.format).await?;
     let saga = roster_service::current_saga(pool).await?;
     let mut nodes: Vec<&PlanNode> = plan.nodes.iter().collect();
     nodes.sort_by_key(|n| n.node_number);
-    let nodes: Vec<Value> = nodes
+    let nodes = nodes
         .into_iter()
         .map(|n| {
             let (a, d) = saga.get(&n.champion.champion_id).copied().unwrap_or_default();
-            let mut map = champion_json(&n.champion);
-            map.insert("is_saga_attacker".into(), json!(a));
-            map.insert("is_saga_defender".into(), json!(d));
-            map.insert("id".into(), json!(n.id));
-            map.insert("battlegroup".into(), json!(plan.battlegroup));
-            map.insert("node_number".into(), json!(n.node_number));
             let has_player = n.cu_game_account_id.is_some();
-            map.insert("champion_user_id".into(), json!(if has_player { n.champion_user_id } else { None }));
-            map.insert("game_account_id".into(), json!(n.cu_game_account_id));
-            map.insert("game_pseudo".into(), json!(n.cu_pseudo));
-            map.insert(
-                "rarity".into(),
-                json!(n.cu_stars.zip(n.cu_rank).map(|(s, r)| rarity(s, r))),
-            );
-            map.insert("signature".into(), json!(n.cu_signature.unwrap_or(0)));
-            map.insert("attack_preference".into(), json!(n.cu_attack_preference.unwrap_or_default()));
-            map.insert("ascension".into(), json!(n.cu_ascension.unwrap_or(0)));
-            map.insert("is_ascendable".into(), json!(n.champion.champion_is_ascendable));
-            map.insert("placed_by_id".into(), json!(n.placed_by_id));
-            map.insert("placed_by_pseudo".into(), json!(n.placed_by_pseudo));
-            Value::Object(map)
+            DefensePlanNodeResponse {
+                champion: (&n.champion).into(),
+                is_saga_attacker: a,
+                is_saga_defender: d,
+                id: n.id,
+                battlegroup: plan.battlegroup,
+                node_number: n.node_number,
+                champion_user_id: if has_player { n.champion_user_id } else { None },
+                game_account_id: n.cu_game_account_id,
+                game_pseudo: n.cu_pseudo.clone(),
+                rarity: n.cu_stars.zip(n.cu_rank).map(|(s, r)| rarity(s, r)),
+                signature: n.cu_signature.unwrap_or(0),
+                attack_preference: n.cu_attack_preference.unwrap_or_default(),
+                ascension: n.cu_ascension.unwrap_or(0),
+                is_ascendable: n.champion.champion_is_ascendable,
+                placed_by_id: n.placed_by_id,
+                placed_by_pseudo: n.placed_by_pseudo.clone(),
+            }
         })
         .collect();
-    let mut map = plan_summary(plan, &members, active.contains(&plan.id));
-    map.insert("node_count".into(), json!(for_format(plan.format).node_count));
-    map.insert("nodes".into(), Value::Array(nodes));
-    Ok(Value::Object(map))
+    Ok(DefensePlanResponse {
+        summary: plan_summary(plan, &members, active.contains(&plan.id)),
+        node_count: for_format(plan.format).node_count,
+        nodes,
+    })
 }
 
-pub async fn plan_list_response(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, format: SeasonFormat) -> ApiResult<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct ActivePlanResponse {
+    pub battlegroup: i32,
+    pub format: SeasonFormat,
+    pub plan: Option<DefensePlanResponse>,
+}
+
+pub async fn plan_list_response(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, format: SeasonFormat) -> ApiResult<DefensePlanListResponse> {
     let plans = list_plans(pool, alliance_id, battlegroup, format).await?;
     let members: HashSet<Uuid> = bg_members(pool, alliance_id, battlegroup).await?.into_iter().map(|m| m.0).collect();
     let active = active_plan_ids(pool, alliance_id, battlegroup, format).await?;
-    let summaries: Vec<Value> = plans.iter().map(|p| Value::Object(plan_summary(p, &members, active.contains(&p.id)))).collect();
-    Ok(json!({ "plans": summaries, "quota": { "used": plans.len(), "limit": MAX_PLANS_PER_BATTLEGROUP_FORMAT } }))
+    Ok(DefensePlanListResponse {
+        plans: plans.iter().map(|p| plan_summary(p, &members, active.contains(&p.id))).collect(),
+        quota: Quota { used: plans.len(), limit: MAX_PLANS_PER_BATTLEGROUP_FORMAT },
+    })
 }
 
 // ─── Templates ─────────────────────────────────────────────────
@@ -391,38 +473,54 @@ pub async fn get_template(pool: &PgPool, alliance_id: Uuid, id: Uuid) -> ApiResu
     Ok(template)
 }
 
-fn template_summary(t: &Template) -> serde_json::Map<String, Value> {
-    let mut map = serde_json::Map::new();
-    map.insert("id".into(), json!(t.id));
-    map.insert("name".into(), json!(t.name));
-    map.insert("format".into(), json!(t.format));
-    map.insert("filled_nodes".into(), json!(t.nodes.len()));
-    map.insert("created_at".into(), json!(t.created_at));
-    map
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct DefenseTemplateSummary {
+    pub id: Uuid,
+    pub name: String,
+    pub format: SeasonFormat,
+    pub filled_nodes: usize,
+    pub created_at: DateTime<Utc>,
 }
 
-pub fn template_response(t: &Template) -> Value {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct DefenseTemplateNodeResponse {
+    #[serde(flatten)]
+    pub champion: DefenseChampion,
+    pub node_number: i32,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct DefenseTemplateResponse {
+    #[serde(flatten)]
+    pub summary: DefenseTemplateSummary,
+    pub node_count: i32,
+    pub nodes: Vec<DefenseTemplateNodeResponse>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct DefenseTemplateListResponse {
+    pub templates: Vec<DefenseTemplateSummary>,
+    pub quota: Quota,
+}
+
+fn template_summary(t: &Template) -> DefenseTemplateSummary {
+    DefenseTemplateSummary { id: t.id, name: t.name.clone(), format: t.format, filled_nodes: t.nodes.len(), created_at: t.created_at }
+}
+
+pub fn template_response(t: &Template) -> DefenseTemplateResponse {
     let mut nodes: Vec<&TemplateNode> = t.nodes.iter().collect();
     nodes.sort_by_key(|n| n.node_number);
-    let mut map = template_summary(t);
-    map.insert("node_count".into(), json!(for_format(t.format).node_count));
-    map.insert(
-        "nodes".into(),
-        Value::Array(
-            nodes
-                .into_iter()
-                .map(|n| {
-                    let mut node = champion_json(&n.champion);
-                    node.insert("node_number".into(), json!(n.node_number));
-                    Value::Object(node)
-                })
-                .collect(),
-        ),
-    );
-    Value::Object(map)
+    DefenseTemplateResponse {
+        summary: template_summary(t),
+        node_count: for_format(t.format).node_count,
+        nodes: nodes
+            .into_iter()
+            .map(|n| DefenseTemplateNodeResponse { champion: (&n.champion).into(), node_number: n.node_number })
+            .collect(),
+    }
 }
 
-pub async fn template_list_response(pool: &PgPool, alliance_id: Uuid, format: SeasonFormat) -> ApiResult<Value> {
+pub async fn template_list_response(pool: &PgPool, alliance_id: Uuid, format: SeasonFormat) -> ApiResult<DefenseTemplateListResponse> {
     let mut templates: Vec<Template> = sqlx::query_as(
         "SELECT id, alliance_id, format, name, created_at FROM defense_template WHERE alliance_id = $1 AND format = $2 ORDER BY created_at",
     )
@@ -434,8 +532,10 @@ pub async fn template_list_response(pool: &PgPool, alliance_id: Uuid, format: Se
     for t in &mut templates {
         t.nodes = nodes.remove(&t.id).unwrap_or_default();
     }
-    let summaries: Vec<Value> = templates.iter().map(|t| Value::Object(template_summary(t))).collect();
-    Ok(json!({ "templates": summaries, "quota": { "used": templates.len(), "limit": MAX_TEMPLATES_PER_FORMAT } }))
+    Ok(DefenseTemplateListResponse {
+        templates: templates.iter().map(template_summary).collect(),
+        quota: Quota { used: templates.len(), limit: MAX_TEMPLATES_PER_FORMAT },
+    })
 }
 
 fn same_format(source: SeasonFormat, format: SeasonFormat) -> ApiResult<()> {
@@ -628,7 +728,7 @@ pub async fn delete_plan(pool: &PgPool, id: Uuid) -> ApiResult<()> {
 
 pub async fn activate(pool: &PgPool, plan: &Plan) -> ApiResult<Plan> {
     let members: HashSet<Uuid> = bg_members(pool, plan.alliance_id, plan.battlegroup).await?.into_iter().map(|m| m.0).collect();
-    if state_of(plan, &members) != "validated" {
+    if state_of(plan, &members) != DefensePlanState::Validated {
         return Err(conflict("Only a validated plan can be activated"));
     }
     sqlx::query(
@@ -699,10 +799,12 @@ pub async fn clear_plan(pool: &PgPool, plan: &Plan) -> ApiResult<()> {
     Ok(())
 }
 
-#[derive(Debug, Serialize)]
-struct Owner {
-    champion_user_id: String,
-    game_account_id: String,
+/// A member holding a copy of an available champion.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = AvailableChampionOwner)]
+pub struct Owner {
+    champion_user_id: Uuid,
+    game_account_id: Uuid,
     game_pseudo: String,
     rarity: String,
     stars: i32,
@@ -713,11 +815,25 @@ struct Owner {
     defender_count: i64,
 }
 
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct AvailableChampionResponse {
+    pub champion_id: Uuid,
+    pub champion_name: String,
+    pub champion_alias: Option<String>,
+    pub champion_class: String,
+    pub is_ascendable: bool,
+    pub is_saga_attacker: bool,
+    pub is_saga_defender: bool,
+    pub image_url: Option<String>,
+    /// Best copies first: stars, rank, then fewest defenders already placed.
+    pub owners: Vec<Owner>,
+}
+
 /// Champions the battlegroup can still place, grouped by champion, best copies first.
-pub async fn available_champions(pool: &PgPool, plan: &Plan, node_number: Option<i32>) -> ApiResult<Value> {
+pub async fn available_champions(pool: &PgPool, plan: &Plan, node_number: Option<i32>) -> ApiResult<Vec<AvailableChampionResponse>> {
     let members = bg_members(pool, plan.alliance_id, plan.battlegroup).await?;
     if members.is_empty() {
-        return Ok(json!([]));
+        return Ok(vec![]);
     }
     let pseudos: HashMap<Uuid, String> = members.into_iter().collect();
     let ids: Vec<Uuid> = pseudos.keys().copied().collect();
@@ -744,7 +860,7 @@ pub async fn available_champions(pool: &PgPool, plan: &Plan, node_number: Option
     let cap = for_format(plan.format).max_defenders_per_player;
     let saga = roster_service::current_saga(pool).await?;
     let mut order: Vec<Uuid> = Vec::new();
-    let mut groups: HashMap<Uuid, (serde_json::Map<String, Value>, Vec<Owner>)> = HashMap::new();
+    let mut groups: HashMap<Uuid, AvailableChampionResponse> = HashMap::new();
     for row in rows {
         let e = &row.entry;
         let count = held.get(&e.game_account_id).copied().unwrap_or(0);
@@ -754,20 +870,21 @@ pub async fn available_champions(pool: &PgPool, plan: &Plan, node_number: Option
         let group = groups.entry(e.champion_id).or_insert_with(|| {
             order.push(e.champion_id);
             let (a, d) = saga.get(&e.champion_id).copied().unwrap_or_default();
-            let mut map = serde_json::Map::new();
-            map.insert("champion_id".into(), json!(e.champion_id.to_string()));
-            map.insert("champion_name".into(), json!(row.c_name));
-            map.insert("champion_alias".into(), json!(row.c_alias));
-            map.insert("champion_class".into(), json!(row.c_class));
-            map.insert("is_ascendable".into(), json!(row.c_ascendable));
-            map.insert("is_saga_attacker".into(), json!(a));
-            map.insert("is_saga_defender".into(), json!(d));
-            map.insert("image_url".into(), json!(row.c_image_url));
-            (map, Vec::new())
+            AvailableChampionResponse {
+                champion_id: e.champion_id,
+                champion_name: row.c_name.clone(),
+                champion_alias: row.c_alias.clone(),
+                champion_class: row.c_class.clone(),
+                is_ascendable: row.c_ascendable,
+                is_saga_attacker: a,
+                is_saga_defender: d,
+                image_url: row.c_image_url.clone(),
+                owners: Vec::new(),
+            }
         });
-        group.1.push(Owner {
-            champion_user_id: e.id.to_string(),
-            game_account_id: e.game_account_id.to_string(),
+        group.owners.push(Owner {
+            champion_user_id: e.id,
+            game_account_id: e.game_account_id,
             game_pseudo: pseudos.get(&e.game_account_id).cloned().unwrap_or_default(),
             rarity: e.rarity(),
             stars: e.stars,
@@ -778,22 +895,31 @@ pub async fn available_champions(pool: &PgPool, plan: &Plan, node_number: Option
             defender_count: count,
         });
     }
-    let mut out: Vec<(String, Value)> = order
+    let mut out: Vec<AvailableChampionResponse> = order
         .into_iter()
         .filter_map(|id| groups.remove(&id))
-        .map(|(mut map, mut owners)| {
-            owners.sort_by_key(|o| (-o.stars, -o.rank, o.defender_count));
-            let name = map.get("champion_name").and_then(Value::as_str).unwrap_or_default().to_owned();
-            map.insert("owners".into(), json!(owners));
-            (name, Value::Object(map))
+        .map(|mut group| {
+            group.owners.sort_by_key(|o| (-o.stars, -o.rank, o.defender_count));
+            group
         })
         .collect();
-    out.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(Value::Array(out.into_iter().map(|(_, v)| v).collect()))
+    out.sort_by(|a, b| a.champion_name.cmp(&b.champion_name));
+    Ok(out)
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct DefenseMemberResponse {
+    pub game_account_id: Uuid,
+    pub game_pseudo: String,
+    pub defender_count: i64,
+    pub max_defenders: i64,
+    pub is_owner: bool,
+    pub is_officer: bool,
+    pub is_strategist: bool,
 }
 
 /// The battlegroup's members with their defender count on the plan.
-pub async fn members_with_counts(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, plan: Option<&Plan>) -> ApiResult<Value> {
+pub async fn members_with_counts(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, plan: Option<&Plan>) -> ApiResult<Vec<DefenseMemberResponse>> {
     let members = bg_members(pool, alliance_id, battlegroup).await?;
     let held = held(plan, None);
     let format = match plan {
@@ -806,20 +932,16 @@ pub async fn members_with_counts(pool: &PgPool, alliance_id: Uuid, battlegroup: 
     let strategists: HashSet<Uuid> = sqlx::query_scalar::<_, Uuid>("SELECT game_account_id FROM alliance_strategist WHERE alliance_id = $1")
         .bind(alliance_id).fetch_all(pool).await?.into_iter().collect();
     let max = for_format(format).max_defenders_per_player;
-    Ok(Value::Array(
-        members
-            .into_iter()
-            .map(|(id, pseudo)| {
-                let mut map = BTreeMap::new();
-                map.insert("game_account_id", json!(id.to_string()));
-                map.insert("game_pseudo", json!(pseudo));
-                map.insert("defender_count", json!(held.get(&id).copied().unwrap_or(0)));
-                map.insert("max_defenders", json!(max));
-                map.insert("is_owner", json!(Some(id) == owner));
-                map.insert("is_officer", json!(officers.contains(&id)));
-                map.insert("is_strategist", json!(strategists.contains(&id)));
-                json!(map)
-            })
-            .collect(),
-    ))
+    Ok(members
+        .into_iter()
+        .map(|(id, game_pseudo)| DefenseMemberResponse {
+            game_account_id: id,
+            game_pseudo,
+            defender_count: held.get(&id).copied().unwrap_or(0),
+            max_defenders: max,
+            is_owner: Some(id) == owner,
+            is_officer: officers.contains(&id),
+            is_strategist: strategists.contains(&id),
+        })
+        .collect())
 }

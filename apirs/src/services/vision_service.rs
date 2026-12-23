@@ -1,10 +1,12 @@
 //! `/vision/*` (`VisionImportService`, `VisionProgressService`, `VisionResultService.retry_job`,
 //! `VisionCorrectionService`, `VisionDatasetService`).
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Duration, Utc};
 use http::StatusCode;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 use validator::Validate;
@@ -63,7 +65,8 @@ pub struct UploadedFile {
     pub data: Vec<u8>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = VisionScreenDeclaration)]
 pub struct ScreenDeclaration {
     #[validate(length(max = 255))]
     pub filename: String,
@@ -72,7 +75,8 @@ pub struct ScreenDeclaration {
     pub size: i64,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = VisionInitRequest)]
 pub struct InitRequest {
     pub game_account_id: Uuid,
     #[validate(nested)]
@@ -81,7 +85,7 @@ pub struct InitRequest {
     pub share_dataset: bool,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct ConfirmedRow {
     pub champion_name: String,
     pub rarity: String,
@@ -95,14 +99,15 @@ pub struct ConfirmedRow {
     pub prediction_id: Option<Uuid>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = VisionConfirmRequest)]
 pub struct ConfirmRequest {
     pub rows: Vec<ConfirmedRow>,
     #[serde(default)]
     pub share_dataset: bool,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct CurrentQuery {
     pub game_account_id: Uuid,
 }
@@ -159,23 +164,43 @@ fn sniff_image_type(head: &[u8]) -> Option<&'static str> {
     None
 }
 
-fn import_json(import: &Import) -> serde_json::Map<String, Value> {
-    let mut map = serde_json::Map::new();
-    map.insert("id".into(), json!(import.id));
-    map.insert("status".into(), json!(import.status));
-    map.insert("screens_total".into(), json!(import.screens_total));
-    map.insert("screens_done".into(), json!(import.screens_done));
-    map.insert("share_dataset".into(), json!(import.share_dataset));
-    map.insert("created_at".into(), json!(import.created_at));
-    map
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct VisionImportResponse {
+    pub id: Uuid,
+    pub status: VisionImportStatus,
+    pub screens_total: i32,
+    pub screens_done: i32,
+    pub share_dataset: bool,
+    pub created_at: DateTime<Utc>,
 }
 
-pub fn import_response(import: &Import) -> Value {
-    Value::Object(import_json(import))
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct VisionJobResponse {
+    pub id: Uuid,
+    pub status: VisionJobStatus,
+    pub error: Option<String>,
 }
 
-pub fn job_response(job: &Job) -> Value {
-    json!({ "id": job.id, "status": job.status, "error": job.error })
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct VisionImportDetailResponse {
+    #[serde(flatten)]
+    pub import: VisionImportResponse,
+    pub jobs: Vec<VisionJobResponse>,
+}
+
+pub const fn import_response(import: &Import) -> VisionImportResponse {
+    VisionImportResponse {
+        id: import.id,
+        status: import.status,
+        screens_total: import.screens_total,
+        screens_done: import.screens_done,
+        share_dataset: import.share_dataset,
+        created_at: import.created_at,
+    }
+}
+
+pub fn job_response(job: &Job) -> VisionJobResponse {
+    VisionJobResponse { id: job.id, status: job.status, error: job.error.clone() }
 }
 
 // ─── Loading and ownership ────────────────────────────────────
@@ -378,7 +403,24 @@ pub async fn create_import(
 
 // ─── Presigned upload ─────────────────────────────────────────
 
-pub async fn init_import(pool: &PgPool, user_id: Uuid, body: &InitRequest) -> ApiResult<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct VisionUploadTarget {
+    pub job_id: Uuid,
+    pub filename: String,
+    /// Presigned PUT URL: the browser uploads the bytes there, not to the API.
+    pub url: String,
+    pub content_type: String,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct VisionInitResponse {
+    pub import_id: Uuid,
+    /// Seconds the upload URLs stay valid.
+    pub expires_in: i64,
+    pub uploads: Vec<VisionUploadTarget>,
+}
+
+pub async fn init_import(pool: &PgPool, user_id: Uuid, body: &InitRequest) -> ApiResult<VisionInitResponse> {
     own_game_account(pool, body.game_account_id, user_id, NOT_YOUR_GAME_ACCOUNT).await?;
     enforce_screen_quota(pool, user_id, body.screens.len()).await?;
     refuse_if_blocked(pool, body.game_account_id).await?;
@@ -399,18 +441,16 @@ pub async fn init_import(pool: &PgPool, user_id: Uuid, body: &InitRequest) -> Ap
     }
     // Committed before signing: a URL whose job row does not exist could never be committed.
     tx.commit().await?;
-    let uploads: Vec<Value> = uploads
+    let uploads = uploads
         .into_iter()
-        .map(|(job, screen)| {
-            json!({
-                "job_id": job.id,
-                "filename": screen.filename,
-                "url": infra::presigned_put_url(BUCKET_VISION, &job.object_key, UPLOAD_URL_TTL_SECONDS),
-                "content_type": screen.content_type,
-            })
+        .map(|(job, screen)| VisionUploadTarget {
+            job_id: job.id,
+            filename: screen.filename.clone(),
+            url: infra::presigned_put_url(BUCKET_VISION, &job.object_key, UPLOAD_URL_TTL_SECONDS),
+            content_type: screen.content_type.clone(),
         })
         .collect();
-    Ok(json!({ "import_id": import.id, "expires_in": UPLOAD_URL_TTL_SECONDS, "uploads": uploads }))
+    Ok(VisionInitResponse { import_id: import.id, expires_in: UPLOAD_URL_TTL_SECONDS, uploads })
 }
 
 /// `_verify_uploaded`: the stored object is re-measured and sniffed, the declaration is never trusted.
@@ -448,7 +488,7 @@ async fn publish_one(pool: &PgPool, import_id: Uuid, job: &Job) -> ApiResult<()>
     Err(unavailable())
 }
 
-pub async fn commit_screen(pool: &PgPool, import: &Import, job_id: Uuid) -> ApiResult<Value> {
+pub async fn commit_screen(pool: &PgPool, import: &Import, job_id: Uuid) -> ApiResult<VisionJobResponse> {
     let mut job = find_job(pool, job_id)
         .await?
         .filter(|j| j.import_id == import.id)
@@ -507,19 +547,27 @@ pub async fn commit_import(pool: &PgPool, import: Import) -> ApiResult<Import> {
 
 // ─── Reads ────────────────────────────────────────────────────
 
-pub async fn detail(pool: &PgPool, import: &Import) -> ApiResult<Value> {
+pub async fn detail(pool: &PgPool, import: &Import) -> ApiResult<VisionImportDetailResponse> {
     let jobs: Vec<Job> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {JOB_COLUMNS} FROM vision_job WHERE import_id = $1 ORDER BY ctid"
     )))
     .bind(import.id)
     .fetch_all(pool)
     .await?;
-    let mut map = import_json(import);
-    map.insert("jobs".into(), Value::Array(jobs.iter().map(job_response).collect()));
-    Ok(Value::Object(map))
+    Ok(VisionImportDetailResponse { import: import_response(import), jobs: jobs.iter().map(job_response).collect() })
 }
 
-pub async fn current_response(pool: &PgPool, user_id: Uuid, game_account_id: Uuid) -> ApiResult<Option<Value>> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct CurrentVisionImportResponse {
+    pub id: Uuid,
+    pub status: VisionImportStatus,
+    pub screens_total: i32,
+    pub screens_done: i32,
+    pub created_at: DateTime<Utc>,
+    pub predictions_count: i64,
+}
+
+pub async fn current_response(pool: &PgPool, user_id: Uuid, game_account_id: Uuid) -> ApiResult<Option<CurrentVisionImportResponse>> {
     own_game_account(pool, game_account_id, user_id, NOT_YOUR_GAME_ACCOUNT).await?;
     let Some(import) = current(pool, game_account_id).await? else {
         return Ok(None);
@@ -530,14 +578,14 @@ pub async fn current_response(pool: &PgPool, user_id: Uuid, game_account_id: Uui
     .bind(import.id)
     .fetch_one(pool)
     .await?;
-    Ok(Some(json!({
-        "id": import.id,
-        "status": import.status,
-        "screens_total": import.screens_total,
-        "screens_done": import.screens_done,
-        "created_at": import.created_at,
-        "predictions_count": predictions,
-    })))
+    Ok(Some(CurrentVisionImportResponse {
+        id: import.id,
+        status: import.status,
+        screens_total: import.screens_total,
+        screens_done: import.screens_done,
+        created_at: import.created_at,
+        predictions_count: predictions,
+    }))
 }
 
 #[derive(sqlx::FromRow)]
@@ -557,20 +605,51 @@ struct PredictionRow {
     preview_bottom: Option<f64>,
 }
 
+/// The card's box, in screenshot pixels as the detector gives them.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct VisionPreview {
+    pub left: Option<f64>,
+    pub right: Option<f64>,
+    pub top: Option<f64>,
+    pub bottom: Option<f64>,
+}
+
 impl PredictionRow {
-    fn preview(&self) -> Value {
+    fn preview(&self) -> Option<VisionPreview> {
         // `is None` on left only: 0.0 is a real left, a card touching the screenshot's edge.
-        if self.preview_left.is_none() {
-            return Value::Null;
-        }
-        json!({ "left": self.preview_left, "right": self.preview_right, "top": self.preview_top, "bottom": self.preview_bottom })
+        self.preview_left?;
+        Some(VisionPreview { left: self.preview_left, right: self.preview_right, top: self.preview_top, bottom: self.preview_bottom })
     }
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct VisionPredictionResponse {
+    pub id: Uuid,
+    pub job_id: Uuid,
+    pub champion_name: Option<String>,
+    pub champion_class: Option<String>,
+    pub stars: i32,
+    pub rank: i32,
+    pub signature: i32,
+    pub ascension: i32,
+    pub confidence: f64,
+    pub preview: Option<VisionPreview>,
+    /// Position of the screenshot in the import.
+    pub job_index: usize,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct VisionPredictionsResponse {
+    pub import_id: Uuid,
+    pub predictions: Vec<VisionPredictionResponse>,
+    /// Job id → presigned GET URL of its screenshot, for finished jobs only.
+    pub screens: BTreeMap<Uuid, String>,
 }
 
 const PREDICTION_COLUMNS: &str = "p.id, p.job_id, p.champion_name, p.champion_class, p.stars, p.rank, p.signature, \
     p.ascension, p.confidence, p.preview_left, p.preview_right, p.preview_top, p.preview_bottom";
 
-pub async fn predictions(pool: &PgPool, import: &Import) -> ApiResult<Value> {
+pub async fn predictions(pool: &PgPool, import: &Import) -> ApiResult<VisionPredictionsResponse> {
     let jobs: Vec<(Uuid, VisionJobStatus, String)> =
         sqlx::query_as("SELECT id, status, object_key FROM vision_job WHERE import_id = $1 ORDER BY created_at, ctid")
             .bind(import.id)
@@ -585,31 +664,29 @@ pub async fn predictions(pool: &PgPool, import: &Import) -> ApiResult<Value> {
     .await?;
     let index_of = |job: Uuid| ids.iter().position(|id| *id == job).unwrap_or(usize::MAX);
     rows.sort_by_key(|p| (index_of(p.job_id), p.id));
-    let predictions: Vec<Value> = rows
+    let predictions = rows
         .iter()
-        .map(|p| {
-            json!({
-                "id": p.id,
-                "job_id": p.job_id,
-                "champion_name": p.champion_name,
-                "champion_class": p.champion_class,
-                "stars": p.stars,
-                "rank": p.rank,
-                "signature": p.signature,
-                "ascension": p.ascension,
-                "confidence": p.confidence,
-                "preview": p.preview(),
-                "job_index": index_of(p.job_id),
-            })
+        .map(|p| VisionPredictionResponse {
+            id: p.id,
+            job_id: p.job_id,
+            champion_name: p.champion_name.clone(),
+            champion_class: p.champion_class.clone(),
+            stars: p.stars,
+            rank: p.rank,
+            signature: p.signature,
+            ascension: p.ascension,
+            confidence: p.confidence,
+            preview: p.preview(),
+            job_index: index_of(p.job_id),
         })
         .collect();
     // Only DONE jobs: an object that never passed verification may hold anything.
-    let screens: serde_json::Map<String, Value> = jobs
+    let screens = jobs
         .iter()
         .filter(|j| j.1 == VisionJobStatus::Done)
-        .map(|(id, _, key)| (id.to_string(), json!(infra::presigned_get_url(BUCKET_VISION, key, SCREEN_URL_TTL_SECONDS))))
+        .map(|(id, _, key)| (*id, infra::presigned_get_url(BUCKET_VISION, key, SCREEN_URL_TTL_SECONDS)))
         .collect();
-    Ok(json!({ "import_id": import.id, "predictions": predictions, "screens": screens }))
+    Ok(VisionPredictionsResponse { import_id: import.id, predictions, screens })
 }
 
 // ─── Confirm, cancel, retry ───────────────────────────────────

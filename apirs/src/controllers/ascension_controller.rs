@@ -1,8 +1,10 @@
 //! `/ascension-requests` (players) and `/admin/ascension-requests` (admins, audited).
 
+use crate::shared::openapi::{ErrorResponse, ValidationErrorResponse, Tagged};
+use utoipa_axum::routes;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use axum::Json;
 use axum::extract::State;
-use axum::routing::{delete, get, post};
-use axum::{Json, Router};
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -17,24 +19,49 @@ use crate::shared::error::ApiResult;
 use crate::shared::extract::{self, Path};
 use crate::state::AppState;
 
-#[derive(Debug, Deserialize, Serialize, Validate)]
+#[derive(Debug, Deserialize, Serialize, Validate, utoipa::ToSchema)]
 pub struct AscensionRequestCreate {
     pub champion_id: Uuid,
 }
 
-pub fn router(a: &Audit) -> Router<AppState> {
-    Router::new()
-        .route("/ascension-requests/champion-ids", get(champion_ids))
-        .route("/ascension-requests", post(create))
-        .route("/admin/ascension-requests", audit::<NoBody>(a, get(pending)))
-        .route("/admin/ascension-requests/{request_id}/accept", audit::<NoBody>(a, post(accept)))
-        .route("/admin/ascension-requests/{request_id}", audit::<NoBody>(a, delete(refuse)))
+const TAG: &str = "Ascension";
+
+pub fn router(a: &Audit) -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(champion_ids))
+        .routes(routes!(create))
+        .routes(routes!(pending).map(|r| audit::<NoBody>(a, r)))
+        .routes(routes!(accept).map(|r| audit::<NoBody>(a, r)))
+        .routes(routes!(refuse).map(|r| audit::<NoBody>(a, r)))
+        .tagged(TAG)
 }
 
-async fn champion_ids(CurrentUser(_): CurrentUser, State(state): State<AppState>) -> ApiResult<Json<Vec<Uuid>>> {
+/// Champions with a pending ascension request.
+#[utoipa::path(
+    get,
+    path = "/ascension-requests/champion-ids",
+    responses(
+        (status = 200, description = "Champion ids", body = Vec<Uuid>),
+        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
+    ),
+)]
+async fn champion_ids(_user: CurrentUser, State(state): State<AppState>) -> ApiResult<Json<Vec<Uuid>>> {
     Ok(Json(service::requested_champion_ids(&state.pool).await?))
 }
 
+/// Ask the admins to make a champion ascendable.
+#[utoipa::path(
+    post,
+    path = "/ascension-requests",
+    request_body = AscensionRequestCreate,
+    responses(
+        (status = 204, description = "Request recorded"),
+        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
+        (status = 404, description = "Unknown champion", body = ErrorResponse),
+        (status = 409, description = "Champion is already ascendable", body = ErrorResponse),
+        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
+    ),
+)]
 async fn create(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
@@ -44,16 +71,49 @@ async fn create(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn pending(AdminUser(_): AdminUser, State(state): State<AppState>) -> ApiResult<Json<Vec<AscensionRequestResponse>>> {
+#[utoipa::path(
+    get,
+    path = "/admin/ascension-requests",
+    responses(
+        (status = 200, description = "Pending requests", body = Vec<AscensionRequestResponse>),
+        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
+        (status = 403, description = "Not an admin", body = ErrorResponse),
+    ),
+)]
+async fn pending(_admin: AdminUser, State(state): State<AppState>) -> ApiResult<Json<Vec<AscensionRequestResponse>>> {
     Ok(Json(service::pending(&state.pool).await?))
 }
 
-async fn accept(AdminUser(_): AdminUser, State(state): State<AppState>, Path(request_id): Path<Uuid>) -> ApiResult<StatusCode> {
+/// Make the champion ascendable and close its requests.
+#[utoipa::path(
+    post,
+    path = "/admin/ascension-requests/{request_id}/accept",
+    params(("request_id" = Uuid, Path)),
+    responses(
+        (status = 204, description = "Accepted"),
+        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
+        (status = 403, description = "Not an admin", body = ErrorResponse),
+        (status = 404, description = "Unknown request", body = ErrorResponse),
+    ),
+)]
+async fn accept(_admin: AdminUser, State(state): State<AppState>, Path(request_id): Path<Uuid>) -> ApiResult<StatusCode> {
     service::accept(&state.pool, request_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn refuse(AdminUser(_): AdminUser, State(state): State<AppState>, Path(request_id): Path<Uuid>) -> ApiResult<StatusCode> {
+/// Drop the champion's requests.
+#[utoipa::path(
+    delete,
+    path = "/admin/ascension-requests/{request_id}",
+    params(("request_id" = Uuid, Path)),
+    responses(
+        (status = 204, description = "Refused"),
+        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
+        (status = 403, description = "Not an admin", body = ErrorResponse),
+        (status = 404, description = "Unknown request", body = ErrorResponse),
+    ),
+)]
+async fn refuse(_admin: AdminUser, State(state): State<AppState>, Path(request_id): Path<Uuid>) -> ApiResult<StatusCode> {
     service::refuse(&state.pool, request_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

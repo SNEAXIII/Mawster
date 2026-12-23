@@ -5,8 +5,7 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use uuid::Uuid;
 use validator::Validate;
@@ -35,14 +34,14 @@ const fn desc() -> SortOrder {
     SortOrder::Desc
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct StatsQuery {
     #[serde(default = "thirty")]
     #[validate(range(min = 0, max = 365))]
     pub days: i64,
 }
 
-#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum UserSortField {
     #[default]
@@ -67,7 +66,7 @@ impl UserSortField {
     }
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct UsersQuery {
     #[serde(default = "thirty")]
     #[validate(range(min = 0, max = 365))]
@@ -84,7 +83,7 @@ pub struct UsersQuery {
     pub sort_order: SortOrder,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct ImportsQuery {
     #[serde(default = "thirty")]
     #[validate(range(min = 0, max = 365))]
@@ -132,7 +131,54 @@ async fn low_confidence_threshold(pool: &PgPool) -> sqlx::Result<Option<f64>> {
     Ok(Some(round_to(value, 4)))
 }
 
-pub async fn stats(pool: &PgPool, days: i64) -> ApiResult<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct VisionStatsOverview {
+    pub imports_total: i64,
+    pub imports_confirmed: i64,
+    pub imports_cancelled: i64,
+    pub imports_failed: i64,
+    pub imports_in_progress: i64,
+    pub imports_all_time: i64,
+    pub screens_total: i64,
+    pub jobs_total: i64,
+    pub jobs_failed: i64,
+    pub jobs_with_missing_cells: i64,
+    pub missing_cells_total: i64,
+    pub predictions_total: i64,
+    pub distinct_users: i64,
+    pub distinct_game_accounts: i64,
+    pub avg_confidence: Option<f64>,
+    pub min_confidence: Option<f64>,
+    pub avg_import_min_confidence: Option<f64>,
+    pub low_confidence_threshold: Option<f64>,
+    pub low_confidence_predictions: i64,
+    pub avg_screens_per_import: f64,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct VisionStatsDailyPoint {
+    pub day: NaiveDate,
+    pub imports: i64,
+    pub screens: i64,
+    pub confirmed: i64,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct VisionJobErrorStat {
+    pub error: String,
+    pub count: i64,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct VisionStatsResponse {
+    pub days: i64,
+    pub overview: VisionStatsOverview,
+    /// One point per day of the window, zero-filled; all time (`days=0`) keeps the gaps.
+    pub daily: Vec<VisionStatsDailyPoint>,
+    pub top_errors: Vec<VisionJobErrorStat>,
+}
+
+pub async fn stats(pool: &PgPool, days: i64) -> ApiResult<VisionStatsResponse> {
     let start = window_start(days);
     let imports: Vec<(VisionImportStatus, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT status, count(id), coalesce(sum(screens_total), 0)::bigint FROM vision_import WHERE {SINCE} GROUP BY status"
@@ -185,37 +231,37 @@ pub async fn stats(pool: &PgPool, days: i64) -> ApiResult<Value> {
 
     #[allow(clippy::cast_precision_loss)]
     let avg_screens = if imports_total == 0 { 0.0 } else { round_to(screens_total as f64 / imports_total as f64, 2) };
-    let overview = json!({
-        "imports_total": imports_total,
-        "imports_confirmed": confirmed,
-        "imports_cancelled": cancelled,
-        "imports_failed": failed,
-        "imports_in_progress": imports_total - confirmed - cancelled - failed,
-        "imports_all_time": all_time,
-        "screens_total": screens_total,
-        "jobs_total": jobs.iter().map(|j| j.1).sum::<i64>(),
-        "jobs_failed": jobs.iter().filter(|j| j.0 == VisionJobStatus::Failed).map(|j| j.1).sum::<i64>(),
-        "jobs_with_missing_cells": jobs.iter().map(|j| j.2).sum::<i64>(),
-        "missing_cells_total": jobs.iter().map(|j| j.3).sum::<i64>(),
-        "predictions_total": predictions_total,
-        "distinct_users": distinct_users,
-        "distinct_game_accounts": distinct_accounts,
-        "avg_confidence": rounded(avg_confidence),
-        "min_confidence": rounded(min_confidence),
-        "avg_import_min_confidence": rounded(avg_import_min),
-        "low_confidence_threshold": threshold,
-        "low_confidence_predictions": low_count,
-        "avg_screens_per_import": avg_screens,
-    });
-    Ok(json!({
-        "days": days,
-        "overview": overview,
-        "daily": daily(pool, days, start).await?,
-        "top_errors": top_errors(pool, start).await?,
-    }))
+    let overview = VisionStatsOverview {
+        imports_total,
+        imports_confirmed: confirmed,
+        imports_cancelled: cancelled,
+        imports_failed: failed,
+        imports_in_progress: imports_total - confirmed - cancelled - failed,
+        imports_all_time: all_time,
+        screens_total,
+        jobs_total: jobs.iter().map(|j| j.1).sum(),
+        jobs_failed: jobs.iter().filter(|j| j.0 == VisionJobStatus::Failed).map(|j| j.1).sum(),
+        jobs_with_missing_cells: jobs.iter().map(|j| j.2).sum(),
+        missing_cells_total: jobs.iter().map(|j| j.3).sum(),
+        predictions_total,
+        distinct_users,
+        distinct_game_accounts: distinct_accounts,
+        avg_confidence: rounded(avg_confidence),
+        min_confidence: rounded(min_confidence),
+        avg_import_min_confidence: rounded(avg_import_min),
+        low_confidence_threshold: threshold,
+        low_confidence_predictions: low_count,
+        avg_screens_per_import: avg_screens,
+    };
+    Ok(VisionStatsResponse {
+        days,
+        overview,
+        daily: daily(pool, days, start).await?,
+        top_errors: top_errors(pool, start).await?,
+    })
 }
 
-async fn daily(pool: &PgPool, days: i64, start: Option<DateTime<Utc>>) -> sqlx::Result<Vec<Value>> {
+async fn daily(pool: &PgPool, days: i64, start: Option<DateTime<Utc>>) -> sqlx::Result<Vec<VisionStatsDailyPoint>> {
     let rows: Vec<(NaiveDate, i64, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT (created_at AT TIME ZONE 'UTC')::date AS day, count(id), coalesce(sum(screens_total), 0)::bigint, \
          coalesce(sum(CASE WHEN status = 'CONFIRMED' THEN 1 ELSE 0 END), 0)::bigint \
@@ -224,9 +270,7 @@ async fn daily(pool: &PgPool, days: i64, start: Option<DateTime<Utc>>) -> sqlx::
     .bind(start)
     .fetch_all(pool)
     .await?;
-    let point = |day: NaiveDate, imports: i64, screens: i64, confirmed: i64| {
-        json!({ "day": day, "imports": imports, "screens": screens, "confirmed": confirmed })
-    };
+    let point = |day: NaiveDate, imports: i64, screens: i64, confirmed: i64| VisionStatsDailyPoint { day, imports, screens, confirmed };
     if days <= 0 {
         // All time: no zero-filling, a gap of months between two imports is information.
         return Ok(rows.into_iter().map(|(d, i, s, c)| point(d, i, s, c)).collect());
@@ -243,7 +287,7 @@ async fn daily(pool: &PgPool, days: i64, start: Option<DateTime<Utc>>) -> sqlx::
         .collect())
 }
 
-async fn top_errors(pool: &PgPool, start: Option<DateTime<Utc>>) -> sqlx::Result<Vec<Value>> {
+async fn top_errors(pool: &PgPool, start: Option<DateTime<Utc>>) -> sqlx::Result<Vec<VisionJobErrorStat>> {
     let rows: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT error, count(id) AS n FROM vision_job WHERE status = 'FAILED' AND error IS NOT NULL AND {SINCE} \
          GROUP BY error ORDER BY n DESC LIMIT {TOP_ERRORS_LIMIT}"
@@ -251,7 +295,7 @@ async fn top_errors(pool: &PgPool, start: Option<DateTime<Utc>>) -> sqlx::Result
     .bind(start)
     .fetch_all(pool)
     .await?;
-    Ok(rows.into_iter().map(|(error, count)| json!({ "error": error, "count": count })).collect())
+    Ok(rows.into_iter().map(|(error, count)| VisionJobErrorStat { error, count }).collect())
 }
 
 #[derive(sqlx::FromRow)]
@@ -279,7 +323,34 @@ const USER_AGGREGATES: &str = "SELECT u.id, u.login, u.role, count(i.id) AS impo
     FROM vision_import i JOIN game_account g ON g.id = i.game_account_id JOIN \"user\" u ON u.id = g.user_id \
     WHERE ($1::timestamptz IS NULL OR i.created_at >= $1) GROUP BY u.id, u.login, u.role";
 
-pub async fn user_stats(pool: &PgPool, q: &UsersQuery) -> ApiResult<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct VisionUserStat {
+    pub user_id: Uuid,
+    pub login: String,
+    pub role: Role,
+    pub game_pseudos: Vec<String>,
+    pub imports_total: i64,
+    pub imports_confirmed: i64,
+    pub imports_cancelled: i64,
+    pub imports_failed: i64,
+    pub screens_total: i64,
+    pub predictions_total: i64,
+    pub shared_dataset_imports: i64,
+    pub confirm_rate: f64,
+    pub first_import_at: Option<DateTime<Utc>>,
+    pub last_import_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct PaginatedVisionUserStats {
+    pub items: Vec<VisionUserStat>,
+    pub total: i64,
+    pub page: i64,
+    pub size: i64,
+    pub pages: i64,
+}
+
+pub async fn user_stats(pool: &PgPool, q: &UsersQuery) -> ApiResult<PaginatedVisionUserStats> {
     let start = window_start(q.days);
     let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM ({USER_AGGREGATES}) s")))
         .bind(start)
@@ -322,28 +393,26 @@ pub async fn user_stats(pool: &PgPool, q: &UsersQuery) -> ApiResult<Value> {
         .into_iter()
         .collect()
     };
-    let items: Vec<Value> = rows
+    let items = rows
         .into_iter()
-        .map(|r| {
-            json!({
-                "user_id": r.id,
-                "login": r.login,
-                "role": r.role,
-                "game_pseudos": pseudos.remove(&r.id).unwrap_or_default(),
-                "imports_total": r.imports_total,
-                "imports_confirmed": r.imports_confirmed,
-                "imports_cancelled": r.imports_cancelled,
-                "imports_failed": r.imports_failed,
-                "screens_total": r.screens_total,
-                "predictions_total": predictions.get(&r.id).copied().unwrap_or(0),
-                "shared_dataset_imports": r.shared_dataset_imports,
-                "confirm_rate": ratio(r.imports_confirmed, r.imports_total),
-                "first_import_at": r.first_import_at,
-                "last_import_at": r.last_import_at,
-            })
+        .map(|r| VisionUserStat {
+            game_pseudos: pseudos.remove(&r.id).unwrap_or_default(),
+            predictions_total: predictions.get(&r.id).copied().unwrap_or(0),
+            confirm_rate: ratio(r.imports_confirmed, r.imports_total),
+            user_id: r.id,
+            login: r.login,
+            role: r.role,
+            imports_total: r.imports_total,
+            imports_confirmed: r.imports_confirmed,
+            imports_cancelled: r.imports_cancelled,
+            imports_failed: r.imports_failed,
+            screens_total: r.screens_total,
+            shared_dataset_imports: r.shared_dataset_imports,
+            first_import_at: r.first_import_at,
+            last_import_at: r.last_import_at,
         })
         .collect();
-    Ok(json!({ "items": items, "total": total, "page": q.page, "size": q.size, "pages": pages(total, q.size) }))
+    Ok(PaginatedVisionUserStats { items, total, page: q.page, size: q.size, pages: pages(total, q.size) })
 }
 
 /// `(import_id, predictions, min, avg, low-confidence count)`.
@@ -368,7 +437,36 @@ const IMPORT_FILTERS: &str = "FROM vision_import i JOIN game_account g ON g.id =
     WHERE ($1::timestamptz IS NULL OR i.created_at >= $1) AND ($2::visionimportstatus IS NULL OR i.status = $2) \
     AND ($3::uuid IS NULL OR g.user_id = $3)";
 
-pub async fn recent_imports(pool: &PgPool, q: &ImportsQuery) -> ApiResult<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct VisionImportRow {
+    pub game_account_id: Uuid,
+    pub game_pseudo: String,
+    pub id: Uuid,
+    pub created_at: DateTime<Utc>,
+    pub status: VisionImportStatus,
+    pub user_id: Uuid,
+    pub login: String,
+    pub screens_total: i32,
+    pub screens_done: i32,
+    pub jobs_failed: i64,
+    pub missing_cells: i64,
+    pub predictions_total: i64,
+    pub min_confidence: Option<f64>,
+    pub avg_confidence: Option<f64>,
+    pub low_confidence_predictions: i64,
+    pub share_dataset: bool,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct PaginatedVisionImports {
+    pub items: Vec<VisionImportRow>,
+    pub total: i64,
+    pub page: i64,
+    pub size: i64,
+    pub pages: i64,
+}
+
+pub async fn recent_imports(pool: &PgPool, q: &ImportsQuery) -> ApiResult<PaginatedVisionImports> {
     let start = window_start(q.days);
     let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {IMPORT_FILTERS}")))
         .bind(start)
@@ -413,30 +511,30 @@ pub async fn recent_imports(pool: &PgPool, q: &ImportsQuery) -> ApiResult<Value>
     .map(|row| (row.0, row))
     .collect();
 
-    let items: Vec<Value> = rows
+    let items = rows
         .into_iter()
         .map(|r| {
             let (jobs_failed, missing_cells) = jobs.get(&r.id).copied().unwrap_or_default();
             let (count, lowest, mean, low) = predictions.get(&r.id).map_or((0, None, None, 0), |p| (p.1, p.2, p.3, p.4));
-            json!({
-                "game_account_id": r.game_account_id,
-                "game_pseudo": r.game_pseudo,
-                "id": r.id,
-                "created_at": r.created_at,
-                "status": r.status,
-                "user_id": r.user_id,
-                "login": r.login,
-                "screens_total": r.screens_total,
-                "screens_done": r.screens_done,
-                "jobs_failed": jobs_failed,
-                "missing_cells": missing_cells,
-                "predictions_total": count,
-                "min_confidence": rounded(lowest),
-                "avg_confidence": rounded(mean),
-                "low_confidence_predictions": low,
-                "share_dataset": r.share_dataset,
-            })
+            VisionImportRow {
+                game_account_id: r.game_account_id,
+                game_pseudo: r.game_pseudo,
+                id: r.id,
+                created_at: r.created_at,
+                status: r.status,
+                user_id: r.user_id,
+                login: r.login,
+                screens_total: r.screens_total,
+                screens_done: r.screens_done,
+                jobs_failed,
+                missing_cells,
+                predictions_total: count,
+                min_confidence: rounded(lowest),
+                avg_confidence: rounded(mean),
+                low_confidence_predictions: low,
+                share_dataset: r.share_dataset,
+            }
         })
         .collect();
-    Ok(json!({ "items": items, "total": total, "page": q.page, "size": q.size, "pages": pages(total, q.size) }))
+    Ok(PaginatedVisionImports { items, total, page: q.page, size: q.size, pages: pages(total, q.size) })
 }

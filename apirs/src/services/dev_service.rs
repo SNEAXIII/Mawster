@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -18,7 +18,8 @@ use crate::models::user_model::User;
 use crate::repositories::user_repository;
 use crate::services::war_service::WarEndRequest;
 use crate::services::{
-    alliance_service, champion_service, game_account_service, login_generator, roster_service, season_service, war_service,
+    alliance_service, champion_service, game_account_service, login_generator, roster_service, season_service, user_service,
+    war_service,
 };
 use crate::shared::error::{ApiError, ApiResult, http_error, not_found, unprocessable};
 
@@ -44,20 +45,20 @@ const fn default_tier() -> i32 {
     1
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct PromoteRequest {
     pub user_id: Uuid,
     #[serde(default = "admin_role")]
     pub role: Role,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct SetupAllianceSpec {
     pub name: String,
     pub tag: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct SetupChampionSpec {
     pub name: String,
     pub champion_class: String,
@@ -69,7 +70,7 @@ pub struct SetupChampionSpec {
     pub alias: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct SetupRosterSpec {
     pub champion: String,
     #[serde(default = "default_rarity")]
@@ -82,7 +83,7 @@ pub struct SetupRosterSpec {
     pub attack_preference: AttackPreference,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct SetupSeasonSpec {
     pub number: i32,
     #[serde(default = "upcoming")]
@@ -93,7 +94,7 @@ const fn upcoming() -> SeasonStatus {
     SeasonStatus::Upcoming
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct SetupFightRecordsSpec {
     #[validate(range(min = 1, max = MAX_FIGHTS_PER_WAR))]
     pub count: i64,
@@ -103,7 +104,7 @@ pub struct SetupFightRecordsSpec {
     pub tier: i32,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct SetupWarSpec {
     #[serde(default = "default_opponent")]
     pub opponent_name: String,
@@ -115,7 +116,7 @@ pub struct SetupWarSpec {
     pub elo_change: Option<i32>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct SetupUserSpec {
     pub discord_token: String,
     #[serde(default = "user_role")]
@@ -141,7 +142,7 @@ pub struct SetupUserSpec {
     pub fight_records: Vec<SetupFightRecordsSpec>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct SetupUserResult {
     pub access_token: String,
     pub refresh_token: String,
@@ -154,7 +155,7 @@ pub struct SetupUserResult {
     pub war_id: Option<String>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct BulkFillWarAttackersRequest {
     pub war_id: Uuid,
     pub battlegroup: i32,
@@ -180,7 +181,17 @@ pub async fn empty_all_tables(pool: &PgPool) -> ApiResult<()> {
     Ok(())
 }
 
-pub async fn force_join(pool: &PgPool, game_account_id: Uuid, alliance_id: Uuid) -> ApiResult<Value> {
+/// `{"message", "game_account_id"}` or `{"message", "user_id"}`: a dev action and the row it touched.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct DevActionResponse {
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub game_account_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<Uuid>,
+}
+
+pub async fn force_join(pool: &PgPool, game_account_id: Uuid, alliance_id: Uuid) -> ApiResult<DevActionResponse> {
     // ponytail: no check that the alliance exists — an unknown id is an FK violation (500), as in Python.
     let pseudo: Option<String> =
         sqlx::query_scalar("UPDATE game_account SET alliance_id = $2 WHERE id = $1 RETURNING game_pseudo")
@@ -189,18 +200,23 @@ pub async fn force_join(pool: &PgPool, game_account_id: Uuid, alliance_id: Uuid)
             .fetch_optional(pool)
             .await?;
     let pseudo = pseudo.ok_or_else(|| not_found("Game account not found"))?;
-    Ok(json!({
-        "message": format!("Game account {pseudo} forced to join alliance {alliance_id}"),
-        "game_account_id": game_account_id.to_string(),
-    }))
+    Ok(DevActionResponse {
+        message: format!("Game account {pseudo} forced to join alliance {alliance_id}"),
+        game_account_id: Some(game_account_id),
+        user_id: None,
+    })
 }
 
-pub async fn promote(pool: &PgPool, body: &PromoteRequest) -> ApiResult<Value> {
+pub async fn promote(pool: &PgPool, body: &PromoteRequest) -> ApiResult<DevActionResponse> {
     if user_repository::find_by_id(pool, body.user_id).await?.is_none() {
         return Err(not_found("User not found"));
     }
     user_repository::set_role(pool, body.user_id, body.role).await?;
-    Ok(json!({ "message": format!("User promoted to {}", body.role.as_str()), "user_id": body.user_id.to_string() }))
+    Ok(DevActionResponse {
+        message: format!("User promoted to {}", body.role.as_str()),
+        game_account_id: None,
+        user_id: Some(body.user_id),
+    })
 }
 
 /// `_fake_verify` then `DiscordAuthService.get_or_create_user`: the id is the token's sha256 prefix.
@@ -287,7 +303,17 @@ fn missing_account() -> ApiError {
     ApiError::Internal(anyhow::anyhow!("batch-setup spec uses an account it did not create"))
 }
 
-pub async fn batch_setup(pool: &PgPool, jwt: &crate::auth::jwt::JwtCodec, specs: &[SetupUserSpec]) -> ApiResult<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct BatchSetupResponse {
+    /// Keyed by each spec's `discord_token`.
+    pub users: BTreeMap<String, SetupUserResult>,
+    /// Champion name → id.
+    pub champions: BTreeMap<String, String>,
+    /// Season number → id.
+    pub seasons: BTreeMap<String, String>,
+}
+
+pub async fn batch_setup(pool: &PgPool, jwt: &crate::auth::jwt::JwtCodec, specs: &[SetupUserSpec]) -> ApiResult<BatchSetupResponse> {
     let champion_ids = load_batch_champions(pool, specs).await?;
     let season_ids = create_batch_seasons(pool, specs).await?;
     let mut results: BTreeMap<String, SetupUserResult> = BTreeMap::new();
@@ -378,16 +404,11 @@ pub async fn batch_setup(pool: &PgPool, jwt: &crate::auth::jwt::JwtCodec, specs:
             },
         );
     }
-    Ok(json!({ "users": results, "champions": champion_ids, "seasons": season_ids }))
+    Ok(BatchSetupResponse { users: results, champions: champion_ids, seasons: season_ids })
 }
 
 async fn create_batch_war(pool: &PgPool, spec: &SetupWarSpec, alliance_id: Uuid, account: Uuid) -> ApiResult<Uuid> {
-    let war = war_service::create(pool, alliance_id, &spec.opponent_name, account, &[]).await?;
-    let id = war
-        .get("id")
-        .and_then(Value::as_str)
-        .and_then(|id| Uuid::parse_str(id).ok())
-        .ok_or_else(|| anyhow::anyhow!("war response without an id"))?;
+    let id = war_service::create(pool, alliance_id, &spec.opponent_name, account, &[]).await?.id;
     if spec.end {
         let body = WarEndRequest { opponent_deaths: None, win: spec.win, elo_change: spec.elo_change };
         war_service::end(pool, id, alliance_id, &body).await?;
@@ -445,7 +466,12 @@ async fn insert_fight_records(pool: &PgPool, war_id: Uuid, game_account_id: Uuid
 }
 
 /// `bulk_fill_war_attackers`: a fresh dummy attacker on nodes 1..=count, bypassing the war rules.
-pub async fn bulk_fill_war_attackers(pool: &PgPool, body: &BulkFillWarAttackersRequest) -> ApiResult<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct BulkFillResponse {
+    pub assigned: i64,
+}
+
+pub async fn bulk_fill_war_attackers(pool: &PgPool, body: &BulkFillWarAttackersRequest) -> ApiResult<BulkFillResponse> {
     let champion = first_champions(pool, 1).await?.into_iter().next().ok_or_else(|| not_found("No champion found"))?;
     let rows = body.count.min(MAX_BULK_ROWS);
     let mut tx = pool.begin().await?;
@@ -468,26 +494,38 @@ pub async fn bulk_fill_war_attackers(pool: &PgPool, body: &BulkFillWarAttackersR
         }
     }
     tx.commit().await?;
-    Ok(json!({ "assigned": rows }))
+    Ok(BulkFillResponse { assigned: rows })
 }
 
-pub async fn create_mastery(pool: &PgPool, name: &str, max_value: i32, order: i32) -> sqlx::Result<Value> {
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct DevMasteryResponse {
+    pub id: Uuid,
+    pub name: String,
+    pub max_value: i32,
+    pub order: i32,
+}
+
+pub async fn create_mastery(pool: &PgPool, name: &str, max_value: i32, order: i32) -> sqlx::Result<DevMasteryResponse> {
     let id = Uuid::now_v7();
     sqlx::query(r#"INSERT INTO mastery (id, name, max_value, "order") VALUES ($1, $2, $3, $4)"#)
         .bind(id).bind(name).bind(max_value).bind(order)
         .execute(pool)
         .await?;
-    Ok(json!({ "id": id.to_string(), "name": name, "max_value": max_value, "order": order }))
+    Ok(DevMasteryResponse { id, name: name.to_owned(), max_value, order })
+}
+
+#[derive(Debug, sqlx::FromRow, Serialize, utoipa::ToSchema)]
+#[schema(as = DevUser)]
+pub struct DevUserResponse {
+    pub id: Uuid,
+    pub login: String,
+    pub email_hash: Option<String>,
+    pub role: Role,
 }
 
 /// `GET /dev/users`, heap order like Python's bare `select(User)`.
-pub async fn list_users(pool: &PgPool) -> sqlx::Result<Vec<Value>> {
-    let rows: Vec<(Uuid, String, Option<String>, Role)> =
-        sqlx::query_as(r#"SELECT id, login, email_hash, role FROM "user" ORDER BY ctid"#).fetch_all(pool).await?;
-    Ok(rows
-        .into_iter()
-        .map(|(id, login, email_hash, role)| json!({ "id": id, "login": login, "email_hash": email_hash, "role": role }))
-        .collect())
+pub async fn list_users(pool: &PgPool) -> sqlx::Result<Vec<DevUserResponse>> {
+    sqlx::query_as(r#"SELECT id, login, email_hash, role FROM "user" ORDER BY ctid"#).fetch_all(pool).await
 }
 
 /// Owner of the first account with this pseudo, deleted ones included (Python's bare `select`).
@@ -496,4 +534,104 @@ pub async fn owner_of_pseudo(pool: &PgPool, pseudo: &str) -> sqlx::Result<Option
         .bind(pseudo)
         .fetch_optional(pool)
         .await
+}
+
+// ─── Sign-in shortcuts ────────────────────────────────────────
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = LoginResponse)]
+pub struct DevLoginResponse {
+    pub token_type: &'static str,
+    pub access_token: String,
+    pub refresh_token: String,
+}
+
+pub fn tokens(jwt: &crate::auth::jwt::JwtCodec, user: &User) -> ApiResult<DevLoginResponse> {
+    Ok(DevLoginResponse {
+        token_type: "bearer",
+        access_token: jwt.access_token(user.id, user.role)?,
+        refresh_token: jwt.refresh_token(user.id)?,
+    })
+}
+
+/// Python's `decode_jwt` takes either token type: it only needs the `user_id`.
+pub async fn session_user(pool: &PgPool, jwt: &crate::auth::jwt::JwtCodec, token: &str) -> ApiResult<User> {
+    let user_id = match jwt.decode_access(token) {
+        Ok(claims) => claims.sub,
+        Err(_) => jwt.decode_refresh(token)?.sub,
+    };
+    Ok(user_service::load_active(pool, user_id).await?)
+}
+
+/// `/dev/token`: the owner of a game pseudo, else the user with that login.
+pub async fn user_for_username(pool: &PgPool, username: &str) -> ApiResult<User> {
+    match owner_of_pseudo(pool, username).await? {
+        Some(owner) => Ok(user_service::load_active(pool, owner).await?),
+        // ponytail: a user found by login skips the validity check a pseudo goes through, as in Python.
+        None => user_repository::find_by_login(pool, username)
+            .await?
+            .ok_or_else(|| not_found("No game account or user found")),
+    }
+}
+
+pub async fn user_for_pseudo(pool: &PgPool, pseudo: &str) -> ApiResult<User> {
+    let owner = owner_of_pseudo(pool, pseudo).await?.ok_or_else(|| not_found("Game account not found"))?;
+    Ok(user_service::load_active(pool, owner).await?)
+}
+
+// ─── Environment and log markers ──────────────────────────────
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = EnvInfo)]
+pub struct EnvInfoResponse {
+    pub mode: String,
+    pub api_port: u16,
+    pub db_host: String,
+    pub db_port: u16,
+    pub db_name: String,
+    pub db_user: String,
+}
+
+/// Where this API runs and which database it talks to (never the password).
+pub fn env_info(config: &crate::config::Config) -> ApiResult<EnvInfoResponse> {
+    let db: sqlx::postgres::PgConnectOptions = config.database_url.parse().map_err(anyhow::Error::from)?;
+    Ok(EnvInfoResponse {
+        mode: std::env::var("MODE").unwrap_or_else(|_| "dev".to_owned()),
+        api_port: config.bind_addr.port(),
+        db_host: db.get_host().to_owned(),
+        db_port: db.get_port(),
+        db_name: db.get_database().unwrap_or_default().to_owned(),
+        db_user: db.get_username().to_owned(),
+    })
+}
+
+const MAX_LOG_TITLE: usize = 200;
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum MarkerEvent {
+    Start,
+    End,
+}
+
+/// Collapse whitespace runs, drop C0/DEL/C1 control characters, cap the length.
+fn printable_title(title: &str) -> String {
+    let collapsed = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    collapsed
+        .chars()
+        .filter(|c| !matches!(u32::from(*c), 0..=31 | 127..=159))
+        .take(MAX_LOG_TITLE)
+        .collect()
+}
+
+/// A test start or end line in the server log, so a run's log can be cut per test.
+pub fn log_marker(event: &MarkerEvent, title: &str, passed: Option<bool>) {
+    let title = printable_title(title);
+    match event {
+        MarkerEvent::Start => tracing::info!("===TEST_START=== {title}"),
+        MarkerEvent::End => {
+            let state = if passed == Some(true) { "PASS" } else { "FAIL" };
+            tracing::info!("===TEST_END=== {title} {state}");
+        }
+    }
 }

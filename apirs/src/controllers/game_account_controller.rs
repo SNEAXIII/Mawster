@@ -1,36 +1,45 @@
 //! `/game-accounts/*`.
 
+use axum::Json;
 use axum::extract::State;
-use axum::routing::{get, post};
-use axum::{Json, Router};
 use http::StatusCode;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::dto::game_account_dto::{
     DeletedGameAccountResponse, GameAccountCreateRequest, GameAccountMasteryResponse,
-    GameAccountResponse, MasteryUpsertBody,
+    GameAccountResponse, MasteryUpsertBody, MasteryUpsertItem,
 };
 use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::{access_service, game_account_service as service};
 use crate::shared::error::{ApiResult, forbidden};
 use crate::shared::extract::{self, Path};
+use crate::shared::openapi::{ErrorResponse, ValidationErrorResponse, Tagged};
 use crate::state::AppState;
 
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/game-accounts", post(create).get(list_mine))
-        .route("/game-accounts/deleted", get(list_deleted))
-        .route(
-            "/game-accounts/{id}",
-            get(get_one).put(update).delete(delete),
-        )
-        .route("/game-accounts/{id}/restore", post(restore))
-        .route(
-            "/game-accounts/{id}/masteries",
-            get(get_masteries).put(put_masteries),
-        )
+const TAG: &str = "Game accounts";
+
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(create, list_mine))
+        .routes(routes!(list_deleted))
+        .routes(routes!(get_one, update, delete))
+        .routes(routes!(restore))
+        .routes(routes!(get_masteries, put_masteries))
+        .tagged(TAG)
 }
 
+#[utoipa::path(
+    post,
+    path = "/game-accounts",
+    request_body = GameAccountCreateRequest,
+    responses(
+        (status = 201, description = "Account created", body = GameAccountResponse),
+        (status = 400, description = "Account limit reached", body = ErrorResponse),
+        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
+    ),
+)]
 async fn create(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
@@ -41,6 +50,12 @@ async fn create(
     Ok((StatusCode::CREATED, Json(account)))
 }
 
+/// The caller's live accounts.
+#[utoipa::path(
+    get,
+    path = "/game-accounts",
+    responses((status = 200, description = "Accounts of the caller", body = Vec<GameAccountResponse>)),
+)]
 async fn list_mine(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
@@ -48,6 +63,12 @@ async fn list_mine(
     Ok(Json(service::list_mine(&state.pool, user.id).await?))
 }
 
+/// Deleted accounts still inside their restore window.
+#[utoipa::path(
+    get,
+    path = "/game-accounts/deleted",
+    responses((status = 200, description = "Restorable accounts", body = Vec<DeletedGameAccountResponse>)),
+)]
 async fn list_deleted(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
@@ -55,6 +76,16 @@ async fn list_deleted(
     Ok(Json(service::list_restorable(&state.pool, user.id).await?))
 }
 
+#[utoipa::path(
+    get,
+    path = "/game-accounts/{game_account_id}",
+    params(("game_account_id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "The account", body = GameAccountResponse),
+        (status = 403, description = "Not the caller's account", body = ErrorResponse),
+        (status = 404, description = "Unknown account", body = ErrorResponse),
+    ),
+)]
 async fn get_one(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
@@ -65,6 +96,18 @@ async fn get_one(
     Ok(Json(GameAccountResponse::new(account, None)))
 }
 
+#[utoipa::path(
+    put,
+    path = "/game-accounts/{game_account_id}",
+    params(("game_account_id" = Uuid, Path)),
+    request_body = GameAccountCreateRequest,
+    responses(
+        (status = 200, description = "Updated account", body = GameAccountResponse),
+        (status = 403, description = "Not the caller's account", body = ErrorResponse),
+        (status = 404, description = "Unknown account", body = ErrorResponse),
+        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
+    ),
+)]
 async fn update(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
@@ -78,6 +121,18 @@ async fn update(
     Ok(Json(GameAccountResponse::new(updated, None)))
 }
 
+/// Soft delete: restorable for a while from `/game-accounts/deleted`.
+#[utoipa::path(
+    delete,
+    path = "/game-accounts/{game_account_id}",
+    params(("game_account_id" = Uuid, Path)),
+    responses(
+        (status = 204, description = "Account deleted"),
+        (status = 403, description = "Not the caller's account", body = ErrorResponse),
+        (status = 404, description = "Unknown account", body = ErrorResponse),
+        (status = 409, description = "Already deleted, or still in or owning an alliance", body = ErrorResponse),
+    ),
+)]
 async fn delete(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
@@ -88,6 +143,18 @@ async fn delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[utoipa::path(
+    post,
+    path = "/game-accounts/{game_account_id}/restore",
+    params(("game_account_id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "Restored account", body = GameAccountResponse),
+        (status = 403, description = "Not the caller's account", body = ErrorResponse),
+        (status = 404, description = "Unknown account", body = ErrorResponse),
+        (status = 409, description = "Account is not deleted", body = ErrorResponse),
+        (status = 410, description = "Restore window over", body = ErrorResponse),
+    ),
+)]
 async fn restore(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
@@ -97,6 +164,17 @@ async fn restore(
     Ok(Json(service::restore(&state.pool, &account).await?))
 }
 
+/// Every mastery with the account's levels; allies who may see the roster can read it too.
+#[utoipa::path(
+    get,
+    path = "/game-accounts/{game_account_id}/masteries",
+    params(("game_account_id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "Masteries", body = Vec<GameAccountMasteryResponse>),
+        (status = 403, description = "Roster not visible to the caller", body = ErrorResponse),
+        (status = 404, description = "Unknown account", body = ErrorResponse),
+    ),
+)]
 async fn get_masteries(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
@@ -113,6 +191,18 @@ async fn get_masteries(
     Ok(Json(service::masteries(&state.pool, id).await?))
 }
 
+#[utoipa::path(
+    put,
+    path = "/game-accounts/{game_account_id}/masteries",
+    params(("game_account_id" = Uuid, Path)),
+    request_body = Vec<MasteryUpsertItem>,
+    responses(
+        (status = 200, description = "Masteries after the upsert", body = Vec<GameAccountMasteryResponse>),
+        (status = 403, description = "Not the caller's account", body = ErrorResponse),
+        (status = 404, description = "Unknown account or mastery", body = ErrorResponse),
+        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
+    ),
+)]
 async fn put_masteries(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,

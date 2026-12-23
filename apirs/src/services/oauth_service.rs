@@ -232,12 +232,12 @@ struct Profile {
     verified_email: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 struct TokenAnswer {
     access_token: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 struct DiscordProfile {
     id: String,
     email: Option<String>,
@@ -245,7 +245,7 @@ struct DiscordProfile {
     verified: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 struct GoogleProfile {
     sub: String,
     email: Option<String>,
