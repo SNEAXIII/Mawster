@@ -255,11 +255,11 @@ pub async fn roster(
          cu.champion_id, cu.id, g.alliance_group, c.alias, cu.stars::text || 'r' || cu.rank::text AS rarity, \
          cu.signature, cu.ascension, cu.attack_preference, c.is_ascendable",
     );
-    push_roster_filters(&mut sql, alliance_id, f, &saga);
+    push_roster_filters(&mut sql, alliance_id, f, saga);
     if let Some(limit) = f.distinct_champion_limit {
         // The first N champions by name, with every matching instance of each.
         sql.push(" AND cu.champion_id IN (SELECT champion_id FROM (SELECT cu.champion_id, c.name");
-        push_roster_filters(&mut sql, alliance_id, f, &saga);
+        push_roster_filters(&mut sql, alliance_id, f, saga);
         sql.push(" GROUP BY cu.champion_id, c.name ORDER BY c.name LIMIT ").push_bind(limit).push(") capped)");
     }
     // ponytail: Python orders by name only; ties fall in heap order.
