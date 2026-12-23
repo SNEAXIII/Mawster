@@ -10,3 +10,4 @@ pub mod fight_record_dto;
 pub mod dev_dto;
 pub mod vision_stats_dto;
 pub mod admin_dto;
+pub mod moderation_dto;

@@ -15,3 +15,4 @@ pub mod vision_stats_repository;
 pub mod admin_repository;
 pub mod vision_repository;
 pub mod roster_repository;
+pub mod moderation_repository;
