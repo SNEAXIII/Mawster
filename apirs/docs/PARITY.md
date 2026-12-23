@@ -46,6 +46,12 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
   by OAuth *code*. Python takes a provider *access token* on `/auth/discord` and `/auth/google`, and
   its dev login lives under `/dev/*`. The `auth/` integration tests are skipped by the harness.
 
+## Tests that cannot pass over HTTP (they patch Python in-process)
+
+- `war_attacker_test::TestFightsQuota::test_fight_over_the_cap_is_rejected` (monkeypatches `WarFormatConfig`).
+- `admin_audit_test` cases using `iter_route_contexts`, `AsyncMock` on `AdminAuditService` or `ChampionService`.
+- `auth/*` (Discord/Google are mocked by patching Python): skipped by the harness.
+
 ## Python inconsistencies found (reproduced, to fix later)
 
 - `PATCH /user/login`, `DELETE /user/delete`: singular resource and verbs in the path.
@@ -68,6 +74,10 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 - Accepting a member invitation commits the visitor removal on its own, mid-acceptance.
 - `GET /alliances/{id}/eligible-members` is the whole player base outside an alliance, whatever
   alliance asks (only pending invitations of *any* alliance are excluded).
+- `BANNED_CHAMPION_LIST_TOO_LONG` says "cannot exceed 6" while `MAX_BANNED_CHAMPIONS` is 7.
+- `DELETE .../wars/{war_id}/bg/{bg}/node/{node_number}` and the attacker routes take `node_number: int`
+  with no range: only the map check inside the service bounds it (and not on every route).
+- War responses are loaded through `WarDep` before the handler: a 404 war wins over a 422 body.
 - A refresh token on an access route gets a 403 "role insuffisant" (it carries no role), not a 401.
 
 ## Progress
@@ -81,3 +91,4 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 | alliances (core, members, ranks, invitations, visitors, roster) | 31 | ✅ (2 tests wait on defense) |
 | seasons (+admin) + saga | 9 | ✅ |
 | defense (plans, nodes, templates) | 21 | ✅ |
+| wars (core, placements, attackers, assists, synergies, prefights, ready) | 30 | ✅ (fight records/notes/import/ranking pending) |
