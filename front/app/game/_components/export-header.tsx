@@ -4,7 +4,7 @@ interface ExportHeaderProps {
   allianceTag: string
   allianceName: string
   modeLabel: string
-  bg: number
+  bg?: number
   opponentName?: string
 }
 
@@ -22,7 +22,7 @@ export default function ExportHeader({
         {opponentName && <span className='font-normal'> vs {opponentName}</span>}
       </span>
       <span className='font-medium uppercase tracking-wide'>{modeLabel}</span>
-      <span className='font-medium'>BG {bg}</span>
+      {bg !== undefined && <span className='font-medium'>BG {bg}</span>}
       <span>{new Date().toLocaleDateString()}</span>
     </div>
   )

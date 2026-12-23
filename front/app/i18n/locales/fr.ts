@@ -436,6 +436,9 @@ const fr: Translations = {
         noFilteredResults: 'Aucun joueur ne correspond aux filtres actuels.',
         loadError: 'Erreur lors du chargement des statistiques de saison',
         retry: 'Réessayer',
+        exportImage: 'Exporter en image',
+        exportModeLabel: 'Statistiques · Saison {number}',
+        exportImageError: "Échec de l'export image : {error}",
         columns: {
           player: 'Joueur',
           group: 'Groupe',

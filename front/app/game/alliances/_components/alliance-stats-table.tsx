@@ -3,6 +3,7 @@
 import { useMemo } from 'react'
 import { ChevronUp, ChevronDown, ChevronsUpDown, LogOut } from 'lucide-react'
 import { useI18n } from '@/app/i18n'
+import { useExportMode } from '@/app/contexts/export-mode-context'
 import type { PlayerSeasonStats } from '@/app/services/statistics'
 import {
   Table,
@@ -61,9 +62,11 @@ function StatCell({
 }
 
 function SortableHead({ label, field, sortField, sortDir, onSort }: Readonly<SortableHeadProps>) {
+  const exporting = useExportMode()
   const active = sortField === field
   const DirectionIcon = sortDir === 'asc' ? ChevronUp : ChevronDown
   const Icon = active ? DirectionIcon : ChevronsUpDown
+  if (exporting) return <TableHead className='text-right'>{label}</TableHead>
   return (
     <TableHead className='text-right'>
       <button
@@ -100,6 +103,7 @@ export function AllianceStatsTable({
 }: Readonly<AllianceStatsTableProps>) {
   const { t } = useI18n()
   const stat = t.game.alliances.statistics
+  const exporting = useExportMode()
 
   const colRanks = useMemo(() => {
     const top3 = (values: number[], descending: boolean): Map<number, number> => {
@@ -238,10 +242,13 @@ export function AllianceStatsTable({
       <TableBody>
         {rows.map((row) => {
           const isSelected = row.id === selectedId
+          const interactiveClass = isSelected ? 'bg-muted' : 'hover:bg-muted/50'
           return (
             <TableRow
               key={row.id}
-              className={`cursor-pointer transition-colors ${isSelected ? 'bg-muted' : 'hover:bg-muted/50'}`}
+              className={
+                exporting ? undefined : `cursor-pointer transition-colors ${interactiveClass}`
+              }
               onClick={() => onRowClick(row.id)}
               data-cy={`statistics-row-${row.id}`}
             >
