@@ -10,3 +10,4 @@ pub mod statistic_repository;
 pub mod access_repository;
 pub mod alliance_social_repository;
 pub mod fight_record_repository;
+pub mod dev_repository;

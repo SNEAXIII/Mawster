@@ -15,7 +15,7 @@ use crate::dto::champion_dto::ChampionLoadRequest;
 use crate::enums::game::{AttackPreference, SeasonFormat, SeasonStatus};
 use crate::enums::role::Role;
 use crate::models::user_model::User;
-use crate::repositories::user_repository;
+use crate::repositories::{dev_repository as repo, user_repository};
 use crate::services::war_service::WarEndRequest;
 use crate::services::{
     alliance_service, champion_service, game_account_service, login_generator, roster_service, season_service, user_service,
@@ -166,17 +166,9 @@ pub struct BulkFillWarAttackersRequest {
 
 /// `_empty_all_tables`: DELETE rather than TRUNCATE, FK triggers off for the transaction.
 pub async fn empty_all_tables(pool: &PgPool) -> ApiResult<()> {
-    let tables: Vec<String> = sqlx::query_scalar(
-        "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_sqlx_migrations'",
-    )
-    .fetch_all(pool)
-    .await?;
+    let tables = repo::public_tables(pool).await?;
     let mut tx = pool.begin().await?;
-    sqlx::query("SET LOCAL session_replication_role = replica").execute(&mut *tx).await?;
-    for table in tables {
-        let quoted = table.replace('"', "\"\"");
-        sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM \"{quoted}\""))).execute(&mut *tx).await?;
-    }
+    repo::delete_all_rows(&mut tx, &tables).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -193,12 +185,7 @@ pub struct DevActionResponse {
 
 pub async fn force_join(pool: &PgPool, game_account_id: Uuid, alliance_id: Uuid) -> ApiResult<DevActionResponse> {
     // ponytail: no check that the alliance exists — an unknown id is an FK violation (500), as in Python.
-    let pseudo: Option<String> =
-        sqlx::query_scalar("UPDATE game_account SET alliance_id = $2 WHERE id = $1 RETURNING game_pseudo")
-            .bind(game_account_id)
-            .bind(alliance_id)
-            .fetch_optional(pool)
-            .await?;
+    let pseudo = repo::force_alliance(pool, game_account_id, alliance_id).await?;
     let pseudo = pseudo.ok_or_else(|| not_found("Game account not found"))?;
     Ok(DevActionResponse {
         message: format!("Game account {pseudo} forced to join alliance {alliance_id}"),
@@ -242,11 +229,7 @@ async fn discord_user(pool: &PgPool, token: &str) -> ApiResult<User> {
         let login = login_generator::unique_login(pool, &login_generator::random_base()).await?;
         user_repository::insert_with_provider(pool, &login, Some(&discord_id), None, None, Some(1)).await?
     };
-    sqlx::query("INSERT INTO login_log (id, user_id, date_connexion, kind) VALUES ($1, $2, now(), 'LOGIN')")
-        .bind(Uuid::now_v7())
-        .bind(user.id)
-        .execute(pool)
-        .await?;
+    repo::log_login(pool, user.id).await?;
     Ok(user_repository::touch_last_login(pool, user.id).await?)
 }
 
@@ -272,10 +255,7 @@ async fn load_batch_champions(pool: &PgPool, specs: &[SetupUserSpec]) -> ApiResu
     if names.is_empty() {
         return Ok(BTreeMap::new());
     }
-    let rows: Vec<(String, Uuid)> = sqlx::query_as("SELECT name, id FROM champion WHERE name = ANY($1)")
-        .bind(&names)
-        .fetch_all(pool)
-        .await?;
+    let rows = repo::champion_ids_by_name(pool, &names).await?;
     Ok(rows.into_iter().map(|(name, id)| (name, id.to_string())).collect())
 }
 
@@ -340,7 +320,7 @@ pub async fn batch_setup(pool: &PgPool, jwt: &crate::auth::jwt::JwtCodec, specs:
         {
             let acc = account.ok_or_else(missing_account)?;
             let target = Uuid::parse_str(target).map_err(anyhow::Error::from)?;
-            sqlx::query("UPDATE game_account SET alliance_id = $2 WHERE id = $1").bind(acc).bind(target).execute(pool).await?;
+            repo::force_alliance(pool, acc, target).await?;
             alliance_id = Some(target);
         }
 
@@ -378,13 +358,7 @@ pub async fn batch_setup(pool: &PgPool, jwt: &crate::auth::jwt::JwtCodec, specs:
                     .transpose()
                     .map_err(anyhow::Error::from)?;
                 let war = Uuid::now_v7();
-                sqlx::query(
-                    "INSERT INTO war (id, created_at, alliance_id, season_id, opponent_name, status, created_by_id, tier, snapshotted_at) \
-                     VALUES ($1, now(), $2, $3, 'Seeded fights', 'ENDED', $4, $5, now())",
-                )
-                .bind(war).bind(alliance).bind(season_id).bind(acc).bind(records.tier)
-                .execute(pool)
-                .await?;
+                repo::insert_seeded_war(pool, war, alliance, season_id, acc, records.tier).await?;
                 insert_fight_records(pool, war, acc, records.count).await?;
             }
         }
@@ -417,25 +391,13 @@ async fn create_batch_war(pool: &PgPool, spec: &SetupWarSpec, alliance_id: Uuid,
 }
 
 async fn first_champions(pool: &PgPool, limit: i64) -> sqlx::Result<Vec<Uuid>> {
-    sqlx::query_scalar("SELECT id FROM champion ORDER BY ctid LIMIT $1").bind(limit).fetch_all(pool).await
+    repo::first_champions(pool, limit).await
 }
 
 async fn insert_attacker(tx: &mut sqlx::PgConnection, game_account_id: Uuid, champion_id: Uuid) -> sqlx::Result<Uuid> {
-    let id = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO champion_user (id, game_account_id, champion_id, stars, rank, signature, ascension, attack_preference) \
-         VALUES ($1, $2, $3, 7, 3, 0, 0, 'NEUTRAL')",
-    )
-    .bind(id).bind(game_account_id).bind(champion_id)
-    .execute(tx)
-    .await?;
-    Ok(id)
+    repo::insert_attacker(tx, game_account_id, champion_id).await
 }
 
-const PLACEMENT_INSERT: &str = "INSERT INTO war_defense_placement (id, created_at, war_id, battlegroup, node_number, champion_id, \
-    stars, rank, ascension, attacker_champion_user_id, ko_count, assist_ko_count, has_defense_boost, has_power_boost, \
-    has_specials_boost, is_planning_error, fight_status) \
-    VALUES ($1, now(), $2, $3, $4, $5, 7, 3, 0, $6, $7, 0, false, false, false, false, 'PENDING')";
 
 /// `_insert_fight_records`: N fought placements alternating two champions, and their records.
 async fn insert_fight_records(pool: &PgPool, war_id: Uuid, game_account_id: Uuid, count: i64) -> ApiResult<()> {
@@ -448,18 +410,8 @@ async fn insert_fight_records(pool: &PgPool, war_id: Uuid, game_account_id: Uuid
     for index in 0..count.min(MAX_FIGHTS_PER_WAR) {
         let (attacker, defender) = if index % 2 == 0 { (attackers[0], second) } else { (attackers[1], first) };
         let placement = Uuid::now_v7();
-        sqlx::query(PLACEMENT_INSERT)
-            .bind(placement).bind(war_id)
-            .bind(i32::try_from(index / 50 + 1).unwrap_or(i32::MAX))
-            .bind(i32::try_from(index % 50 + 1).unwrap_or(i32::MAX))
-            .bind(defender).bind(attacker)
-            .bind(i32::try_from((index + 1) % 4).unwrap_or(0))
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query("INSERT INTO war_fight_record (id, created_at, war_defense_placement_id, rank, ascension) VALUES ($1, now(), $2, 3, 0)")
-            .bind(Uuid::now_v7()).bind(placement)
-            .execute(&mut *tx)
-            .await?;
+        repo::insert_fought_placement(&mut *tx, placement, war_id, index, defender, attacker).await?;
+        repo::insert_fight_record(&mut *tx, placement).await?;
     }
     tx.commit().await?;
     Ok(())
@@ -478,19 +430,9 @@ pub async fn bulk_fill_war_attackers(pool: &PgPool, body: &BulkFillWarAttackersR
     for node in 1..=rows {
         let node = i32::try_from(node).unwrap_or(i32::MAX);
         let attacker = insert_attacker(&mut tx, body.game_account_id, champion).await?;
-        let updated = sqlx::query(
-            "UPDATE war_defense_placement SET attacker_champion_user_id = $4 WHERE id = \
-             (SELECT id FROM war_defense_placement WHERE war_id = $1 AND battlegroup = $2 AND node_number = $3 ORDER BY ctid LIMIT 1)",
-        )
-        .bind(body.war_id).bind(body.battlegroup).bind(node).bind(attacker)
-        .execute(&mut *tx)
-        .await?;
-        if updated.rows_affected() == 0 {
-            sqlx::query(PLACEMENT_INSERT)
-                .bind(Uuid::now_v7()).bind(body.war_id).bind(body.battlegroup).bind(node)
-                .bind(champion).bind(attacker).bind(0)
-                .execute(&mut *tx)
-                .await?;
+        let updated = repo::set_node_attacker(&mut *tx, body.war_id, body.battlegroup, node, attacker).await?;
+        if !updated {
+            repo::insert_attacked_placement(&mut *tx, body.war_id, body.battlegroup, node, champion, attacker).await?;
         }
     }
     tx.commit().await?;
@@ -507,33 +449,20 @@ pub struct DevMasteryResponse {
 
 pub async fn create_mastery(pool: &PgPool, name: &str, max_value: i32, order: i32) -> sqlx::Result<DevMasteryResponse> {
     let id = Uuid::now_v7();
-    sqlx::query(r#"INSERT INTO mastery (id, name, max_value, "order") VALUES ($1, $2, $3, $4)"#)
-        .bind(id).bind(name).bind(max_value).bind(order)
-        .execute(pool)
-        .await?;
+    repo::insert_mastery(pool, id, name, max_value, order).await?;
     Ok(DevMasteryResponse { id, name: name.to_owned(), max_value, order })
 }
 
-#[derive(Debug, sqlx::FromRow, Serialize, utoipa::ToSchema)]
-#[schema(as = DevUser)]
-pub struct DevUserResponse {
-    pub id: Uuid,
-    pub login: String,
-    pub email_hash: Option<String>,
-    pub role: Role,
-}
+pub use crate::dto::dev_dto::DevUserResponse;
 
 /// `GET /dev/users`, heap order like Python's bare `select(User)`.
 pub async fn list_users(pool: &PgPool) -> sqlx::Result<Vec<DevUserResponse>> {
-    sqlx::query_as(r#"SELECT id, login, email_hash, role FROM "user" ORDER BY ctid"#).fetch_all(pool).await
+    repo::users(pool).await
 }
 
 /// Owner of the first account with this pseudo, deleted ones included (Python's bare `select`).
 pub async fn owner_of_pseudo(pool: &PgPool, pseudo: &str) -> sqlx::Result<Option<Uuid>> {
-    sqlx::query_scalar("SELECT user_id FROM game_account WHERE game_pseudo = $1 ORDER BY ctid LIMIT 1")
-        .bind(pseudo)
-        .fetch_optional(pool)
-        .await
+    repo::owner_of_pseudo(pool, pseudo).await
 }
 
 // ─── Sign-in shortcuts ────────────────────────────────────────
