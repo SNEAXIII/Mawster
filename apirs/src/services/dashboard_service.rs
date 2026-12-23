@@ -9,6 +9,7 @@ use validator::Validate;
 use crate::dto::alliance_dto::AllianceInvitationResponse;
 use crate::dto::champion_user_dto::UpgradeRequestResponse;
 use crate::models::game_account_model::GameAccount;
+use crate::repositories::war_repository;
 use crate::services::defense_service::DefensePlanNodeResponse;
 use crate::services::{alliance_social_service, defense_service, game_account_service, roster_service, season_service};
 use crate::shared::error::{ApiResult, not_found};
@@ -77,20 +78,9 @@ async fn player_defense(
 }
 
 async fn player_war(pool: &PgPool, alliance_id: Uuid, battlegroup: i32) -> ApiResult<Option<PlayerDashboardWar>> {
-    let war: Option<(Uuid, String)> = sqlx::query_as(
-        "SELECT id, opponent_name FROM war WHERE alliance_id = $1 AND status = 'ACTIVE' ORDER BY ctid LIMIT 1",
-    )
-    .bind(alliance_id)
-    .fetch_optional(pool)
-    .await?;
-    let Some((war_id, opponent_name)) = war else {
+    let Some((war_id, opponent_name)) = war_repository::active_of_alliance(pool, alliance_id).await? else {
         return Ok(None);
     };
-    let is_ready: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM war_ready_battlegroup WHERE war_id = $1 AND battlegroup = $2)")
-            .bind(war_id)
-            .bind(battlegroup)
-            .fetch_one(pool)
-            .await?;
+    let is_ready = war_repository::bg_ready(pool, war_id, battlegroup).await?;
     Ok(Some(PlayerDashboardWar { opponent_name, battlegroup, is_ready }))
 }

@@ -1,12 +1,12 @@
 //! SQL of the ascension requests.
 
-use sqlx::{PgExecutor, PgPool};
+use sqlx::PgExecutor;
 use uuid::Uuid;
 
 use crate::services::ascension_service::AscensionRequestResponse;
 
-pub async fn requested_champion_ids(pool: PgPool) -> sqlx::Result<Vec<Uuid>> {
-    sqlx::query_scalar("SELECT champion_id FROM ascension_request").fetch_all(&pool).await
+pub async fn requested_champion_ids(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<Uuid>> {
+    sqlx::query_scalar("SELECT champion_id FROM ascension_request").fetch_all(executor).await
 }
 
 /// Already requested, concurrently or not: the first requester stays.
