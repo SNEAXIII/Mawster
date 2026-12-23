@@ -106,3 +106,4 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 | wars (core, placements, attackers, assists, synergies, prefights, ready) | 30 | ✅ (fight records/notes/import/ranking pending) |
 | war notes, note reports, admin moderation, /me/moderation | 11 | ✅ |
 | admin users, war snapshots, login stats, audit entries | 12 | ✅ |
+| fight records, import, ranking history | 3 | ✅ |

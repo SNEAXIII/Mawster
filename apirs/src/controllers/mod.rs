@@ -9,6 +9,7 @@ pub mod auth_controller;
 pub mod champion_controller;
 pub mod champion_user_controller;
 pub mod defense_controller;
+pub mod fight_record_controller;
 pub mod game_account_controller;
 pub mod moderation_controller;
 pub mod season_controller;
@@ -40,4 +41,5 @@ fn ported(audit: &Audit) -> axum::Router<AppState> {
         .merge(war_controller::router())
         .merge(moderation_controller::router(audit))
         .merge(admin_controller::router(audit))
+        .merge(fight_record_controller::router())
 }

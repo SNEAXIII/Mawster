@@ -15,3 +15,4 @@ pub mod war_service;
 pub mod war_attack_service;
 pub mod moderation_service;
 pub mod admin_service;
+pub mod fight_record_service;
