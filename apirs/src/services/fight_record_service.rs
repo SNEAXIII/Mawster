@@ -95,11 +95,21 @@ pub struct PaginatedFightRecordsResponse {
     pub pages: i64,
 }
 
-/// The knowledge base: fights of every alliance, for anyone who belongs to or visits one.
-/// The row as stored; saga roles, team and note are filled in afterwards for regular records.
-impl From<repo::FightRecordRow> for WarFightRecordResponse {
-    fn from(r: repo::FightRecordRow) -> Self {
-        Self {
+/// What a regular record adds to its stored row; an imported record has none of it.
+#[derive(Default)]
+struct RecordExtras {
+    is_saga_attacker: Option<bool>,
+    defender_is_saga_defender: Option<bool>,
+    synergies: Vec<ChampionUserSnapshotResponse>,
+    prefights: Vec<ChampionUserSnapshotResponse>,
+    note: Option<String>,
+    note_id: Option<Uuid>,
+    note_blocked: bool,
+    note_author: Option<String>,
+}
+
+fn record_response(r: repo::FightRecordRow, x: RecordExtras) -> WarFightRecordResponse {
+    WarFightRecordResponse {
         champion_name: r.champion_name,
         champion_class: r.champion_class,
         image_url: r.image_url,
@@ -120,7 +130,7 @@ impl From<repo::FightRecordRow> for WarFightRecordResponse {
         stars: r.stars,
         rank: r.rank,
         ascension: r.ascension,
-        is_saga_attacker: None,
+        is_saga_attacker: x.is_saga_attacker,
         defender_champion_id: r.defender_champion_id,
         defender_champion_name: r.defender_champion_name,
         defender_champion_class: r.defender_champion_class,
@@ -128,7 +138,7 @@ impl From<repo::FightRecordRow> for WarFightRecordResponse {
         defender_stars: r.defender_stars,
         defender_rank: r.defender_rank,
         defender_ascension: r.defender_ascension,
-        defender_is_saga_defender: None,
+        defender_is_saga_defender: x.defender_is_saga_defender,
         ko_count: r.ko_count,
         assist_ko_count: r.assist_ko_count,
         is_planning_error: r.is_planning_error,
@@ -137,31 +147,38 @@ impl From<repo::FightRecordRow> for WarFightRecordResponse {
         has_defense_boost: r.has_defense_boost,
         has_power_boost: r.has_power_boost,
         has_specials_boost: r.has_specials_boost,
-        synergies: vec![],
-        prefights: vec![],
+        synergies: x.synergies,
+        prefights: x.prefights,
         created_at: r.created_at,
-        note: None,
-        note_id: None,
-        note_blocked: false,
-        note_author: None,
-        }
+        note: x.note,
+        note_id: x.note_id,
+        note_blocked: x.note_blocked,
+        note_author: x.note_author,
     }
 }
 
+fn snapshot(t: &repo::TeamRow) -> ChampionUserSnapshotResponse {
+    ChampionUserSnapshotResponse {
+        champion_name: t.champion_name.clone(),
+        champion_class: t.champion_class.clone(),
+        image_url: t.image_url.clone(),
+        champion_id: t.champion_id,
+        stars: t.stars,
+        ascension: t.ascension,
+        is_unrecorded: t.unrecorded,
+    }
+}
+
+/// The knowledge base: fights of every alliance, for anyone who belongs to or visits one.
 pub async fn list(pool: &PgPool, user_id: Uuid, q: &FightRecordsQuery) -> ApiResult<PaginatedFightRecordsResponse> {
     let ids = accessible_alliance_ids(pool, user_id).await?;
     if ids.is_empty() {
         return Err(crate::shared::error::forbidden("User must belong to or visit an alliance"));
     }
-    let ids = ids.as_slice();
-    let empty = || PaginatedFightRecordsResponse { items: vec![], total: 0, page: q.page, size: q.size, pages: 1 };
-    if ids.is_empty() {
-        return Ok(empty());
-    }
-    let Some(total) = repo::count(pool, ids, q).await? else {
-        return Ok(empty());
+    let Some(total) = repo::count(pool, &ids, q).await? else {
+        return Ok(PaginatedFightRecordsResponse { items: vec![], total: 0, page: q.page, size: q.size, pages: 1 });
     };
-    let rows = repo::page(pool, ids, q).await?;
+    let rows = repo::page(pool, &ids, q).await?;
     let regular: Vec<&repo::FightRecordRow> = rows.iter().filter(|r| !r.is_imported).collect();
 
     let mut saga: HashMap<Uuid, HashMap<Uuid, (bool, bool)>> = HashMap::new();
@@ -174,47 +191,31 @@ pub async fn list(pool: &PgPool, user_id: Uuid, q: &FightRecordsQuery) -> ApiRes
     let war_ids: Vec<Uuid> = regular.iter().filter_map(|r| r.war_id).collect();
     let prefights = repo::team_prefights(pool, &war_ids).await?;
     let synergies = repo::team_synergies(pool, &war_ids).await?;
-    let snapshot = |t: &repo::TeamRow| ChampionUserSnapshotResponse {
-        champion_name: t.champion_name.clone(),
-        champion_class: t.champion_class.clone(),
-        image_url: t.image_url.clone(),
-        champion_id: t.champion_id,
-        stars: t.stars,
-        ascension: t.ascension,
-        is_unrecorded: t.unrecorded,
-    };
     let record_ids: Vec<Uuid> = regular.iter().map(|r| r.id).collect();
     let notes: HashMap<Uuid, repo::RecordNote> =
         repo::record_notes(pool, &record_ids).await?.into_iter().map(|n| (n.record, n)).collect();
 
+    let extras = |r: &repo::FightRecordRow| {
+        let roles = r.season_id.and_then(|s| saga.get(&s));
+        let same_fight = |t: &&repo::TeamRow| Some(t.war_id) == r.war_id && Some(t.battlegroup) == r.battlegroup;
+        let note = notes.get(&r.id);
+        let note_blocked = note.is_some_and(|n| n.reports >= AUTO_BLOCK_THRESHOLD);
+        RecordExtras {
+            is_saga_attacker: Some(roles.and_then(|m| m.get(&r.champion_id)).is_some_and(|x| x.0)),
+            defender_is_saga_defender: Some(roles.and_then(|m| m.get(&r.defender_champion_id)).is_some_and(|x| x.1)),
+            prefights: prefights.iter().filter(same_fight).filter(|t| t.node == Some(r.node_number)).map(snapshot).collect(),
+            synergies: synergies.iter().filter(same_fight).filter(|t| Some(t.key) == r.attacker_champion_user_id).map(snapshot).collect(),
+            note: note.filter(|_| !note_blocked).map(|n| n.content.clone()),
+            note_id: note.map(|n| n.id),
+            note_blocked,
+            note_author: note.and_then(|n| n.author.clone()),
+        }
+    };
     let items: Vec<WarFightRecordResponse> = rows
         .into_iter()
         .map(|r| {
-            let attacker = r.attacker_champion_user_id;
-            let mut item = WarFightRecordResponse::from(r);
-            if !item.is_imported {
-                let roles = item.season_id.and_then(|s| saga.get(&s));
-                item.is_saga_attacker = Some(roles.and_then(|m| m.get(&item.champion_id)).is_some_and(|x| x.0));
-                item.defender_is_saga_defender = Some(roles.and_then(|m| m.get(&item.defender_champion_id)).is_some_and(|x| x.1));
-                item.prefights = prefights
-                    .iter()
-                    .filter(|t| Some(t.war_id) == item.war_id && Some(t.battlegroup) == item.battlegroup && t.node == Some(item.node_number))
-                    .map(snapshot)
-                    .collect();
-                item.synergies = synergies
-                    .iter()
-                    .filter(|t| Some(t.war_id) == item.war_id && Some(t.battlegroup) == item.battlegroup && Some(t.key) == attacker)
-                    .map(snapshot)
-                    .collect();
-                if let Some(n) = notes.get(&item.id) {
-                    let blocked = n.reports >= AUTO_BLOCK_THRESHOLD;
-                    item.note_id = Some(n.id);
-                    item.note_author.clone_from(&n.author);
-                    item.note_blocked = blocked;
-                    item.note = (!blocked).then(|| n.content.clone());
-                }
-            }
-            item
+            let x = if r.is_imported { RecordExtras::default() } else { extras(&r) };
+            record_response(r, x)
         })
         .collect();
     let pages = ((total + q.size - 1) / q.size).max(1);
