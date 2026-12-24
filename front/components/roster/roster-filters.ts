@@ -1,4 +1,5 @@
 import { MAX_ASCENSION, type RosterEntry } from '@/app/services/roster'
+import { matchesSearch } from '@/app/lib/search'
 
 export interface RosterFilters {
   name: string
@@ -54,13 +55,9 @@ export function isFilterActive(f: RosterFilters): boolean {
   )
 }
 
-const matchesName = (e: RosterEntry, q: string) =>
-  !q || e.champion_name.toLowerCase().includes(q) || (e.alias?.toLowerCase().includes(q) ?? false)
-
 export function applyRosterFilters(roster: RosterEntry[], f: RosterFilters): RosterEntry[] {
-  const q = f.name.trim().toLowerCase()
   return roster.filter((e) => {
-    if (!matchesName(e, q)) return false
+    if (!matchesSearch(f.name, e.champion_name, e.alias)) return false
     if (f.ranks.length > 0 && !f.ranks.includes(e.rarity)) return false
     if (f.ascensions.length > 0 && !f.ascensions.includes(e.ascension)) return false
     if (f.championClass && e.champion_class !== f.championClass) return false
