@@ -71,6 +71,10 @@ The 8 failures are the untestable / deliberate cases listed in `PARITY.md` (monk
   outer-join columns. After any query change, `make prepare` and commit `.sqlx/`.
 - Runtime SQL is left only where the statement is assembled at runtime: `QueryBuilder` filters,
   a chosen sort column or scope, the statistics CTEs, the dev table wipe.
+- Transactions: only a public service function (one use case) opens one. Everything it calls while
+  the transaction is open takes `&mut PgConnection` (`&mut *tx`), never the pool: a pool call runs
+  on another connection, outside the transaction (not atomic, blind to its writes, two connections
+  held per request). External effects (S3, RabbitMQ) go after `commit`.
 - Extractors from `shared::extract`: `Path`, `Query` (serde_html_form, `py_bool`), `Json`,
   `ValidList`, `battlegroup()` / `node_number()` range checks, `sanitize_text`, `py_datetime`.
 - Errors: `shared::error` helpers (`not_found`, `forbidden`, `conflict`, `bad_request`,
@@ -82,6 +86,33 @@ The 8 failures are the untestable / deliberate cases listed in `PARITY.md` (monk
   require_member, is_visitor, refuse_rank}` (403 for members/visitors, 404 for outsiders).
 - Enums: `enums::game` (`db_enum!`: DB label = Python name, wire = Python value).
 - Python lists without ORDER BY are read in heap order (`ORDER BY ctid`).
+
+## Open decisions (2026-12-24)
+
+Discussed, not started. Reasoning in `FICHES.md` (fiches 15-18).
+
+1. **Calls on the pool inside an open transaction**: reads only today, so no bug, but each holds a
+   second connection. Move them before `pool.begin()`:
+   `alliance_social_service::create` (`assert_can_become_visitor`, `live_accounts`),
+   `war_service::place_defender` (`assert_attacker_unlocked`), `vision_service::confirm` (`archive`).
+2. **Vision infra behind traits**: `Storage` / `Publisher` as `Arc<dyn _>` in `AppState`, the
+   in-memory seams as one implementation, RustFS / RabbitMQ as the other (Python's `get_storage` /
+   `get_publisher`). Recommended first: it is the only place with two real implementations.
+3. **Services injected into handlers, Symfony-style**: `seasons: SeasonService` as a handler
+   argument instead of `State(s)` + `service::f(&s.pool)`. Services become structs holding what
+   they need (a pool clone, ~1 ns), built per request through `FromRef<AppState>`; `AppState` keeps
+   only shared resources. Pilot on seasons, then script the other 22. Repositories stay free
+   functions taking the executor: a repository holding its own pool would escape the caller's
+   transaction. The alternative is a Unit of Work (Doctrine's EntityManager), not wanted so far.
+4. **Remaining runtime SQL (28 sites)**: static in disguise (audit insert, `PLACEMENT_INSERT`,
+   `top_errors`); a `match` with one macro per variant (`toggle`, `has_rank_row`, `account_nodes`,
+   warn/mute filters, purge scope); optional filters as `($n IS NULL OR col = $n)` instead of
+   `QueryBuilder`. Statistics CTEs: a SQL view in an apirs migration, or the CTE repeated in seven
+   literals — user's call. Only `dev::delete_all_rows` (table names) must stay runtime.
+5. **Rust tests** (later): pure functions for the rules, `#[sqlx::test]` (a fresh database per
+   test) for services and repositories, mocks only at external boundaries (S3, RabbitMQ, OAuth,
+   clock). No database mocks.
+6. `cargo fmt` has never run on the crate: one formatting commit, alone, before the next big change.
 
 ## Harness changes on this branch (api/tests)
 
