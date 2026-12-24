@@ -1,0 +1,57 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT status, count(id) AS \"imports!\", coalesce(sum(screens_total), 0)::bigint AS \"screens!\" FROM vision_import WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY status",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status",
+        "type_info": {
+          "Custom": {
+            "name": "visionimportstatus",
+            "kind": {
+              "Enum": [
+                "AWAITING_UPLOAD",
+                "PENDING",
+                "RUNNING",
+                "DONE",
+                "FAILED",
+                "CONFIRMED",
+                "CANCELLED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "vision_import",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "imports!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "screens!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "3be2ef8ff809d8acb45b6a2912f0b7a9060180c52068d8d3e675097cda2c860c"
+}

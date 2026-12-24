@@ -1,0 +1,208 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT cu.id, cu.game_account_id, cu.champion_id, cu.stars, cu.rank, cu.signature, cu.ascension, cu.attack_preference, c.name, c.champion_class, c.image_url, c.is_7_stars_available, c.is_ascendable, c.has_prefight, c.alias FROM champion_user cu JOIN champion c ON c.id = cu.champion_id WHERE (NOT $2 AND cu.id = ANY($1)) OR ($2 AND cu.game_account_id = ANY($1)) ORDER BY cu.ctid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "game_account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "game_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "champion_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "champion_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "stars",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "stars"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "rank",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "rank"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "signature",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "signature"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "ascension",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "ascension"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "attack_preference",
+        "type_info": {
+          "Custom": {
+            "name": "attackpreference",
+            "kind": {
+              "Enum": [
+                "PREFERRED",
+                "NEUTRAL",
+                "DETESTED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "attack_preference"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "champion_class",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "champion_class"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "image_url",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "image_url"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "is_7_stars_available",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "is_7_stars_available"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "is_ascendable",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "is_ascendable"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "has_prefight",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "has_prefight"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "alias",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "alias"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "0070fb52dcee0122bd4c5167e45daed580e4232f835cae68d51786b53a0c86b5"
+}

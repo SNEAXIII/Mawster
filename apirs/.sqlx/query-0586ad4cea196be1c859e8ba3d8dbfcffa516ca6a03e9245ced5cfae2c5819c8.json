@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO alliance_visitor (id, alliance_id, game_account_id, visited_at) VALUES ($1, $2, $3, now())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0586ad4cea196be1c859e8ba3d8dbfcffa516ca6a03e9245ced5cfae2c5819c8"
+}

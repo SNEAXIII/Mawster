@@ -1,0 +1,123 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE champion_user cu SET ascension = ascension + 1 WHERE cu.id = $1 RETURNING cu.id, cu.game_account_id, cu.champion_id, cu.stars, cu.rank, cu.signature, cu.ascension, cu.attack_preference",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "game_account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "game_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "champion_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "champion_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "stars",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "stars"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "rank",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "rank"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "signature",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "signature"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "ascension",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "ascension"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "attack_preference",
+        "type_info": {
+          "Custom": {
+            "name": "attackpreference",
+            "kind": {
+              "Enum": [
+                "PREFERRED",
+                "NEUTRAL",
+                "DETESTED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "attack_preference"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7daaa41b05b91441c255123c0ec04f24e1c991e871721d76cde9b284849240ff"
+}

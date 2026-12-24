@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.game_account_id, g.game_pseudo, v.id, v.alliance_id, v.visited_at FROM alliance_visitor v JOIN game_account g ON g.id = v.game_account_id WHERE v.alliance_id = $1 ORDER BY v.ctid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "game_account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "alliance_visitor",
+            "name": "game_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "game_pseudo",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "game_pseudo"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "alliance_visitor",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "alliance_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "alliance_visitor",
+            "name": "alliance_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "visited_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "alliance_visitor",
+            "name": "visited_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "22f27153f8a536a6402a74138f292306433dccd3b6d7f9ab2b4bf63c11828316"
+}

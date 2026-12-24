@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM alliance_invitation WHERE status = 'PENDING' AND (game_account_id = $1 OR invited_by_game_account_id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "68404dae5846a9d82fb2c6d525e88baef5bc39b2e6f02095ed2f94194f2bfe8a"
+}

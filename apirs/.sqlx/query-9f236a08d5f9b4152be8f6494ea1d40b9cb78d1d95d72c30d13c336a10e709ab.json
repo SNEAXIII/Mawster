@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.user_id, count(p.id) AS \"predictions!\" FROM vision_prediction p JOIN vision_job j ON j.id = p.job_id JOIN vision_import i ON i.id = j.import_id JOIN game_account g ON g.id = i.game_account_id WHERE g.user_id = ANY($1) AND ($2::timestamptz IS NULL OR i.created_at >= $2) GROUP BY g.user_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "predictions!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "9f236a08d5f9b4152be8f6494ea1d40b9cb78d1d95d72c30d13c336a10e709ab"
+}

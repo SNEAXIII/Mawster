@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.id, v.content, v.is_deletion, v.edited_at, g.user_id AS \"account_user_id?\", g.game_pseudo AS \"account_pseudo?\", u.login AS \"admin_login?\" FROM war_fight_note_revision v LEFT JOIN game_account g ON g.id = v.edited_by_game_account_id LEFT JOIN \"user\" u ON u.id = v.edited_by_user_id WHERE v.note_id = $1 ORDER BY v.edited_at DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_fight_note_revision",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "content",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "war_fight_note_revision",
+            "name": "content"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_deletion",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "war_fight_note_revision",
+            "name": "is_deletion"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "edited_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "war_fight_note_revision",
+            "name": "edited_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "account_user_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "account_pseudo?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "game_pseudo"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "admin_login?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "login"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "590f9959b599f9556352a42be181b653a2a70f6ec344da3c03063ac5640c0e2d"
+}

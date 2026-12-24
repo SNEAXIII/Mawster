@@ -1,0 +1,211 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id, s.war_id, s.battlegroup, s.game_account_id, g.game_pseudo, s.champion_user_id, s.champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars AS \"stars?\", cu.rank AS \"rank?\", cu.ascension AS \"ascension?\", s.created_at, NULL::uuid AS \"target_champion_user_id?\", NULL::text AS \"target_champion_name?\", s.target_node_number AS \"target_node_number?\" FROM war_prefight_attacker s JOIN game_account g ON g.id = s.game_account_id JOIN champion c ON c.id = s.champion_id LEFT JOIN champion_user cu ON cu.id = s.champion_user_id WHERE s.war_id = $1 AND s.battlegroup = $2 ORDER BY s.ctid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_prefight_attacker",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "war_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_prefight_attacker",
+            "name": "war_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "battlegroup",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_prefight_attacker",
+            "name": "battlegroup"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "game_account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_prefight_attacker",
+            "name": "game_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "game_pseudo",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "game_pseudo"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "champion_user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_prefight_attacker",
+            "name": "champion_user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "champion_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_prefight_attacker",
+            "name": "champion_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "champion_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "champion_class",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "champion_class"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "image_url",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "image_url"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "stars?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "stars"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "rank?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "rank"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "ascension?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "ascension"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "war_prefight_attacker",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "target_champion_user_id?",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "target_champion_name?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "target_node_number?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_prefight_attacker",
+            "name": "target_node_number"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      false
+    ]
+  },
+  "hash": "23b7eb0b07073b258db9119926637059fa26fb8081f2462dd80d17ac4c05902d"
+}

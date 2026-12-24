@@ -108,18 +108,18 @@ in-memory SQLite, one per xdist worker, not PostgreSQL. Update tests alongside c
 ### Commit types
 
 release-please reads them for the version bump and `CHANGELOG.md`. **Pick the type by what a player
-sees, never by which files you touched.**
+sees, never by which files you touched** — except a major change, which counts on any side.
 
 | Type | Bump | Use for |
 | --- | --- | --- |
 | `feat:` | minor | something a player can now do |
 | `fix:` | patch | something a player saw broken |
-| `feat!:` / `BREAKING CHANGE:` | **major** | an irreversible migration, or data loss — nothing else |
+| `feat!:` / `BREAKING CHANGE:` | **major** | an irreversible migration, data loss, or a major code / tooling / infra change (a rewrite, a new runtime, a stack swap) |
 | `ci:` `chore:` `build:` `refactor:` `test:` `docs:` `style:` | none, hidden | everything else |
 
-**Never `feat(ci):` or `fix(docker):`** — a scope does not downgrade a type. Pipelines, Docker,
-lockfiles, tooling, fixtures, E2E selectors and lint config are `ci:` or `chore:`. API signature
-changes are not breaking: the front deploys in lockstep. Squash-merge PRs — a merge commit makes
+**Never `feat(ci):` or `fix(docker):`** — a scope does not downgrade a type. Routine pipeline,
+Docker, lockfile, tooling, fixture, E2E selector and lint config changes are `ci:` or `chore:`.
+API signature changes are not breaking: the front deploys in lockstep. Squash-merge PRs — a merge commit makes
 release-please count every entry twice.
 
 ### Git safety

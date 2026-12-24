@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE war_defense_placement SET is_planning_error = NOT is_planning_error WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "235671f9791bdccd8826781969b2727499b1190d51ae97e9080b4c316e4a7b23"
+}

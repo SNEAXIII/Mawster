@@ -1,0 +1,84 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT w.id, w.opponent_name, w.win, w.opponent_deaths, p.battlegroup AS \"battlegroup?\", COALESCE(SUM(p.ko_count + p.assist_ko_count), 0)::int AS \"deaths!\" FROM war w LEFT JOIN war_defense_placement p ON p.war_id = w.id WHERE w.alliance_id = $1 AND w.season_id = $2 AND w.status = 'ENDED' GROUP BY w.id, w.opponent_name, w.win, w.opponent_deaths, w.created_at, p.battlegroup ORDER BY w.created_at ASC, p.battlegroup ASC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "opponent_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "opponent_name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "win",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "win"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "opponent_deaths",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "opponent_deaths"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "battlegroup?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_defense_placement",
+            "name": "battlegroup"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "deaths!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "f8716924d89612e344686683be1c278e6973fcb406558c8e8231c58068e903b8"
+}

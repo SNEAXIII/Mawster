@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM defense_active_plan WHERE plan_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "448fcfb44c6a494efac7a6fea0fba6ed6ff33bd6f72d223e7cbc0310e325b8c0"
+}

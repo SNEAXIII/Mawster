@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT n.champion_user_id AS \"champion_user_id!\" FROM defense_plan_node n JOIN defense_active_plan a ON a.plan_id = n.plan_id WHERE a.alliance_id = $1 AND a.format = $2 AND a.battlegroup = $3 AND n.champion_user_id IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "champion_user_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "defense_plan_node",
+            "name": "champion_user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "seasonformat",
+            "kind": {
+              "Enum": [
+                "REGULAR",
+                "BIG_THING"
+              ]
+            }
+          }
+        },
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "242c7a40d449e1aafd539cc144865998a8e8a0874bb13999360557f1295c36c2"
+}

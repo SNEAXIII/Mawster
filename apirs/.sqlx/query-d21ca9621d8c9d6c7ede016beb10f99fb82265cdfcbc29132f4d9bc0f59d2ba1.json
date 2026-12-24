@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO war (id, created_at, alliance_id, season_id, opponent_name, status, created_by_id, tier, snapshotted_at) VALUES ($1, now(), $2, $3, 'Seeded fights', 'ENDED', $4, $5, now())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d21ca9621d8c9d6c7ede016beb10f99fb82265cdfcbc29132f4d9bc0f59d2ba1"
+}

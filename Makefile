@@ -1,7 +1,7 @@
 # Root Makefile — dev stack, Cypress UI, deploy + backup operations
 .PHONY: help e2e-open e2e-db e2e-stop \
         backup-now backup-now-staging backup-list backup-list-staging backup-restore backup-restore-staging backup-restore-remote deploy db \
-        migrate migrate-staging vision-up vision-down worker-up worker-logs db-dev db-dev-all panic db-access
+        migrate migrate-staging vision-up vision-down worker-up worker-logs db-dev db-dev-all dev-up dev-down dev-servers-down panic db-access
 
 NEXTAUTH_SECRET ?= e2e-local-nextauth-secret
 NEXTAUTH_URL    ?= http://localhost:3000
@@ -18,7 +18,7 @@ SHELL := powershell.exe
 HELP_LINES := \
 	"", \
 	"=== Dev ===", \
-	"db-dev                 --> demarrer la stack dev (rabbitmq + rustfs + postgres-dev + static)", \
+	"db-dev                 --> demarrer postgres-dev + static", \
 	"db-dev-all             --> demarrer tous les services de compose-dev.yaml", \
 	"vision-up              --> demarrer rabbitmq + rustfs (+ creation des buckets)", \
 	"vision-down            --> arreter rabbitmq + rustfs", \
@@ -104,7 +104,10 @@ else
 help:
 	@echo "" ; \
 	echo "=== Dev ===" ; \
-	echo "db-dev                 --> demarrer la stack dev (rabbitmq + rustfs + postgres-dev + static)" ; \
+	echo "dev-up                 --> tout demarrer : db-dev + worker vision + API apirs + front (BACKEND=py : API Python)" ; \
+	echo "dev-down               --> tout arreter : API + front + containers de compose-dev.yaml" ; \
+	echo "dev-servers-down       --> arreter seulement API + front (dev-up le lance avant de demarrer)" ; \
+	echo "db-dev                 --> demarrer postgres-dev + static" ; \
 	echo "db-dev-all             --> demarrer tous les services de compose-dev.yaml" ; \
 	echo "vision-up              --> demarrer rabbitmq + rustfs (+ creation des buckets)" ; \
 	echo "vision-down            --> arreter rabbitmq + rustfs" ; \
@@ -285,3 +288,33 @@ db-dev:
 
 db-dev-all:
 	docker compose -f compose-dev.yaml up -d --build
+
+BACKEND ?= rs
+# apirs answers /auth/refresh from a cookie the front never sends: a day-long access token stands in.
+DEV_API_rs := cd apirs && ENV=dev DATABASE_URL=postgres://user:password@localhost:5402/mawster_rs \
+	BIND_ADDR=127.0.0.1:8000 CORS_ALLOWED_ORIGIN=http://localhost:3000 ACCESS_TOKEN_EXPIRE_MINUTES=1440 exec cargo run
+DEV_API_py := cd api && exec uv run fastapi dev --reload
+ifeq ($(filter $(BACKEND),rs py),)
+$(error BACKEND must be rs or py, got '$(BACKEND)')
+endif
+
+# setsid makes each server a session leader, so dev-servers-down kills its reloader children too.
+dev-up: dev-servers-down db-dev worker-up
+	@setsid sh -c '$(DEV_API_$(BACKEND))' > .dev-api.log 2>&1 & echo $$! > .dev-api.pid
+	@setsid sh -c 'cd front && exec pnpm dev' > .dev-front.log 2>&1 & echo $$! > .dev-front.pid
+	@echo "API   : http://localhost:8000  (tail -f .dev-api.log)"
+	@echo "Front : http://localhost:3000  (tail -f .dev-front.log)"
+
+dev-down: dev-servers-down
+	docker compose -f compose-dev.yaml stop
+
+# pnpm moves its children to their own process groups: kill setsid's whole session, then
+# whatever of ours still listens on 8000/3000 (servers started by hand; ss hides root's pids).
+dev-servers-down:
+	@for f in .dev-api.pid .dev-front.pid; do \
+		[ -f $$f ] && { pkill -TERM -s $$(cat $$f) 2>/dev/null || true; rm -f $$f; }; \
+	done; \
+	listeners() { ss -Hltnp '( sport = :8000 or sport = :3000 )' | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u; }; \
+	pids=$$(listeners); [ -z "$$pids" ] || kill $$pids 2>/dev/null || true; \
+	for i in $$(seq 1 20); do [ -z "$$(listeners)" ] && exit 0; sleep 0.5; done; \
+	echo "ports 8000/3000 toujours occupes" >&2; exit 1

@@ -1,0 +1,90 @@
+# apirs handoff
+
+State of the Rust rewrite on `chore/apirs-bootstrap` (pushed). Rules and Python oddities live in
+`PARITY.md`; this file is how to pick the work up.
+
+## Goal
+
+Phase 1: every route of `api/` answers the same from `apirs/`, judged by `api/`'s integration suite.
+Reproduce Python's behaviour, oddities included; flag each one with `// ponytail:` and a line in
+`PARITY.md`. No Rust unit tests yet. Test phase: migrations are edited in place, DB reset freely.
+
+## Run it
+
+```sh
+docker compose -f compose-dev.yaml up -d postgres-test   # 5403, often down after a reboot
+cd apirs
+make integ TESTS=tests/integration/endpoints/<dir or file> ARGS="-q -rfE"
+```
+
+`make integ` resets `mawster_rs`, builds, starts the binary on 8012, runs `api/`'s pytest over HTTP.
+The full suite takes ~4 min; redirect to a file and grep `^(FAILED|ERROR)`.
+A 500 has its cause in the server log printed in the same output (`grep -a ERROR`).
+
+### Against the front
+
+```sh
+cd apirs && make migrate && make dev                     # :8002, mawster_rs on postgres-dev 5402
+cd front && PORT=3002 npx cross-env API_PORT=8002 next dev -p 3002   # own .next-3002, beside :3000
+```
+
+The DB starts empty: seed it with `POST /dev/batch-setup` (players, alliance, champions, season,
+roster, war), then dev-login on `/login`. Checked 2026-12-23: every player and admin screen loads,
+roster add works, no non-2xx. Known gaps: Discord/Google login and `/auth/refresh` (front sends the
+Python JSON body, apirs reads a cookie, so the session drops after the 30 min access token),
+and vision browser uploads (presigned URLs point at the fake `s3.test`).
+
+## Done — every route of `api/` (full run 2026-12-23: 1372 passed, 8 failed, 46 skipped)
+
+The 8 failures are the untestable / deliberate cases listed in `PARITY.md` (monkeypatched Python,
+`NaN` / surrogate bodies). The 46 skips are `auth/`, which apirs implements its own way.
+
+## Left (phase 1 is otherwise complete)
+
+- Vision backends: `services/vision_infra.rs` is in-memory only. Real RustFS (S3, presigned URLs
+  signed on the public endpoint) and RabbitMQ (`vision.jobs` publish, `vision.results` consumer
+  feeding a port of `VisionResultService.handle`), then `VisionReaperService`.
+- The residual ponytails of `PARITY.md`.
+- Schema names still differing from Python's: the five `Alliance*Request` bodies share
+  `GameAccountIdRequest`, `WarUpdateRequest` is `WarCreateRequest`, `CatalogChampionResponse` is
+  `ChampionResponse` (same shapes); auth's own DTOs differ by design.
+- Front compatibility of `auth/`: `/auth/refresh` taking `{refresh_token}` in JSON, and the
+  Discord/Google exchange the front's NextAuth callbacks call (see "Against the front").
+
+## How the port is written
+
+- One `services/<domain>_service.rs` + `controllers/<domain>_controller.rs`, merged in
+  `controllers/mod.rs::ported()`. Controllers stay thin: no SQL, no business rule.
+- Layers: controller → service (rules, transactions, 4xx) → `repositories/<domain>_repository.rs`
+  (every SQL statement, nothing else). Repository functions take `impl PgExecutor<'_>` (or
+  `&mut PgConnection` for multi-statement work) so a service can pass `pool` or `&mut *tx`.
+  Rows a repository reads live in `models/`, query and wire types in `dto/`: no repository imports
+  a service. Services keep their public signatures and delegate.
+- Each handler has a `#[utoipa::path]`; `routes!(handler)` mounts it from that path. Audited admin
+  routes: `routes!(h).map(|r| audit::<Dto<T>|NoBody>(a, r))`. `const TAG` + `.tagged(TAG)` per
+  controller; bearer security is global, public routes add `security(())`.
+- Responses are typed structs (`Serialize + ToSchema`) named after `api/`'s DTOs, never `json!`.
+  An extractor written `X(_)` breaks utoipa: bind a name (`_user: CurrentUser`).
+- SQL is compile-time checked: `query_as!` into a flat named struct (one per row shape, next to
+  its query; never a tuple), `query!` + map only for composed rows (nested structs, fields filled
+  later). `AS "x!"` where Postgres cannot prove non-null (count, EXISTS, UNION), `AS "x?"` for
+  outer-join columns. After any query change, `make prepare` and commit `.sqlx/`.
+- Runtime SQL is left only where the statement is assembled at runtime: `QueryBuilder` filters,
+  a chosen sort column or scope, the statistics CTEs, the dev table wipe.
+- Extractors from `shared::extract`: `Path`, `Query` (serde_html_form, `py_bool`), `Json`,
+  `ValidList`, `battlegroup()` / `node_number()` range checks, `sanitize_text`, `py_datetime`.
+- Errors: `shared::error` helpers (`not_found`, `forbidden`, `conflict`, `bad_request`,
+  `http_error`, `war_service::unprocessable`) render `{"message": ...}` like `api/main.py`.
+- Auth extractor first in each handler (FastAPI resolves it before path/body validation).
+  `AdminUser` / `SuperAdminUser` fill the audit slot; wrap admin routes with
+  `champion_controller::audit::<Dto<T>|NoBody>`.
+- Alliance ranks: `access_service::{require_rank, require_rank_account, require_visitor,
+  require_member, is_visitor, refuse_rank}` (403 for members/visitors, 404 for outsiders).
+- Enums: `enums::game` (`db_enum!`: DB label = Python name, wire = Python value).
+- Python lists without ORDER BY are read in heap order (`ORDER BY ctid`).
+
+## Harness changes on this branch (api/tests)
+
+- `utils_client.py` / `conftest.py`: HTTP client on `RUST_API_URL`, `auth/` tests skipped.
+- `utils_db.py`: fixtures write into `mawster_rs`, with `session_replication_role = replica`.
+- Schema: `0001_init-user.sql` (hand-written `user`), `0002_python-schema.sql` (Alembic dump).

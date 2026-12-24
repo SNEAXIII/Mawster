@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE war_defense_placement SET attacker_champion_user_id = $4 WHERE id = (SELECT id FROM war_defense_placement WHERE war_id = $1 AND battlegroup = $2 AND node_number = $3 ORDER BY ctid LIMIT 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "00cb3e3737f4c96e5564219fba3ed9e289684342b7adbf12afbdc1ed82f61846"
+}

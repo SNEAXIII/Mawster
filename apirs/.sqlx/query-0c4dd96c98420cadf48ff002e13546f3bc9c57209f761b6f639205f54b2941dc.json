@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT game_account_id, COALESCE(champion_user_id, champion_id) AS \"slot!\" FROM war_prefight_attacker WHERE war_id = $1 AND battlegroup = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "game_account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_prefight_attacker",
+            "name": "game_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "slot!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "0c4dd96c98420cadf48ff002e13546f3bc9c57209f761b6f639205f54b2941dc"
+}

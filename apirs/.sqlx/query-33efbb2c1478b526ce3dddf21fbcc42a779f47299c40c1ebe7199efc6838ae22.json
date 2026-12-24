@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE requested_upgrade r SET done_at = now() FROM champion_user cu WHERE cu.id = r.champion_user_id AND cu.id = ANY($1) AND r.done_at IS NULL AND (r.requested_stars < cu.stars OR (r.requested_stars = cu.stars AND r.requested_rank <= cu.rank))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "33efbb2c1478b526ce3dddf21fbcc42a779f47299c40c1ebe7199efc6838ae22"
+}
