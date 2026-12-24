@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ConfirmationDialog } from '@/components/confirmation-dialog'
 import { MemberRoleDialog, type RoleAction } from './member-role-dialog'
+import { ExcludeMemberDialog } from './exclude-member-dialog'
 import { TextConfirmationDialog } from '@/components/text-confirmation-dialog'
 import {
   Crown,
@@ -76,9 +77,10 @@ export function AllianceMemberActions({
     [AllianceMemberAction.TRANSFER_OWNER]: () => setIsTransferDialogOpen(false),
   }
 
-  const handleAction = async (action: AllianceMemberAction) => {
+  const handleAction = async (action: AllianceMemberAction, clearDefense = false) => {
     setIsLoading((prev) => ({ ...prev, [action]: true }))
-    if (await actions.runMemberAction(allianceId, member, action)) closeDialog[action]?.()
+    if (await actions.runMemberAction(allianceId, member, action, clearDefense))
+      closeDialog[action]?.()
     setIsLoading((prev) => ({ ...prev, [action]: false }))
   }
 
@@ -214,16 +216,11 @@ export function AllianceMemberActions({
         confirmText={t.game.alliances.leaveAlliance}
       />
 
-      <TextConfirmationDialog
+      <ExcludeMemberDialog
         open={isExcludeDialogOpen}
         onOpenChange={setIsExcludeDialogOpen}
-        title={t.common.confirm}
-        description={t.game.alliances.excludeConfirm.replace('{pseudo}', member.game_pseudo)}
-        onConfirm={() => handleAction(AllianceMemberAction.REMOVE)}
-        confirmationWord={t.game.alliances.excludeTypeConfirmPlaceholder}
-        inputLabel={t.game.alliances.excludeTypeConfirm}
-        confirmText={t.game.alliances.excludeMember}
-        variant='destructive'
+        pseudo={member.game_pseudo}
+        onConfirm={(clearDefense) => void handleAction(AllianceMemberAction.REMOVE, clearDefense)}
       />
 
       <TextConfirmationDialog

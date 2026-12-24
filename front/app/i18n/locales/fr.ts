@@ -331,6 +331,7 @@ const fr: Translations = {
       excludeConfirm: "Êtes-vous sûr de vouloir exclure {pseudo} de l'alliance ?",
       excludeTypeConfirm: 'Tapez "confirmer" pour exclure ce membre',
       excludeTypeConfirmPlaceholder: 'confirmer',
+      clearDefenseLabel: 'Retirer aussi sa défense — ses champions sont enlevés de tous les plans',
       leaveAlliance: "Quitter l'alliance",
       leaveConfirm: 'Êtes-vous sûr de vouloir quitter cette alliance avec {pseudo} ?',
       leaveSuccess: "Vous avez quitté l'alliance",

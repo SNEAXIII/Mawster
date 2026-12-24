@@ -320,7 +320,8 @@ A plan is **Validated** once every Champion on it has a Player, no Player exceed
 format's defender cap, and the map is as full as the Battlegroup allows — every node
 taken, or every member at their cap — and **Incomplete** otherwise. Derived from the nodes, never set by hand: a member leaving
 keeps their Champions on the nodes, drops only the Player, and sends the plan back to
-Incomplete on its own.
+Incomplete on its own. A member kicked out can instead have their defense **Cleared**:
+whoever kicks them chooses to empty those nodes, Champion and all, on every plan.
 _Table_: `defense_plan` (nodes: `defense_plan_node`).
 _Avoid_: defense assignment, defense placement (ambiguous with War Node), layout, draft.
 

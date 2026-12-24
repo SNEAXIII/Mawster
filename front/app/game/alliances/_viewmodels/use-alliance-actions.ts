@@ -67,14 +67,17 @@ export function useAllianceActions(refreshMembership: () => Promise<unknown>) {
 
   const memberCalls: Record<
     AllianceMemberAction,
-    { call: (allianceId: string, memberId: string) => Promise<Alliance>; error: string }
+    {
+      call: (allianceId: string, memberId: string, clearDefense: boolean) => Promise<Alliance>
+      error: string
+    }
   > = {
     promote: { call: addOfficer, error: t.game.alliances.officerAddError },
     demote: { call: removeOfficer, error: t.game.alliances.officerRemoveError },
     promote_strategist: { call: addStrategist, error: t.game.alliances.strategistAddError },
     demote_strategist: { call: removeStrategist, error: t.game.alliances.strategistRemoveError },
     remove: { call: removeMember, error: t.game.alliances.memberRemoveError },
-    leave: { call: removeMember, error: t.game.alliances.leaveError },
+    leave: { call: (a, m) => removeMember(a, m), error: t.game.alliances.leaveError },
     transfer_owner: { call: transferOwnership, error: t.game.alliances.transferOwnerError },
   }
 
@@ -92,10 +95,11 @@ export function useAllianceActions(refreshMembership: () => Promise<unknown>) {
   const runMemberAction = async (
     allianceId: string,
     member: MemberRef,
-    action: AllianceMemberAction
+    action: AllianceMemberAction,
+    clearDefense = false
   ) => {
     try {
-      applyAlliance(await memberCalls[action].call(allianceId, member.id))
+      applyAlliance(await memberCalls[action].call(allianceId, member.id, clearDefense))
       toast.success(memberSuccess(action, member))
       await refreshMembership()
       return true

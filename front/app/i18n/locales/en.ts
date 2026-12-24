@@ -328,6 +328,7 @@ const en = {
       excludeConfirm: 'Are you sure you want to exclude {pseudo} from the alliance?',
       excludeTypeConfirm: 'Type "confirm" to exclude this member',
       excludeTypeConfirmPlaceholder: 'confirm',
+      clearDefenseLabel: 'Also clear their defense — their champions are removed from every plan',
       leaveAlliance: 'Leave alliance',
       leaveConfirm: 'Are you sure you want to leave this alliance with {pseudo}?',
       leaveSuccess: 'You have left the alliance',
