@@ -4,6 +4,8 @@ technique:
         supprimer max_fights_per_member dans la même pr : la règle le remplace, en regular les lanes bornent déjà
     mesurer la portabilité des 25 migrations alembic sur postgres (conteneur jetable, upgrade head à vide)
         prérequis à toute décision de bascule — voir adr 0009, tant qu'il n'y a pas de chiffre c'est un avis
+    discord oauth : refuser de lier par email un compte dont le champ `verified` est faux
+        sinon une adresse non vérifiée sur discord se fait rattacher à l'account de son vrai propriétaire
     auditer la chaîne jwt : aucune révocation, aucun logout serveur, refresh de 7 jours en prod
         access 60min mais un refresh volé = 7 jours d'accès sans moyen de couper. choix assumé, jamais audité
     résorber les 16 warnings sonarjs du front puis passer la ci en --deny-warnings
@@ -21,6 +23,10 @@ low:
     mettre un champ texte pour les notes
 
 medium:
+    système de notifications in-app (invitations, upgrade requests, avis…) — à cadrer à part
+    retravailler le mute : un seul mute qui couvre notes, commentaires et avis, ou des mutes par type
+    tutoriel rapide pour un nouvel account — à cadrer
+        cas fréquent : il ne comprend pas qu'il doit créer un player pour rejoindre une alliance
     fixer les multi appel api auth me
     fixer la nav bar qui met 3 ans a render
     bloquer les lignes si le boug peut pas aller a un endroit

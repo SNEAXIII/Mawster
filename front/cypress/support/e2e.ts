@@ -44,6 +44,11 @@ beforeEach(() => {
   });
 });
 
+// A Feedback Prompt would cover any page; only the Feedback specs let the real one through.
+beforeEach(() => {
+  cy.intercept('GET', '**/api/back/me/feedback-prompt', { body: null }).as('feedbackPrompt');
+});
+
 afterEach(() => {
   const title = Cypress.currentTest.titlePath.join(' > ');
   const passed = (Cypress.currentTest as any).state === 'passed';

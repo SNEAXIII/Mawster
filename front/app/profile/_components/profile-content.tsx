@@ -11,9 +11,10 @@ import { ProfileHeader } from './profile-header'
 import { AccountInfoCard } from './account-info-card'
 import { SignOutButton } from './sign-out-button'
 import { ProfileStatsTab } from './statistics/profile-stats-tab'
+import { MyFeedbackTab } from './feedback/my-feedback-tab'
 
-type ProfileTab = 'infos' | 'stats'
-const PROFILE_TABS: readonly ProfileTab[] = ['infos', 'stats']
+type ProfileTab = 'infos' | 'stats' | 'feedback'
+const PROFILE_TABS: readonly ProfileTab[] = ['infos', 'stats', 'feedback']
 
 export default function ProfileContent() {
   const { data: session, status } = useRequiredSession()
@@ -32,6 +33,7 @@ export default function ProfileContent() {
   const tabs: TabItem<ProfileTab>[] = [
     { value: 'infos', label: s.tabInfos, cy: 'profile-tab-infos' },
     { value: 'stats', label: s.tabStats, cy: 'profile-tab-stats' },
+    { value: 'feedback', label: t.feedback.mine.tab, cy: 'profile-tab-feedback' },
   ]
 
   return (
@@ -61,6 +63,7 @@ export default function ProfileContent() {
         </>
       )}
       {activeTab === 'stats' && <ProfileStatsTab />}
+      {activeTab === 'feedback' && <MyFeedbackTab />}
     </PageContainer>
   )
 }
