@@ -10,6 +10,7 @@ import type { SeasonFormat } from '@/app/services/season'
 import AllianceSelect from '@/app/game/_components/alliance-select'
 import { ToggleButton, ToggleGroup } from '@/components/toggle-button'
 import FormatToggle from './format-toggle'
+import DiversityButton from './diversity-button'
 
 interface DefenseHeaderProps {
   alliances: AllianceWithVisitorFlag[]
@@ -93,6 +94,10 @@ export default function DefenseHeader({
           )}
 
           <div className='ml-auto flex items-center gap-2'>
+            <DiversityButton
+              allianceId={selectedAllianceId}
+              bg={selectedBg}
+            />
             {/* Export buttons — available to anyone with access to the alliance */}
             <Button
               variant='outline'
