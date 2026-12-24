@@ -95,9 +95,18 @@ Discussed, not started. Reasoning in `FICHES.md` (fiches 15-18).
    second connection. Move them before `pool.begin()`:
    `alliance_social_service::create` (`assert_can_become_visitor`, `live_accounts`),
    `war_service::place_defender` (`assert_attacker_unlocked`), `vision_service::confirm` (`archive`).
+   Same area: the 10-visitor cap (`assert_can_become_visitor`) counts without a lock, so two
+   concurrent accepts can pass 10; members are safe (`assert_room_for_member` locks the alliance
+   row `FOR UPDATE`). Probably the same race in Python.
 2. **Vision infra behind traits**: `Storage` / `Publisher` as `Arc<dyn _>` in `AppState`, the
    in-memory seams as one implementation, RustFS / RabbitMQ as the other (Python's `get_storage` /
    `get_publisher`). Recommended first: it is the only place with two real implementations.
+   Do it with the network out of the transactions: `vision_service::upload` sends each screenshot
+   (`put_bytes`, `delete_prefix`) and `confirm` copies the dataset (`archive`) while a transaction
+   is open. Instant in memory; with RustFS, every upload would hold a pool connection for the
+   whole transfer. Upload to S3 first (UUID v7 keys are known before any `INSERT`), then a short
+   transaction, deleting the prefix if it fails; same for `confirm`. Internal order only, but a
+   mid-upload S3 failure no longer ends exactly like Python's.
 3. **Services injected into handlers, Symfony-style**: `seasons: SeasonService` as a handler
    argument instead of `State(s)` + `service::f(&s.pool)`. Services become structs holding what
    they need (a pool clone, ~1 ns), built per request through `FromRef<AppState>`; `AppState` keeps
@@ -113,6 +122,12 @@ Discussed, not started. Reasoning in `FICHES.md` (fiches 15-18).
    test) for services and repositories, mocks only at external boundaries (S3, RabbitMQ, OAuth,
    clock). No database mocks.
 6. `cargo fmt` has never run on the crate: one formatting commit, alone, before the next big change.
+7. **Postgres-side timeouts**: none are set (`lock_timeout`, `statement_timeout`,
+   `idle_in_transaction_session_timeout` all `0` on postgres-dev). The app gives up after 5 s on a
+   pool acquire (`ACQUIRE_TIMEOUT`) and 10 s per request (`TimeoutLayer`), but Postgres keeps
+   waiting and keeps the locks: a stuck transaction makes writers queue, each holding one of the
+   35 connections, until unrelated requests fail too. Proposed on every pool connection in
+   `shared/db.rs`: `lock_timeout` 3 s, `statement_timeout` 9 s, idle-in-transaction 30 s.
 
 ## Harness changes on this branch (api/tests)
 
