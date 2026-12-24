@@ -3,6 +3,14 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.11.0](https://github.com/SNEAXIII/Mawster/compare/v3.10.0...v3.11.0) (2026-12-24)
+
+
+### Added
+
+* diversity view of the placed defenders on the defense page ([784844a](https://github.com/SNEAXIII/Mawster/commit/784844aad33ae8142a39762f26b6c1f22ef2f325))
+* find champions regardless of spaces and punctuation ([#920](https://github.com/SNEAXIII/Mawster/issues/920)) ([5565a6b](https://github.com/SNEAXIII/Mawster/commit/5565a6bdeca9de80db8946afa0af76ace788e01d))
+
 ## [3.10.0](https://github.com/SNEAXIII/Mawster/compare/v3.9.0...v3.10.0) (2026-12-23)
 
 

@@ -533,6 +533,15 @@ const fr: Translations = {
       sagaDefenderFilter: 'Saga Défenseur',
       notPreferredFilter: 'Non préféré',
       rankFilter: 'Rang',
+      diversity: {
+        button: 'Diversité',
+        title: 'Diversité de la défense',
+        modeAlliance: 'Alliance',
+        modeGroup: 'Groupe',
+        search: 'Rechercher un champion…',
+        noMatch: 'Aucun champion ne correspond.',
+        noActivePlan: 'Aucun plan actif pour ce Battlegroup.',
+      },
       rankThreshold: {
         rank: 'Seuil de rang',
         ascension: "Seuil d'ascension",

@@ -334,6 +334,12 @@ every other plan is a draft of intent and blocks nothing. Plain members and Visi
 Template needs the placement right.
 _Table_: `defense_active_plan`.
 
+**Diversity**:
+The read-only view of every catalog Champion, the ones placed on the Active Plans in colour and
+the others greyed — either merged across the Alliance (which Battlegroups hold each Champion) or
+for one Battlegroup (each placement's rank and ascension). Open to every member; loaded on
+demand, never stored.
+
 **Rank Threshold**:
 A rarity and an ascension a viewer picks on a Defense Plan, under which its defenders show
 as still to rank up, along with its Unfilled nodes — a Champion with no Player, or no
