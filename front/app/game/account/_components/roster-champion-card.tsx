@@ -25,28 +25,51 @@ function RosterChampionCard({
 }: Readonly<RosterChampionCardProps>) {
   const nameStyle = NAME_STYLE[entry.attack_preference]
   const cardClass =
-    'relative mx-auto flex w-21 flex-col items-center rounded-md bg-card/50 pt-0.5 transition-colors hover:bg-card'
+    'relative mx-auto flex w-full max-w-21 flex-col items-center rounded-md bg-card/50 pt-0.5 transition-colors hover:bg-card'
 
   const content = (
     <>
-      {/* Star frame portrait */}
-      <ChampionPortrait
-        imageUrl={entry.image_url}
-        championClass={entry.champion_class}
-        name={entry.champion_name}
-        rarity={entry.rarity}
-        size={72}
-        attackPreference={entry.attack_preference}
-        ascension={entry.ascension}
-        is_saga_attacker={entry.is_saga_attacker}
-        is_saga_defender={entry.is_saga_defender}
-        sagaMode='all'
-      />
+      <div className='relative'>
+        <ChampionPortrait
+          imageUrl={entry.image_url}
+          championClass={entry.champion_class}
+          name={entry.champion_name}
+          rarity={entry.rarity}
+          size={56}
+          box='frame'
+          attackPreference={entry.attack_preference}
+          ascension={entry.ascension}
+          is_saga_attacker={entry.is_saga_attacker}
+          is_saga_defender={entry.is_saga_defender}
+          sagaMode='all'
+        />
+
+        {/* Signature, over the frame's bottom band */}
+        <span
+          className={cn(
+            'absolute bottom-0 left-1/2 z-20 -translate-x-1/2 rounded-sm bg-black/75 px-1 text-[9px] leading-tight font-semibold tabular-nums',
+            entry.signature > 0 ? 'text-amber-400' : 'text-muted-foreground'
+          )}
+          data-cy='champion-sig'
+        >
+          {entry.signature}
+        </span>
+      </div>
+
+      {/* The badge image has no alt text: screen readers get the level here */}
+      {entry.ascension > 0 && (
+        <span
+          className='sr-only'
+          data-cy='champion-ascension'
+        >
+          A{entry.ascension}
+        </span>
+      )}
 
       {/* Name */}
       <p
         className={cn(
-          '-mt-1 w-full truncate px-1 text-center text-[10px] leading-tight font-semibold',
+          'w-full truncate text-center text-[10px] leading-tight font-semibold',
           nameStyle.className
         )}
         title={entry.champion_name}
@@ -54,27 +77,6 @@ function RosterChampionCard({
       >
         {shortenChampionName(entry.champion_name)}
       </p>
-
-      {/* Signature + ascension */}
-      <div className='flex items-center gap-1 pb-0.5 leading-tight'>
-        <span
-          className={cn(
-            'text-[9px] font-semibold tabular-nums',
-            entry.signature > 0 ? 'text-amber-400' : 'text-muted-foreground'
-          )}
-          data-cy='champion-sig'
-        >
-          {entry.signature}
-        </span>
-        {entry.ascension > 0 && (
-          <span
-            className='text-[9px] font-semibold text-purple-400'
-            data-cy='champion-ascension'
-          >
-            A{entry.ascension}
-          </span>
-        )}
-      </div>
     </>
   )
 
