@@ -61,19 +61,19 @@ export default function RosterGrid({
   }
 
   return (
-    <div className='flex flex-col gap-4'>
+    <div className='flex flex-col gap-2'>
       {groupedRoster.map(([rarity, entries]) => (
         <div
           key={rarity}
           data-cy={`rarity-group-${rarity}`}
         >
-          <h3 className='text-base font-semibold mb-1.5 flex items-center gap-2'>
-            <span className='bg-muted text-yellow-400 px-2 py-0.5 rounded text-xs font-bold'>
+          <h3 className='mb-1 flex items-center gap-1.5 text-[10px] leading-4 font-semibold'>
+            <span className='bg-muted text-yellow-400 px-1.5 rounded font-bold'>
               {RARITY_LABELS[rarity]}
             </span>
-            <span className='text-xs text-muted-foreground'>({entries.length})</span>
+            <span className='text-muted-foreground'>({entries.length})</span>
           </h3>
-          <div className='grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-1.5'>
+          <div className='grid grid-cols-[repeat(auto-fill,minmax(3.75rem,1fr))] gap-1.5'>
             {entries.map((entry) => (
               <RosterChampionCard
                 key={entry.id}

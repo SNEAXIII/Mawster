@@ -21,6 +21,8 @@ const allowedDevOrigins = [
 ]
 const nextConfig: NextConfig = {
   allowedDevOrigins,
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   generateBuildId: buildId ? () => buildId : undefined,
   output: process.env.NEXT_E2E_BUILD ? undefined : 'standalone',
   distDir: process.env.NEXT_DIST_DIR ?? (port !== '3000' ? `.next-${port}` : '.next'),
