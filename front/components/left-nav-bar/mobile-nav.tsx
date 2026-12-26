@@ -7,6 +7,7 @@ import { cn } from '@/app/lib/utils'
 import { useI18n } from '@/app/i18n'
 import { useNavLinks, useNavUser } from './nav-links'
 import ModalSettings from './modal-settings'
+import FeedbackNavEntry from '@/components/feedback/feedback-nav-entry'
 
 const itemClass =
   'relative flex h-10 grow items-center justify-center rounded-md p-2 transition-colors [&_svg]:size-4'
@@ -48,6 +49,7 @@ export default function MobileNav() {
               <LogIn />
             </Link>
           )}
+          {isAuthenticated && <FeedbackNavEntry variant='icon' />}
           <ModalSettings
             isAuthenticated={isAuthenticated}
             variant='icon'

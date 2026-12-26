@@ -13,6 +13,7 @@ export enum AdminTab {
   Logins = 'logins',
   Moderation = 'moderation',
   Audit = 'audit',
+  Feedback = 'feedback',
 }
 
 const ADMIN_TABS = Object.values(AdminTab)

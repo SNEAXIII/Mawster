@@ -1,6 +1,7 @@
 import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useI18n } from '@/app/i18n'
+import { useAiCorrectionPrompt } from '@/components/feedback/use-ai-correction-prompt'
 import type { RosterEntry } from '@/app/services/roster'
 import {
   createVisionImport,
@@ -276,8 +277,10 @@ export function useRosterImportVision({
   )
 
   // ── Archive the confirmed dataset (best-effort) ─────────
+  const promptAiCorrection = useAiCorrectionPrompt()
   const onConfirmed = useCallback(async () => {
     if (importId == null) return
+    promptAiCorrection(importId, core.previewRows)
     // Rows the user threw out never reached the roster, and a false detection is
     // not ground truth — archiving it would poison the training dataset.
     const rows: ConfirmedRow[] = core.previewRows
@@ -299,7 +302,7 @@ export function useRosterImportVision({
       // user with no signal their "contribute to the dataset" opt-in did nothing.
       toast.warning(t.roster.importExport.vision.datasetArchiveFailed)
     }
-  }, [importId, core.previewRows, shareDataset, t])
+  }, [importId, core.previewRows, shareDataset, t, promptAiCorrection])
 
   return {
     visionInputRef,

@@ -11,6 +11,8 @@ import VersionWatcher from '@/components/version-watcher'
 import LanguagePickerDialog from '@/components/language-picker-dialog'
 import { useEffect } from 'react'
 import { restoreStoredLook } from '@/app/lib/look'
+import { FeedbackDialogProvider } from '@/components/feedback/feedback-dialog-provider'
+import FeedbackPrompt from '@/components/feedback/feedback-prompt'
 
 function SessionWatcher() {
   const { data: session } = useSession()
@@ -41,11 +43,14 @@ export function Providers({ children }: Readonly<{ children: React.ReactNode }>)
         <I18nProvider>
           <VersionWatcher />
           <LanguagePickerDialog />
-          <AllianceProvider>
-            <GameAccountsProvider>
-              <SeasonProvider>{children}</SeasonProvider>
-            </GameAccountsProvider>
-          </AllianceProvider>
+          <FeedbackDialogProvider>
+            <FeedbackPrompt />
+            <AllianceProvider>
+              <GameAccountsProvider>
+                <SeasonProvider>{children}</SeasonProvider>
+              </GameAccountsProvider>
+            </AllianceProvider>
+          </FeedbackDialogProvider>
         </I18nProvider>
       </SessionProvider>
     </ThemeProvider>

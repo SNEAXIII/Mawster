@@ -6,6 +6,7 @@ import { useI18n } from '@/app/i18n'
 import { ConfirmationDialog } from '@/components/confirmation-dialog'
 import VisionImportBannerActions from './vision-import-banner-actions'
 import { useVisionImportBanner, VISION_BANNER_ACTIVE_STATUSES } from './use-vision-import-banner'
+import FeedbackReportLink from '@/components/feedback/feedback-report-link'
 
 interface VisionImportBannerProps {
   gameAccountId: string
@@ -58,6 +59,12 @@ export default function VisionImportBanner({
           <Loader2 className='h-4 w-4 shrink-0 animate-spin text-muted-foreground' />
         )}
         <span>{title}</span>
+        {current.status === 'failed' && (
+          <FeedbackReportLink
+            prefill={{ topic: 'bug', area: 'vision_import', visionImportId: current.id }}
+            className='text-muted-foreground'
+          />
+        )}
       </div>
 
       <VisionImportBannerActions

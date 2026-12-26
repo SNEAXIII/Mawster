@@ -18,6 +18,8 @@ from src.models.champion.ChampionSagaRole import ChampionSagaRole  # noqa: F401
 from src.models.champion.ChampionUser import ChampionUser  # noqa: F401
 from src.models.champion.RequestedUpgrade import RequestedUpgrade  # noqa: F401
 from src.models.user.AdminAuditEntry import AdminAuditEntry  # noqa: F401
+from src.models.user.Feedback import Feedback  # noqa: F401
+from src.models.user.FeedbackPrompt import FeedbackPrompt  # noqa: F401
 from src.models.user.GameAccount import GameAccount  # noqa: F401
 from src.models.user.GameAccountMastery import GameAccountMastery  # noqa: F401
 from src.models.user.LoginLog import LoginLog  # noqa: F401

@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/sidebar'
 import NavLinks, { useNavUser } from './nav-links'
 import ModalSettings from './modal-settings'
+import FeedbackNavEntry from '@/components/feedback/feedback-nav-entry'
 import { useI18n } from '@/app/i18n'
 
 export default function SideNavBar() {
@@ -66,6 +67,11 @@ export default function SideNavBar() {
                   <span>{t.nav.signIn}</span>
                 </Link>
               </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
+          {isAuthenticated && (
+            <SidebarMenuItem>
+              <FeedbackNavEntry variant='menu' />
             </SidebarMenuItem>
           )}
           <SidebarMenuItem>
