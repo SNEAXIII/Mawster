@@ -34,3 +34,13 @@ pub fn stem(path: &str) -> &str {
         .and_then(|s| s.to_str())
         .unwrap_or("shot")
 }
+
+/// The exact pixels the digit reader is handed, one file per cell.
+pub fn write_bands(debug_path: &Path, matrix: &Matrix) -> anyhow::Result<()> {
+    for (cell, card) in matrix.cells() {
+        card.rank_sig_box
+            .crop(card.image)
+            .save(debug_path.with_file_name(format!("band_{cell}.png")))?;
+    }
+    Ok(())
+}

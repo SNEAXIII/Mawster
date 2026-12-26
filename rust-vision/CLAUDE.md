@@ -13,7 +13,7 @@ YOLO detector (cards, star rows, text strips) → per card:
   stripped, dot product against `gallery.bin`, built from Mawster's portraits by `build_gallery`
 - **rank / sig**: 11-class YOLO digit reader (`digits.rs`), every band of a shot in one batch
 - **ascension**: `asc.rs`, no model — the badge's gold, then the glyph's width and left side
-  (1–3; a 4 reads as unknown until a real crop exists)
+  (1–4)
 - **stars**: counted from the star row
 
 `pipeline/matrix.rs` places each card in its grid cell (`r{row}c{col}`), the key the GT uses.

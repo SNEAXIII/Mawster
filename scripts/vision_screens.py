@@ -67,8 +67,8 @@ def index_page() -> str:
         results = dict(zip(result_keys, pool.map(read_result, result_keys), strict=True))
     rows = []
     for import_id, objs in imports:
-        screens = [o["Key"] for o in objs if o["Key"].endswith("/screen.png")]
-        jobs = [results.get(k.removesuffix("screen.png") + "result.json") for k in screens]
+        screens = [o["Key"] for o in objs if "/screen." in o["Key"]]
+        jobs = [results.get(k.rsplit("/", 1)[0] + "/result.json") for k in screens]
         done = [r for r in jobs if r is not None]
         confidences = [card["confidence"] for r in done for _, card in r["cells"]]
         stats = summary(confidences, sum(r["missing_cells"] for r in done), len(jobs) - len(done))
@@ -79,9 +79,9 @@ def index_page() -> str:
     return f"{STYLE}<h2>Imports</h2><table>{''.join(rows)}</table>{'' if rows else 'Nothing left.'}"
 
 
-def screen_block(n: int, prefix: str) -> tuple[str, list[float], int, bool]:
+def screen_block(n: int, prefix: str, screen: str) -> tuple[str, list[float], int, bool]:
     """One screen's HTML, plus its confidences, missing cells and whether it failed."""
-    img = f"<img style='max-width:100%;margin-top:8px' src='/{prefix}/screen.png'>"
+    img = f"<img style='max-width:100%;margin-top:8px' src='/{screen}'>"
     try:
         result = read_result(f"{prefix}/result.json")
     except s3.exceptions.NoSuchKey:
@@ -107,9 +107,10 @@ def screen_block(n: int, prefix: str) -> tuple[str, list[float], int, bool]:
 
 def import_page(import_id: str) -> str:
     blocks, confidences, missing, failed = [], [], 0, 0
-    for n, job_id in enumerate(grouped(f"imports/{import_id}/", 2), 1):
+    for n, (job_id, objs) in enumerate(grouped(f"imports/{import_id}/", 2).items(), 1):
+        screen = next((o["Key"] for o in objs if "/screen." in o["Key"]), "")
         block, job_confidences, job_missing, job_failed = screen_block(
-            n, f"imports/{import_id}/{job_id}"
+            n, f"imports/{import_id}/{job_id}", screen
         )
         blocks.append(f"<div style='border-top:1px solid #333;padding:12px 0'>{block}</div>")
         confidences += job_confidences
@@ -124,8 +125,9 @@ def import_page(import_id: str) -> str:
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = self.path.strip("/")
-        if path.startswith("imports/") and path.endswith("/screen.png"):
-            body, kind = s3.get_object(Bucket=BUCKET, Key=path)["Body"].read(), "image/png"
+        if path.startswith("imports/") and "/screen." in path:
+            obj = s3.get_object(Bucket=BUCKET, Key=path)
+            body, kind = obj["Body"].read(), obj["ContentType"]
         else:
             page = import_page(path[2:]) if path.startswith("i/") else index_page()
             body, kind = page.encode(), "text/html; charset=utf-8"
