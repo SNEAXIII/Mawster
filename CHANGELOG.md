@@ -3,6 +3,13 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.12.0](https://github.com/SNEAXIII/Mawster/compare/v3.11.1...v3.12.0) (2026-12-26)
+
+
+### Added
+
+* compact roster grid fitting more champions per row ([a524385](https://github.com/SNEAXIII/Mawster/commit/a52438522866b27e2402c3b9cb35390234ebdee4))
+
 ## [3.11.1](https://github.com/SNEAXIII/Mawster/compare/v3.11.0...v3.11.1) (2026-12-26)
 
 
