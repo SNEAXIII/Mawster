@@ -55,7 +55,7 @@ def summary(confidences: list[float], missing: int, failed: int | None) -> str:
 
 
 def read_result(key: str) -> dict:
-    return json.loads(s3.get_object(Bucket=BUCKET, Key=key)["Body"].read())  # NOSONAR S7608 RustFS, no AWS owner
+    return json.loads(s3.get_object(Bucket=BUCKET, Key=key)["Body"].read())  # NOSONAR S7608 not AWS
 
 
 def index_page() -> str:
@@ -126,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = self.path.strip("/")
         if path.startswith("imports/") and "/screen." in path:
-            obj = s3.get_object(Bucket=BUCKET, Key=path)  # NOSONAR S7608 RustFS, no AWS owner
+            obj = s3.get_object(Bucket=BUCKET, Key=path)  # NOSONAR S7608 not AWS
             body, kind = obj["Body"].read(), obj["ContentType"]
         else:
             page = import_page(path[2:]) if path.startswith("i/") else index_page()
