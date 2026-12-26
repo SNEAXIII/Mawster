@@ -88,10 +88,12 @@ impl Score {
         Ok(())
     }
 
-    /// Prints the report; errs on any deviation from the GT.
+    /// Prints the report, without the digit confidences when `quiet`; errs on any deviation from the GT.
     #[allow(clippy::cast_precision_loss)]
-    pub fn check(&self) -> anyhow::Result<()> {
-        self.print_digit_confidences();
+    pub fn check(&self, quiet: bool) -> anyhow::Result<()> {
+        if !quiet {
+            self.print_digit_confidences();
+        }
         println!("\n=== GT report: {} verified cells ===", self.cells);
         for (field, hits) in FIELDS.iter().zip(self.hits) {
             let pct = 100.0 * hits as f32 / self.cells.max(1) as f32;
