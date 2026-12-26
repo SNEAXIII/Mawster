@@ -27,8 +27,8 @@ every cell **against the card**, champion variant included.
 
 ## Commands (from `mcoc-vision/`)
 
-`cargo run --release --bin mcoc-vision -- [SHOTS] [-o OVERLAYS | -a] [-b BOXES] [--no-save] [--bootstrap | --validate]`
-— shots `1080`, `1000-1010`, `4,12` (default: every shot); `-o` overlays `yolo,dots,ratio,boxes,digits,matrix,dims` (default `yolo`), `-a` all but `yolo`; `-b` filters `boxes`/`dims` to `card,stars,text,asc,rank-sig,champion`; output goes to `out/debug/<stem>/` unless `--no-save`.
+`cargo run --release --bin mcoc-vision -- [SHOTS] [-o OVERLAYS | -a] [-b BOXES] [--bands] [--no-save] [-q] [--bootstrap | --validate]`
+— shots `1080`, `1000-1010`, `4,12` (default: every shot); `-o` overlays `yolo,dots,ratio,boxes,digits,matrix,dims` (default `yolo`), `-a` all but `yolo`; `-b` filters `boxes`/`dims` to `card,stars,text,asc,rank-sig,champion`; `-q` prints only the written files, mean timings and report; `--bands` also writes each rank/sig band; output goes to `out/debug/<stem>/` unless `--no-save`.
 
 **Always pass explicit shots to `--bootstrap` / `--validate`**: without them they hit
 every GT (overwrite all corrections / sign every draft). `git diff data/real` after.

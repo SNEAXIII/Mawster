@@ -1,6 +1,7 @@
 import json
 import logging
 import uuid
+from pathlib import PurePosixPath
 
 from pydantic import BaseModel
 
@@ -58,7 +59,7 @@ class VisionDatasetService:
             if job is not None:
                 screen_key = copied.get(job.id, "")
                 if not screen_key:
-                    screen_key = f"{prefix}{job.id}.png"
+                    screen_key = f"{prefix}{job.id}{PurePosixPath(job.object_key).suffix}"
                     await storage.copy_object(
                         SECRET.RUSTFS_BUCKET_VISION,
                         job.object_key,

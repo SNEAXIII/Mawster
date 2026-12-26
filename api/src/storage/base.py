@@ -2,10 +2,12 @@ import uuid
 from dataclasses import dataclass
 from typing import Protocol
 
+SCREEN_EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 
-def screen_key(import_id: uuid.UUID, job_id: uuid.UUID) -> str:
-    """Object key of the raw uploaded screenshot."""
-    return f"imports/{import_id}/{job_id}/screen.png"
+
+def screen_key(import_id: uuid.UUID, job_id: uuid.UUID, content_type: str) -> str:
+    """Object key of the raw uploaded screenshot, named after its real format."""
+    return f"imports/{import_id}/{job_id}/screen.{SCREEN_EXTENSIONS[content_type]}"
 
 
 def result_key(import_id: uuid.UUID, job_id: uuid.UUID) -> str:
