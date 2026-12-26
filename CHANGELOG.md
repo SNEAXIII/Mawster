@@ -3,6 +3,13 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.11.1](https://github.com/SNEAXIII/Mawster/compare/v3.11.0...v3.11.1) (2026-12-26)
+
+
+### Fixed
+
+* read ascension 4 on roster screenshots ([#925](https://github.com/SNEAXIII/Mawster/issues/925)) ([1ab26da](https://github.com/SNEAXIII/Mawster/commit/1ab26da35598bd47a08ca0e4a2cac6a13c148281))
+
 ## [3.11.0](https://github.com/SNEAXIII/Mawster/compare/v3.10.0...v3.11.0) (2026-12-24)
 
 
