@@ -22,6 +22,10 @@ const BLOB_MIN_ASPECT: f32 = 1.25;
 const UPPER_BAND: (f32, f32) = (0.18, 0.38);
 /// Between the middle bar and the bottom bar: a 2's diagonal, a 3's empty side.
 const LOWER_BAND: (f32, f32) = (0.6, 0.78);
+/// The bottom bar: a 2's runs to the left edge, a 4 stands on its right stem alone.
+const FOOT_BAND: (f32, f32) = (0.85, 1.0);
+/// Under this share the foot is a 4's. Measured down to 22 px crops: 4s top at 0.44, 2s start at 0.56.
+const FOOT_INK: f32 = 0.5;
 /// Share of the left third lit above which a band holds a stroke.
 const LEFT_INK: f32 = 0.4;
 
@@ -98,8 +102,8 @@ fn largest_blob(mask: &GrayImage) -> Option<GrayImage> {
     }))
 }
 
-/// A 1 by its narrowness; a wide glyph by its left third, empty in both bands for a 3 and only
-/// above the middle bar for a 2. A 4 has no real crop yet: ink above the middle bar reads as unknown.
+/// A 1 by its narrowness; a wide glyph by its left third: a 3 is empty below the middle bar,
+/// a 4 only at its foot, a 2 at neither. Ink above the middle bar is no known digit.
 #[allow(clippy::cast_precision_loss)]
 fn classify(glyph: &GrayImage) -> Option<u8> {
     let (w, h) = (glyph.width() as f32, glyph.height() as f32);
@@ -115,10 +119,13 @@ fn classify(glyph: &GrayImage) -> Option<u8> {
     if left_ink(glyph, UPPER_BAND) >= LEFT_INK {
         return None;
     }
-    Some(if left_ink(glyph, LOWER_BAND) >= LEFT_INK {
-        2
+    if left_ink(glyph, LOWER_BAND) < LEFT_INK {
+        return Some(3);
+    }
+    Some(if left_ink(glyph, FOOT_BAND) < FOOT_INK {
+        4
     } else {
-        3
+        2
     })
 }
 
@@ -138,4 +145,29 @@ fn left_ink(glyph: &GrayImage, (top, bottom): (f32, f32)) -> f32 {
         .filter(|&(x, y)| glyph.get_pixel(x, y)[0] > 0)
         .count();
     lit as f32 / total.max(1) as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::one(["..##..", "..##..", "..##..", "..##..", "..##..", "..##..", "..##.."], 1)]
+    #[case::two(["######", "....##", "....##", "######", "##....", "##....", "######"], 2)]
+    #[case::three(["######", "....##", "....##", "######", "....##", "....##", "######"], 3)]
+    #[case::four(["...###", "..####", ".##.##", "##..##", "######", "######", "....##"], 4)]
+    fn classify_tells_the_digits_apart(#[case] rows: [&str; 7], #[case] level: u8) {
+        const SCALE: usize = 4;
+        let mask = GrayImage::from_fn(24, 28, |x, y| {
+            let (x, y) = (x as usize / SCALE, y as usize / SCALE);
+            Luma([if rows[y].as_bytes()[x] == b'#' {
+                255
+            } else {
+                0
+            }])
+        });
+        let glyph = largest_blob(&mask);
+        assert_eq!(glyph.as_ref().and_then(classify), Some(level));
+    }
 }
