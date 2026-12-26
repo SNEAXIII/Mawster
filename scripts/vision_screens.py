@@ -55,7 +55,7 @@ def summary(confidences: list[float], missing: int, failed: int | None) -> str:
 
 
 def read_result(key: str) -> dict:
-    return json.loads(s3.get_object(Bucket=BUCKET, Key=key)["Body"].read())
+    return json.loads(s3.get_object(Bucket=BUCKET, Key=key)["Body"].read())  # NOSONAR S7608 RustFS, no AWS owner
 
 
 def index_page() -> str:
@@ -126,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = self.path.strip("/")
         if path.startswith("imports/") and "/screen." in path:
-            obj = s3.get_object(Bucket=BUCKET, Key=path)
+            obj = s3.get_object(Bucket=BUCKET, Key=path)  # NOSONAR S7608 RustFS, no AWS owner
             body, kind = obj["Body"].read(), obj["ContentType"]
         else:
             page = import_page(path[2:]) if path.startswith("i/") else index_page()
@@ -146,7 +146,7 @@ def main() -> None:
     args = parser.parse_args()
     global LOW
     LOW, port = args.low, args.port
-    print(f"http://127.0.0.1:{port}")
+    print(f"http://127.0.0.1:{port}")  # NOSONAR S5332 loopback only
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
 
 
