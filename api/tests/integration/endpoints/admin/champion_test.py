@@ -200,6 +200,26 @@ class TestGetChampions:
         assert body["champions"][0]["name"] == "Wolverine"
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("search", "expected"),
+        [("antman", "Ant-Man"), ("ant man", "Ant-Man"), ("Cheeilth", "Chee'ilth")],
+    )
+    async def test_search_ignores_spaces_and_punctuation(self, search, expected):
+        await push_one_user()
+        champs = [
+            get_champion(name="Ant-Man", champion_class="Science"),
+            get_champion(name="Chee'ilth", champion_class="Cosmic"),
+        ]
+        await load_objects(champs)
+
+        response = await execute_get_request(
+            f"/champions?page=1&size=10&search={search}",
+            headers=USER_HEADERS,
+        )
+        assert response.status_code == 200
+        assert [c["name"] for c in response.json()["champions"]] == [expected]
+
+    @pytest.mark.asyncio
     async def test_empty_list(self):
         await push_one_user()
         response = await execute_get_request(CHAMPIONS_LIST_URL, headers=USER_HEADERS)

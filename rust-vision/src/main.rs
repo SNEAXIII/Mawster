@@ -10,10 +10,13 @@ use mcoc_vision::{
     gallery,
     pipeline::{Laps, Matrix},
 };
-use ultralytics_inference::annotate::{annotate_image, load_image};
+use ultralytics_inference::{
+    annotate::{annotate_image, load_image},
+    logging::set_verbose,
+};
 
 use crate::{
-    debug::{get_and_create_debug_path, stem, write_rust_cards},
+    debug::{get_and_create_debug_path, stem, write_bands, write_rust_cards},
     gt::{Score, bootstrap, cells, validate},
 };
 
@@ -23,6 +26,8 @@ fn main() -> anyhow::Result<()> {
         paths,
         overlays,
         boxes: box_kinds,
+        save_bands,
+        quiet,
         save_image,
         is_bootstrap,
         is_validate,
@@ -30,6 +35,7 @@ fn main() -> anyhow::Result<()> {
     if is_validate {
         return paths.iter().try_for_each(|path| validate(stem(path)));
     }
+    set_verbose(!quiet);
     let gallery_config = GalleryConfig::default();
     let Models {
         gallery,
@@ -51,12 +57,9 @@ fn main() -> anyhow::Result<()> {
             &gallery,
             &mut laps,
         )?;
-        totals.push(print_laps(stem(path), &laps.steps));
-        for &(name, ms) in &laps.steps {
-            match samples.iter_mut().find(|(n, _)| *n == name) {
-                Some((_, v)) => v.push(ms),
-                None => samples.push((name, vec![ms])),
-            }
+        record_laps(&mut samples, &mut totals, &laps.steps);
+        if !quiet {
+            print_laps(stem(path), card_matrix.cards().count(), &laps.steps);
         }
         let Some((result, boxes)) = raw.yolo.as_ref().and_then(|r| Some((r, r.boxes.as_ref()?)))
         else {
@@ -65,7 +68,6 @@ fn main() -> anyhow::Result<()> {
             }
             continue;
         };
-        println!("{} cartes détectées", card_matrix.cards().count());
         if is_bootstrap {
             bootstrap(stem(path), &card_matrix)?;
         } else {
@@ -77,11 +79,8 @@ fn main() -> anyhow::Result<()> {
         }
         write_rust_cards(path, &card_matrix)?;
         let debug_path = get_and_create_debug_path(path)?;
-        // The exact pixels the digit reader is handed, one file per cell.
-        for (cell, card) in card_matrix.cells() {
-            card.rank_sig_box
-                .crop(&image)
-                .save(debug_path.with_file_name(format!("band_{cell}.png")))?;
+        if save_bands {
+            write_bands(&debug_path, &card_matrix)?;
         }
         let mut canvas = if overlays.contains(&Overlay::Yolo) {
             annotate_image(&image, result, None).to_rgb8()
@@ -120,15 +119,35 @@ fn main() -> anyhow::Result<()> {
     }
     samples.push(("TOTAL", totals));
     print_summary(&samples);
-    if is_bootstrap { Ok(()) } else { score.check() }
+    if is_bootstrap {
+        return Ok(());
+    }
+    score.check(quiet)
 }
 
-/// One line: the pipeline's total, then every step. Returns the total.
-fn print_laps(label: &str, steps: &[(&str, f64)]) -> f64 {
+/// Adds one shot's steps to the run's samples, for `print_summary`.
+fn record_laps(
+    samples: &mut Vec<(&'static str, Vec<f64>)>,
+    totals: &mut Vec<f64>,
+    steps: &[(&'static str, f64)],
+) {
+    totals.push(steps.iter().map(|(_, ms)| ms).sum());
+    for &(name, ms) in steps {
+        match samples.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, v)) => v.push(ms),
+            None => samples.push((name, vec![ms])),
+        }
+    }
+}
+
+/// One line: the cards found, the pipeline's total, then every step.
+fn print_laps(label: &str, cards: usize, steps: &[(&str, f64)]) {
     let total: f64 = steps.iter().map(|(_, ms)| ms).sum();
     let detail: Vec<String> = steps.iter().map(|(n, ms)| format!("{n} {ms:.1}")).collect();
-    println!("⏱ {label}: {total:.1} ms | {}", detail.join(" | "));
-    total
+    println!(
+        "⏱ {label}: {cards} cards, {total:.1} ms | {}",
+        detail.join(" | ")
+    );
 }
 
 /// Mean, min and max of every step over the run, in ms; `n` is how many shots ran the step.

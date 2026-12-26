@@ -434,6 +434,9 @@ const en = {
         noFilteredResults: 'No players match the current filters.',
         loadError: 'Failed to load season statistics',
         retry: 'Retry',
+        exportImage: 'Export image',
+        exportModeLabel: 'Statistics · Season {number}',
+        exportImageError: 'Image export failed: {error}',
         columns: {
           player: 'Player',
           group: 'Group',
@@ -528,6 +531,15 @@ const en = {
       sagaDefenderFilter: 'Saga Defender',
       notPreferredFilter: 'Not Preferred',
       rankFilter: 'Rank',
+      diversity: {
+        button: 'Diversity',
+        title: 'Defense diversity',
+        modeAlliance: 'Alliance',
+        modeGroup: 'Group',
+        search: 'Search for a champion…',
+        noMatch: 'No champion matches.',
+        noActivePlan: 'No active plan for this Battlegroup.',
+      },
       rankThreshold: {
         rank: 'Rank threshold',
         ascension: 'Ascension threshold',

@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { FiX } from 'react-icons/fi'
 import { useChampionCatalog } from '@/hooks/use-champion-catalog'
+import { matchesSearch, normalizeSearch } from '@/app/lib/search'
 import ChampionPortrait from '@/components/champion-portrait'
 
 // todo max ban automatique
@@ -55,13 +56,8 @@ export default function WarFormDialog({
   const bannedSet = useMemo(() => new Set(bannedIds), [bannedIds])
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    if (!q) return []
-    return champions.filter((c) => {
-      if (c.name.toLowerCase().includes(q)) return true
-      if (!c.alias) return false
-      return c.alias.split(';').some((a) => a.trim().toLowerCase().includes(q))
-    })
+    if (!normalizeSearch(search)) return []
+    return champions.filter((c) => matchesSearch(search, c.name, ...(c.alias?.split(';') ?? [])))
   }, [search, champions])
 
   const bannedChampions = useMemo(

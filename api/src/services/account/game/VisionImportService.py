@@ -40,7 +40,7 @@ from src.security.secrets import SECRET
 from src.services.account.game.VisionCorrectionService import VisionCorrectionService
 from src.services.account.game.VisionDatasetService import ConfirmedRow, VisionDatasetService
 from src.services.account.game.VisionProgressService import VisionProgressService
-from src.storage.base import Storage, import_prefix, screen_key
+from src.storage.base import SCREEN_EXTENSIONS, Storage, import_prefix, screen_key
 from src.utils.db import SessionDep
 
 # A full roster fits in about 20 screenshots, so this leaves headroom without
@@ -48,7 +48,6 @@ from src.utils.db import SessionDep
 # inference is the only thing the vision pipeline is short of.
 MAX_SCREENS_PER_IMPORT = 25
 MAX_SCREEN_BYTES = 8 * 1024 * 1024
-ALLOWED_CONTENT_TYPES = {"image/png", "image/jpeg", "image/webp"}
 
 # How long a presigned upload URL stays valid. Sized for the worst realistic
 # batch, not the median: MAX_SCREENS_PER_IMPORT files of MAX_SCREEN_BYTES over a
@@ -77,7 +76,7 @@ def _check_count(count: int) -> None:
 
 
 def _check_type(filename: str | None, content_type: str | None) -> None:
-    if content_type not in ALLOWED_CONTENT_TYPES:
+    if content_type not in SCREEN_EXTENSIONS:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             UNSUPPORTED_SCREEN_TYPE.format(filename=filename, content_type=content_type),
@@ -128,7 +127,7 @@ class VisionImportService:
                 data = await file.read(MAX_SCREEN_BYTES + 1)
                 _check_size(file.filename, len(data))
                 job = VisionJob(import_id=vision_import.id, object_key="")
-                job.object_key = screen_key(vision_import.id, job.id)
+                job.object_key = screen_key(vision_import.id, job.id, file.content_type)
                 await storage.put_bytes(
                     bucket=SECRET.RUSTFS_BUCKET_VISION,
                     key=job.object_key,
@@ -233,7 +232,7 @@ class VisionImportService:
                 filename=screen.filename,
                 status=VisionJobStatus.AWAITING_UPLOAD,
             )
-            job.object_key = screen_key(vision_import.id, job.id)
+            job.object_key = screen_key(vision_import.id, job.id, screen.content_type)
             session.add(job)
             jobs.append(job)
 

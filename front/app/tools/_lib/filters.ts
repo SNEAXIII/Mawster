@@ -1,5 +1,6 @@
 import { tagsOf } from './board'
 import type { ChampionClass } from '@/app/lib/champion-class'
+import { matchesSearch } from '@/app/lib/search'
 import type { BoardState, CatalogChampion, TagKey } from './types'
 
 /** Which star rarity the pool shows: every champion, or one of the two. */
@@ -71,9 +72,7 @@ export function matchesFilters(
     if (!filters.tags.every((key) => tags[key])) return false
   }
 
-  const query = fold(filters.query.trim())
-  if (query === '') return true
-  return fold(`${champion.name} ${champion.alias ?? ''}`).includes(query)
+  return matchesSearch(filters.query, champion.name, champion.alias)
 }
 
 export { TAG_KEYS } from './types'

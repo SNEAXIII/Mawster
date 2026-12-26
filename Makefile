@@ -1,7 +1,7 @@
 # Root Makefile — dev stack, Cypress UI, deploy + backup operations
 .PHONY: help e2e-open e2e-db e2e-stop \
         backup-now backup-now-staging backup-list backup-list-staging backup-restore backup-restore-staging backup-restore-remote deploy db \
-        migrate migrate-staging vision-up vision-down worker-up worker-logs db-dev db-dev-all panic db-access
+        migrate migrate-staging vision-up vision-down worker-up worker-logs db-dev db-dev-all dev-up dev-down panic db-access
 
 NEXTAUTH_SECRET ?= e2e-local-nextauth-secret
 NEXTAUTH_URL    ?= http://localhost:3000
@@ -18,7 +18,7 @@ SHELL := powershell.exe
 HELP_LINES := \
 	"", \
 	"=== Dev ===", \
-	"db-dev                 --> demarrer la stack dev (rabbitmq + rustfs + postgres-dev + static)", \
+	"db-dev                 --> demarrer postgres-dev + static", \
 	"db-dev-all             --> demarrer tous les services de compose-dev.yaml", \
 	"vision-up              --> demarrer rabbitmq + rustfs (+ creation des buckets)", \
 	"vision-down            --> arreter rabbitmq + rustfs", \
@@ -104,7 +104,9 @@ else
 help:
 	@echo "" ; \
 	echo "=== Dev ===" ; \
-	echo "db-dev                 --> demarrer la stack dev (rabbitmq + rustfs + postgres-dev + static)" ; \
+	echo "dev-up                 --> tout demarrer : db-dev + worker vision + API + front (logs .dev-api.log .dev-front.log)" ; \
+	echo "dev-down               --> tout arreter : API + front + containers de compose-dev.yaml" ; \
+	echo "db-dev                 --> demarrer postgres-dev + static" ; \
 	echo "db-dev-all             --> demarrer tous les services de compose-dev.yaml" ; \
 	echo "vision-up              --> demarrer rabbitmq + rustfs (+ creation des buckets)" ; \
 	echo "vision-down            --> arreter rabbitmq + rustfs" ; \
@@ -285,3 +287,18 @@ db-dev:
 
 db-dev-all:
 	docker compose -f compose-dev.yaml up -d --build
+
+# setsid makes each server a process-group leader, so dev-down kills its reloader children too.
+dev-up: db-dev worker-up
+	@[ -f .dev-api.pid ] && kill -0 $$(cat .dev-api.pid) 2>/dev/null && echo "API deja lancee" || \
+		{ setsid sh -c 'cd api && exec uv run fastapi dev --reload' > .dev-api.log 2>&1 & echo $$! > .dev-api.pid; }
+	@[ -f .dev-front.pid ] && kill -0 $$(cat .dev-front.pid) 2>/dev/null && echo "Front deja lance" || \
+		{ setsid sh -c 'cd front && exec pnpm dev' > .dev-front.log 2>&1 & echo $$! > .dev-front.pid; }
+	@echo "API   : http://localhost:8000  (tail -f .dev-api.log)"
+	@echo "Front : http://localhost:3000  (tail -f .dev-front.log)"
+
+dev-down:
+	@for f in .dev-api.pid .dev-front.pid; do \
+		[ -f $$f ] && { kill -- -$$(cat $$f) 2>/dev/null || true; rm -f $$f; }; \
+	done; true
+	docker compose -f compose-dev.yaml stop

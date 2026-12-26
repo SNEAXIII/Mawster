@@ -25,21 +25,30 @@ struct Cli {
     /// Boxes the `boxes` and `dims` overlays draw, comma-separated [default: all]
     #[arg(short, long = "box", value_delimiter = ',')]
     boxes: Vec<BoxKind>,
+    /// Also write each cell's rank/sig band, the exact pixels the digit reader is handed
+    #[arg(long)]
+    bands: bool,
     /// Score only, write nothing to out/debug
-    #[arg(long, conflicts_with_all = ["overlay", "all_overlays", "boxes"])]
+    #[arg(long, conflicts_with_all = ["overlay", "all_overlays", "boxes", "bands"])]
     no_save: bool,
+    /// Print the written files, the mean timings and the GT report, nothing per shot
+    #[arg(short, long)]
+    quiet: bool,
     /// Rewrite the shots' GT from this run as an unverified draft, instead of scoring it
     #[arg(long)]
     bootstrap: bool,
     /// Mark the shots' GT `_verified: true`, without running anything
-    #[arg(long, conflicts_with_all = ["bootstrap", "overlay", "all_overlays", "boxes", "no_save"])]
+    #[arg(long, conflicts_with_all = ["bootstrap", "overlay", "all_overlays", "boxes", "bands", "no_save"])]
     validate: bool,
 }
 
+#[allow(clippy::struct_excessive_bools)]
 pub struct Args {
     pub paths: Vec<String>,
     pub overlays: Vec<Overlay>,
     pub boxes: Vec<BoxKind>,
+    pub save_bands: bool,
+    pub quiet: bool,
     pub save_image: bool,
     pub is_bootstrap: bool,
     pub is_validate: bool,
@@ -86,6 +95,8 @@ impl Args {
             paths: selected_paths(&cli.shots)?,
             overlays,
             boxes,
+            save_bands: cli.bands,
+            quiet: cli.quiet,
             save_image: !cli.no_save,
             is_bootstrap: cli.bootstrap,
             is_validate: cli.validate,

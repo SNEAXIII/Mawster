@@ -523,7 +523,7 @@ async def test_predictions_screens_hold_a_url_for_done_jobs_only(fake_infra):
     screens = response.json()["screens"]
     assert list(screens) == [done_id]
     assert screens[done_id].endswith(f"?exp={SCREEN_URL_TTL_SECONDS}")
-    assert screen_key(uuid.UUID(import_id), uuid.UUID(done_id)) in screens[done_id]
+    assert screen_key(uuid.UUID(import_id), uuid.UUID(done_id), "image/png") in screens[done_id]
 
 
 async def _drive_job_done_with_prediction(job_id: str) -> None:
@@ -1023,7 +1023,7 @@ async def _post_commit(headers, import_id):
 
 def _screen_key(import_id: str, job_id: str) -> str:
 
-    return screen_key(uuid.UUID(import_id), uuid.UUID(job_id))
+    return screen_key(uuid.UUID(import_id), uuid.UUID(job_id), "image/png")
 
 
 @pytest.mark.asyncio

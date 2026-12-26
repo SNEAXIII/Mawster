@@ -8,7 +8,7 @@ import { LayoutTemplate, Map as MapIcon, Shield } from 'lucide-react'
 import { ToggleButton, ToggleGroup } from '@/components/toggle-button'
 import { DefenseActionsProvider } from '@/app/contexts/defense-actions-context'
 import { ExportModeProvider } from '@/app/contexts/export-mode-context'
-import { downloadElementAsJpg } from '@/app/lib/export-image'
+import { useImageExport } from '@/hooks/use-image-export'
 import DefenseHeader from './defense-header'
 import PlanWorkspace from './plan-workspace'
 import TemplateWorkspace from './template-workspace'
@@ -35,29 +35,15 @@ export default function DefensePageContent({
 
   const exportDefenseMapRef = useRef<HTMLDivElement>(null)
   const exportDefenseAssignementsRef = useRef<HTMLDivElement>(null)
-  const [exporting, setExporting] = useState(false)
+  const { exporting, exportImage } = useImageExport()
 
   const selectedAlliance = vm.alliances.find((a) => a.id === vm.selectedAllianceId) ?? null
 
-  const exportImage = async (target: 'map' | 'assignments') => {
+  const exportDefense = (target: 'map' | 'assignments') => {
     const ref = target === 'map' ? exportDefenseMapRef : exportDefenseAssignementsRef
-    setExporting(true)
-    // Wait for React to commit the state change (bg-black, hidden remove buttons,
-    // full-resolution champion images) to the DOM
-    await new Promise<void>((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-    )
-    try {
-      if (!ref.current) return
-      const allianceName = selectedAlliance?.name ?? 'alliance'
-      const date = new Date().toISOString().split('T')[0]
-      await downloadElementAsJpg(
-        ref.current,
-        `defense-${target}-bg${vm.selectedBg}-${allianceName}-${date}.jpg`
-      )
-    } finally {
-      setExporting(false)
-    }
+    const allianceName = selectedAlliance?.name ?? 'alliance'
+    const date = new Date().toISOString().split('T')[0]
+    return exportImage(ref, `defense-${target}-bg${vm.selectedBg}-${allianceName}-${date}.jpg`)
   }
 
   if (vm.loading || status === 'loading') return <FullPageSpinner />
@@ -84,8 +70,8 @@ export default function DefensePageContent({
             canManage={vm.userCanPlace}
             format={vm.format}
             onFormatChange={vm.setFormat}
-            onExportMapClick={() => exportImage('map')}
-            onExportListClick={() => exportImage('assignments')}
+            onExportMapClick={() => exportDefense('map')}
+            onExportListClick={() => exportDefense('assignments')}
             exporting={exporting}
             showBg={!vm.userCanPlace || tab === 'plans'}
           >

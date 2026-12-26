@@ -11,6 +11,7 @@ import { cn } from '@/app/lib/utils'
 import type { AvailableChampion, ChampionOwner, DefensePlacement } from '@/app/services/defense'
 import { RARITY_LABELS, shortenChampionName, type AttackPreference } from '@/app/services/roster'
 import { getClassColors } from '@/app/lib/champion-class'
+import { matchesSearch } from '@/app/lib/search'
 import { Separator } from '@/components/ui/separator'
 import SelectorFilterBar from '@/app/game/_components/selector-filter-bar'
 import RankRangeFilter from '@/app/game/_components/rank-range-filter'
@@ -96,12 +97,12 @@ export default function AllianceDefenseSelector({
         })
         .filter((champ) => {
           if (champ.owners.length === 0) return false
-          const query = search.toLowerCase()
-          const matchSearch =
-            !search.trim() ||
-            champ.champion_name.toLowerCase().includes(query) ||
-            champ.champion_class.toLowerCase().includes(query) ||
-            (champ.champion_alias ?? '').toLowerCase().includes(query)
+          const matchSearch = matchesSearch(
+            search,
+            champ.champion_name,
+            champ.champion_class,
+            champ.champion_alias
+          )
           const matchClass = !classFilter || champ.champion_class === classFilter
           const matchSaga = !sagaFilter || champ.is_saga_defender
           return matchSearch && matchClass && matchSaga

@@ -10,6 +10,7 @@ import { SearchInput } from '@/components/search-input'
 import ChampionPortrait from '@/components/champion-portrait'
 import { cn } from '@/app/lib/utils'
 import { shortenChampionName } from '@/app/services/roster'
+import { matchesSearch } from '@/app/lib/search'
 import { getClassColors } from '@/app/lib/champion-class'
 import { rarityBadgeClass, rarityLabel } from '@/app/game/defense/_components/defense-utils'
 import { slotKey, type AvailableAttacker, type WarPlacement } from '@/app/services/war'
@@ -164,11 +165,7 @@ export default function WarAttackerSelector({
 
   const filtered = available.filter((a) => {
     const matchPlayer = !playerFilter || a.game_pseudo === playerFilter
-    const alias = (a.champion_alias ?? '').toLowerCase()
-    const matchChampion =
-      !championSearch ||
-      a.champion_name.toLowerCase().includes(championSearch.toLowerCase()) ||
-      alias.includes(championSearch.toLowerCase())
+    const matchChampion = matchesSearch(championSearch, a.champion_name, a.champion_alias)
     const matchClass = !classFilter || a.champion_class === classFilter
     const matchSaga = !sagaFilter || a.is_saga_attacker
     const matchPreferred = !preferredFilter || a.attack_preference === 'preferred'

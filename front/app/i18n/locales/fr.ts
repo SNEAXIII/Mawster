@@ -437,6 +437,9 @@ const fr: Translations = {
         noFilteredResults: 'Aucun joueur ne correspond aux filtres actuels.',
         loadError: 'Erreur lors du chargement des statistiques de saison',
         retry: 'Réessayer',
+        exportImage: 'Exporter en image',
+        exportModeLabel: 'Statistiques · Saison {number}',
+        exportImageError: "Échec de l'export image : {error}",
         columns: {
           player: 'Joueur',
           group: 'Groupe',
@@ -531,6 +534,15 @@ const fr: Translations = {
       sagaDefenderFilter: 'Saga Défenseur',
       notPreferredFilter: 'Non préféré',
       rankFilter: 'Rang',
+      diversity: {
+        button: 'Diversité',
+        title: 'Diversité de la défense',
+        modeAlliance: 'Alliance',
+        modeGroup: 'Groupe',
+        search: 'Rechercher un champion…',
+        noMatch: 'Aucun champion ne correspond.',
+        noActivePlan: 'Aucun plan actif pour ce Battlegroup.',
+      },
       rankThreshold: {
         rank: 'Seuil de rang',
         ascension: "Seuil d'ascension",

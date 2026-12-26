@@ -1,6 +1,8 @@
+import re
 from collections.abc import AsyncGenerator, Sequence
 from functools import cache
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel, create_engine
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -14,6 +16,19 @@ DB_URL = "/file:mawster_test?mode=memory&cache=shared&uri=true"
 
 sqlite_sync_engine = create_engine(f"sqlite://{DB_URL}", echo=IS_ECHO)
 sqlite_async_engine = create_async_engine(f"sqlite+aiosqlite://{DB_URL}", echo=IS_ECHO_ASYNC)
+
+
+def _regexp_replace(value: str | None, pattern: str, replacement: str, flags: str) -> str | None:
+    if value is None:
+        return None
+    return re.sub(pattern, replacement, value, count=0 if "g" in flags else 1)
+
+
+@event.listens_for(sqlite_async_engine.sync_engine, "connect")
+def _register_regexp_replace(dbapi_connection, _record) -> None:
+    # SQLite has no regexp_replace: stand in for the Postgres one the champion search calls.
+    dbapi_connection.create_function("regexp_replace", 4, _regexp_replace, deterministic=True)
+
 
 Session = async_sessionmaker(
     bind=sqlite_async_engine,

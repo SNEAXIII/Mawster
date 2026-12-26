@@ -2,7 +2,7 @@ import uuid
 from typing import Any
 
 from sqlalchemy import and_, func
-from sqlmodel import col, or_, select
+from sqlmodel import col, select
 
 from src.dto.admin.dto_champion import (
     ChampionFilters,
@@ -20,6 +20,7 @@ from src.models.champion.Champion import Champion
 from src.models.champion.ChampionSagaRole import ChampionSagaRole
 from src.services.admin.AscensionRequestService import AscensionRequestService
 from src.utils.db import SessionDep
+from src.utils.search import matches_search
 
 VALID_CLASSES = {c.value for c in ChampionClass}
 
@@ -60,14 +61,12 @@ class ChampionService:
             )
         if filters.champion_class:
             sql = sql.where(Champion.champion_class == filters.champion_class)
-        if filters.search:
-            like_pattern = f"%{filters.search}%"
-            sql = sql.where(
-                or_(
-                    col(Champion.name).ilike(like_pattern),
-                    col(Champion.alias).ilike(like_pattern),
-                )
-            )
+        if (
+            filters.search
+            and (match := matches_search(filters.search, col(Champion.name), col(Champion.alias)))
+            is not None
+        ):
+            sql = sql.where(match)
         if filters.is_7_stars_available is not None:
             sql = sql.where(Champion.is_7_stars_available == filters.is_7_stars_available)
         if filters.is_ascendable is not None:

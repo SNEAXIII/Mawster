@@ -45,7 +45,7 @@ def _import(share=True) -> VisionImport:
 @pytest.mark.asyncio
 async def test_archive_writes_a_sample_per_row_when_opted_in():
     session, storage = FakeSession(), FakeStorage()
-    job = VisionJob(import_id=uuid.uuid4(), object_key="imports/x/y/screen.png")
+    job = VisionJob(import_id=uuid.uuid4(), object_key="imports/x/y/screen.jpg")
     prediction = VisionPrediction(
         job_id=job.id,
         champion_name="Hulk",
@@ -77,7 +77,7 @@ async def test_archive_writes_a_sample_per_row_when_opted_in():
     count = await VisionDatasetService.archive(session, storage, imp, rows + rows)
 
     assert count == 2
-    screen = f"samples/{imp.id}/{job.id}.png"
+    screen = f"samples/{imp.id}/{job.id}.jpg"
     # Two rows from the same screenshot copy it once.
     assert storage.copies == [("vision", job.object_key, "dataset", screen)]
     assert sorted(storage.puts) == [f"samples/{imp.id}/0.json", f"samples/{imp.id}/1.json"]

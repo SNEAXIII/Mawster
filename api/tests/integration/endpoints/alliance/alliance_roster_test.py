@@ -150,6 +150,14 @@ class TestAllianceRosterFilters:
         assert [r["champion_name"] for r in body] == ["Hercules"]
 
     @pytest.mark.asyncio
+    async def test_name_filter_ignores_spaces_and_punctuation(self):
+        alliance, *_ = await self._alliance_with_three_champs()
+        response = await execute_get_request(
+            f"/alliances/{alliance.id}/roster?name=doctordoom", headers=HEADERS_OWNER
+        )
+        assert [r["champion_name"] for r in response.json()] == ["Doctor Doom"]
+
+    @pytest.mark.asyncio
     async def test_name_filter_no_match(self):
         alliance, *_ = await self._alliance_with_three_champs()
         response = await execute_get_request(

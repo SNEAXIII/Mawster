@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AvailableAttacker, AvailablePrefightAttacker } from '@/app/services/war'
 import { splitRarity } from '@/app/services/roster'
+import { matchesSearch } from '@/app/lib/search'
 
 interface AttackerGroup<T> {
   pseudo: string
@@ -34,12 +35,7 @@ export function matchesChampion(
   query: string,
   c: Pick<AvailablePrefightAttacker, 'champion_name' | 'champion_alias'>
 ): boolean {
-  const q = query.toLowerCase()
-  return (
-    !q ||
-    c.champion_name.toLowerCase().includes(q) ||
-    (c.champion_alias ?? '').toLowerCase().includes(q)
-  )
+  return matchesSearch(query, c.champion_name, c.champion_alias)
 }
 
 export function useAvailableAttackers<T extends AvailablePrefightAttacker>(

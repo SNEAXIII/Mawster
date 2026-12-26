@@ -2,13 +2,14 @@ import uuid
 
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.expression import Select
-from sqlmodel import col, or_, select, tuple_
+from sqlmodel import col, select, tuple_
 
 from src.enums.AttackPreference import AttackPreference
 from src.models.champion.Champion import Champion
 from src.models.champion.ChampionUser import ChampionUser
 from src.models.user.GameAccount import GameAccount
 from src.utils.db import SessionDep
+from src.utils.search import matches_search
 
 
 class AllianceRosterService:
@@ -39,9 +40,11 @@ class AllianceRosterService:
             .where(col(GameAccount.alliance_id) == alliance_id)
         )
 
-        if name:
-            like = f"%{name.strip()}%"
-            stmt = stmt.where(or_(col(Champion.name).ilike(like), col(Champion.alias).ilike(like)))
+        if (
+            name
+            and (match := matches_search(name, col(Champion.name), col(Champion.alias))) is not None
+        ):
+            stmt = stmt.where(match)
         if champion_class:
             stmt = stmt.where(col(Champion.champion_class) == champion_class)
         if ranks:
