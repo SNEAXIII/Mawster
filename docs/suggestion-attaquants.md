@@ -12,6 +12,7 @@
 | Source | ★ Les Fight Records de l'alliance, imports CSV compris. Pas de données d'autres alliances. |
 | Matchup | Un champion attaquant contre un champion défenseur (voir `CONTEXT.md`). |
 | Même node | ★ Prioritaire : on classe d'abord les combats contre ce défenseur sur ce node. Les autres nodes n'apparaissent qu'avec un toggle, ou s'il n'existe aucun combat défenseur + node. |
+| Repli | La section se replie avec la flèche de son titre. Dépliée par défaut ; repliée, elle le reste d'un node à l'autre jusqu'au rechargement de la page. |
 | Ratio | ★ `deathless / (KO + deathless) × 100`, un deathless étant un combat sans KO. 2 combats à 1 KO + 1 deathless = 33 %. 1 combat à 3 KO + 1 deathless = 25 %. Ce n'est pas la formule des stats. |
 | Tri des champions | Du meilleur ratio au moins bon. À égalité, le plus de combats. Pas de minimum : 1 combat réussi sur 1 passe devant 29 sur 30. |
 | Infos affichées | Ratio, nombre de combats, saisons et Tiers. |

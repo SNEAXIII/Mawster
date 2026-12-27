@@ -14,6 +14,8 @@ export function useSuggestedAttackers(
   const { selectedAllianceId, activeWarId, selectedBg } = useWar()
   const [allNodes, setAllNodes] = useState(false)
   const [showAll, setShowAll] = useState(false)
+  // Left out of the reset below: folded stays folded from one node to the next.
+  const [folded, setFolded] = useState(false)
   const [data, setData] = useState<SuggestedAttackersResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(false)
@@ -61,5 +63,16 @@ export function useSuggestedAttackers(
     [data, error]
   )
 
-  return { data, loading, error, rates, allNodes, setAllNodes, showAll, setShowAll }
+  return {
+    data,
+    loading,
+    error,
+    rates,
+    allNodes,
+    setAllNodes,
+    showAll,
+    setShowAll,
+    folded,
+    setFolded,
+  }
 }
