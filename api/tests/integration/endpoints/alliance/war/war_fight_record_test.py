@@ -21,6 +21,7 @@ from src.models.war.War import War
 from src.models.war.WarDefensePlacement import WarDefensePlacement
 from src.models.war.WarFightNote import WarFightNote
 from src.models.war.WarFightRecord import WarFightRecord
+from src.models.war.WarFightRecordImport import WarFightRecordImport
 from src.models.war.WarPrefightAttacker import WarPrefightAttacker
 from src.models.war.WarSynergyAttacker import WarSynergyAttacker
 from src.services.admin.SagaService import SagaService
@@ -218,6 +219,20 @@ async def _push_fights_in_two_wars(data, first_season_id, second_season_id):
         await push_fight_record(
             war, data["attacker_cu"], data["defender_champ"], node_number=node_number
         )
+
+
+async def _push_import(data, *, node_number):
+    await load_objects(
+        [
+            WarFightRecordImport(
+                alliance_id=data["alliance"].id,
+                champion_id=data["attacker_champ"].id,
+                defender_champion_id=data["defender_champ"].id,
+                node_number=node_number,
+                imported_by_id=data["owner"].id,
+            )
+        ]
+    )
 
 
 class TestWarFightRecordSnapshot:
@@ -659,6 +674,50 @@ class TestListFightRecords:
         )
         assert resp_false.status_code == 200
         assert len(resp_false.json()["items"]) == 0
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("query", "expected_nodes"),
+        [("", [1, 2, 3]), ("?assisted=true", [2]), ("?assisted=false", [1, 3])],
+    )
+    async def test_filter_by_assisted(self, query, expected_nodes):
+        """Node 1 was fought alone, node 2 with an assist, node 3 comes from an import."""
+        data = await _setup_war_with_fight()
+        war = await push_ended_war(data["alliance"].id, data["owner"].id)
+        await push_fight_record(war, data["attacker_cu"], data["defender_champ"], node_number=1)
+        await push_fight_record(
+            war,
+            data["attacker_cu"],
+            data["defender_champ"],
+            node_number=2,
+            assist_cu=data["attacker_cu"],
+        )
+        await _push_import(data, node_number=3)
+
+        resp = await execute_get_request(
+            f"/fight-records{query}", headers=create_auth_headers(user_id=str(USER_ID))
+        )
+        assert resp.status_code == 200
+        assert sorted(item["node_number"] for item in resp.json()["items"]) == expected_nodes
+
+    @pytest.mark.asyncio
+    async def test_exclude_war_id_keeps_other_wars_and_imports(self):
+        data = await _setup_war_with_fight()
+        excluded, kept = [
+            await push_ended_war(data["alliance"].id, data["owner"].id) for _ in range(2)
+        ]
+        for node_number, war in enumerate((excluded, kept), start=1):
+            await push_fight_record(
+                war, data["attacker_cu"], data["defender_champ"], node_number=node_number
+            )
+        await _push_import(data, node_number=3)
+
+        resp = await execute_get_request(
+            f"/fight-records?exclude_war_id={excluded.id}",
+            headers=create_auth_headers(user_id=str(USER_ID)),
+        )
+        assert resp.status_code == 200
+        assert sorted(item["node_number"] for item in resp.json()["items"]) == [2, 3]
 
     @pytest.mark.asyncio
     async def test_sort_by_champion_name(self):

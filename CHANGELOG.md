@@ -3,6 +3,13 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.13.0](https://github.com/SNEAXIII/Mawster/compare/v3.12.0...v3.13.0) (2026-12-27)
+
+
+### Added
+
+* suggest war attackers from past matchups ([a46ec05](https://github.com/SNEAXIII/Mawster/commit/a46ec0592e315a7b77adbc93c1e217e61ea6950d))
+
 ## [3.12.0](https://github.com/SNEAXIII/Mawster/compare/v3.11.1...v3.12.0) (2026-12-26)
 
 

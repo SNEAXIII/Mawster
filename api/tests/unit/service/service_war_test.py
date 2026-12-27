@@ -6,7 +6,14 @@ import pytest
 from pydantic import ValidationError
 
 from src.dto.alliance.war.dto_war import WarPlacementCreateRequest, WarSynergyCreateRequest
+from src.enums.AttackerUnavailableReason import AttackerUnavailableReason
+from src.enums.SeasonFormat import SeasonFormat
 from src.game_types import MAX_ASCENSION
+from src.models.champion.ChampionUser import ChampionUser
+from src.models.user.GameAccount import GameAccount
+from src.models.war.War import War
+from src.models.war.WarBan import WarBan
+from src.services.alliance.war.WarService import WarService
 
 # ─── WarPlacementCreateRequest validation ─────────────────
 
@@ -230,3 +237,110 @@ class TestSynergySlotCounting:
         n1, n2, n3 = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
         total = _count_slots({n1, n2, n3}, set(), new_id=n1)
         assert total == 3
+
+
+# ─── Attacker availability ────────────────────────────────
+
+NODE = 1
+SAME_LANE_NODE = 10
+OTHER_LANE_NODE = 2
+
+
+class TestAttackerAvailability:
+    @pytest.fixture
+    def entry(self):
+        return ChampionUser(id=uuid.uuid4(), champion_id=uuid.uuid4(), game_account_id=uuid.uuid4())
+
+    @pytest.fixture
+    def check(self, mocker, entry):
+        """Returns the entry's reason, given what its Player already does in the War."""
+
+        async def _check(
+            banned=False,
+            on_defense=False,
+            attacks=(),
+            provides=(),
+            used=(),
+            fmt=SeasonFormat.REGULAR,
+            node_number: int | None = NODE,
+            **kwargs,
+        ):
+            account_id = entry.game_account_id
+            account = GameAccount(id=account_id, game_pseudo="Player", roster=[entry])
+            war = War(id=uuid.uuid4())
+            if banned:
+                war.bans = [WarBan(war_id=war.id, champion_id=entry.champion_id)]
+            session = mocker.AsyncMock()
+            session.exec.return_value = mocker.MagicMock(all=lambda: [account])
+            for name, value in {
+                "_war_format": fmt,
+                "_defender_ids": {entry.id} if on_defense else set(),
+                "_taken_attackers": {account_id: set(used)},
+                "_attacker_nodes_by_account": {account_id: set(attacks)},
+                "_provider_nodes_by_account": {account_id: set(provides)},
+            }.items():
+                mocker.patch.object(WarService, name, mocker.AsyncMock(return_value=value))
+            [result] = await WarService.get_attacker_availability(
+                session, uuid.uuid4(), 1, war=war, node_number=node_number, **kwargs
+            )
+            assert result.game_account is account
+            assert result.champion_user is entry
+            assert result.is_on_defense is on_defense
+            return result.reason
+
+        return _check
+
+    @pytest.mark.asyncio
+    async def test_free_entry_has_no_reason(self, check):
+        assert await check(attacks={SAME_LANE_NODE}) is None
+
+    @pytest.mark.asyncio
+    async def test_reasons_follow_their_precedence(self, check):
+        """Every rule is broken at first, then the winning one is lifted at each step."""
+        state = {
+            "banned": True,
+            "on_defense": True,
+            # Ten other nodes break the fight cap, and node 2 the lane of node 1.
+            "attacks": {OTHER_LANE_NODE, SAME_LANE_NODE, 19, 28, 37, 40, 43, 46, 48, 50},
+            "used": {uuid.uuid4() for _ in range(3)},
+        }
+        assert await check(**state) is AttackerUnavailableReason.BANNED
+        state["banned"] = False
+        assert await check(**state) is AttackerUnavailableReason.ON_DEFENSE
+        state["on_defense"] = False
+        assert await check(**state) is AttackerUnavailableReason.LANE
+        # Big Thing has no lanes, and caps a Player at two fights.
+        state["fmt"] = SeasonFormat.BIG_THING
+        assert await check(**state) is AttackerUnavailableReason.MAX_FIGHTS
+        state["attacks"] = set()
+        assert await check(**state) is AttackerUnavailableReason.TEAM_FULL
+        state["used"] = set()
+        assert await check(**state) is None
+
+    @pytest.mark.asyncio
+    async def test_node_already_held_is_not_an_extra_fight(self, check):
+        assert await check(attacks={NODE, 2}, fmt=SeasonFormat.BIG_THING) is None
+
+    @pytest.mark.asyncio
+    async def test_full_team_can_reuse_its_own_champion(self, check, entry):
+        assert await check(used={entry.id, uuid.uuid4(), uuid.uuid4()}) is None
+
+    @pytest.mark.asyncio
+    async def test_include_defense_lifts_on_defense(self, check):
+        assert await check(on_defense=True, include_defense=True) is None
+
+    @pytest.mark.asyncio
+    async def test_full_team_reuses_a_defender_through_its_unrecorded_copy(self, check, entry):
+        used = {entry.champion_id, uuid.uuid4(), uuid.uuid4()}
+        assert await check(on_defense=True, include_defense=True, used=used) is None
+        assert await check(used=used) is AttackerUnavailableReason.TEAM_FULL
+
+    @pytest.mark.asyncio
+    async def test_assist_checks_the_lane_of_every_provided_node(self, check):
+        reason = await check(provides={OTHER_LANE_NODE}, node_number=None, assist_node_number=NODE)
+        assert reason is AttackerUnavailableReason.LANE
+
+    @pytest.mark.asyncio
+    async def test_without_a_node_lanes_and_fights_are_ignored(self, check):
+        attacks = {OTHER_LANE_NODE, *range(20, 30)}
+        assert await check(attacks=attacks, node_number=None) is None
