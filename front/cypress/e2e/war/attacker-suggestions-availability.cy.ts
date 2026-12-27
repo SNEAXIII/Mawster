@@ -24,10 +24,9 @@ describe('War – Suggested attackers availability', () => {
 
       suggestedPlayer('Wolverine', memberPseudo(prefix)).click();
       cy.getByCy('war-attacker-search').should('not.exist');
-      cy.getByCy('attacker-entry-node-10')
-        .scrollIntoView()
-        .should('be.visible')
-        .and('contain.text', memberPseudo(prefix));
+      // Only a Player with an attack gets a group, so this tells who was assigned.
+      cy.getByCy(`attacker-member-${memberPseudo(prefix)}`).should('exist');
+      cy.getByCy('attacker-entry-node-10').scrollIntoView().should('be.visible');
     });
   });
 
