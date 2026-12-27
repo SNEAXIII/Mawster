@@ -21,8 +21,9 @@
 | Combats comptés | Tous sauf « non fait », erreur de planning et assisté, exclus pour l'instant avec un commentaire `ponytail` dans le code. Un combat non coché « terminé » compte. Un KO vaut un KO, sans pondération. |
 | Tier et rang | Tout compte. On affiche qui a battu quoi, par exemple « 7r5a3 vs 7r5 » : le deathless le plus récent, sinon le dernier combat. « Importé » pour un import CSV. |
 | Nombre affiché | 5 champions au plus, à partir de 70 %, puis « voir plus ». Le ratio s'affiche aussi sur les portraits de la liste normale. |
-| Qui est proposé | Le champion d'un joueur du Battlegroup du node, encore disponible pour ce node. L'historique vient de toute l'alliance, y compris des autres Battlegroups. Un champion que personne ne peut jouer n'est pas suggéré. |
+| Qui est proposé | Le champion d'un joueur du Battlegroup du node, encore disponible pour ce node. L'historique vient de toute l'alliance, y compris des autres Battlegroups. Un attaquant indisponible reste affiché, grisé et non cliquable, pour montrer le matchup. |
 | Ordre des joueurs | Les champions sont classés d'abord, puis les joueurs qui les ont : 1. pas Detested, 2. a déjà fait ce matchup, 3. rang, 4. Preferred. |
+| Valeur du rang | Les étoiles d'abord : un 6★ passe toujours après un 7★. Ensuite `rang + ascension / 2`, du plus haut au plus bas : 7r5a1 (5,5) passe devant 7r5 et derrière 7r6. |
 
 ## Affichage
 
@@ -49,6 +50,7 @@ Cliquer sur un joueur l'assigne au node.
 - `WarService.get_available_attackers` écarte déjà les bans, les champions en défense, les lignes incompatibles, les joueurs pleins et ceux au maximum de combats, à condition de passer `node_number`.
 - `attacker-order.ts` trie par préférence puis rareté, sans regarder l'historique.
 - `_stat_expressions.py` définit le ratio de la maison : `(1 - KO / combats) × 100`, où un « non fait » compte 3 KO.
+- `get_available_attackers` ne renvoie pas les indisponibles : il faudra les récupérer autrement pour les griser.
 - `assign_attacker` revérifie tout au clic : Battlegroup, ban, défense, équipe pleine, ligne, nombre de combats.
 - `GET /fight-records` a déjà les filtres de la pop-up, sauf l'exclusion des combats assistés.
 - `KnowledgeBaseTable` est réutilisable.
