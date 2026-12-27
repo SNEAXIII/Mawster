@@ -12,7 +12,11 @@
 | Source | ★ Les Fight Records de l'alliance, imports CSV compris. Pas de données d'autres alliances. |
 | Matchup | Un champion attaquant contre un champion défenseur (voir `CONTEXT.md`). |
 | Même node | ★ Prioritaire : on classe d'abord les combats contre ce défenseur sur ce node. Les autres nodes n'apparaissent qu'avec un toggle, ou s'il n'existe aucun combat défenseur + node. |
-| Tri des champions | Du moins de KO au plus, avec le ratio et le nombre de combats affichés. |
+| Ratio | ★ `(1 - KO / combats) × 100`, la formule des stats. 2 KO en 3 combats = 33 %. 3 KO en 2 combats = -50 %. |
+| Tri des champions | Du meilleur ratio au moins bon. À égalité, le plus de combats. Pas de minimum : 1 combat réussi sur 1 passe devant 29 sur 30. |
+| Infos affichées | Ratio, nombre de combats, saisons et Tiers. |
+| Détail | Pop-up avec le tableau de la knowledge base, filtré sur l'attaquant, le défenseur, le node, le format et l'alliance. |
+| Saisons | Toutes, mais seulement dans le même format que la guerre en cours (normale ou Big Thing). |
 | Sans historique | Un champion qui n'a jamais affronté ce défenseur n'a pas de score et n'est pas suggéré. |
 | Combats comptés | Tous sauf « non fait », erreur de planning et assisté. Un combat non coché « terminé » compte. Un « non fait » est ignoré, sans pénalité de 3 KO. |
 | Tier et rang | Tout compte. On affiche qui a battu quoi, par exemple « 7r5a3 vs 7r5 ». |
@@ -22,10 +26,8 @@
 
 ## Questions ouvertes
 
-- Le ratio exact : part de combats sans KO, ou formule de la maison.
-- Le classement d'un matchup qui n'a que 1 ou 2 combats.
-- Quel combat afficher quand il y en a plusieurs.
-- Si un node reste comparable d'une saison et d'un format à l'autre.
+- Les combats hors saison : leur format n'est pas enregistré.
+- Les combats affichés dans la pop-up mais non comptés dans le ratio.
 
 ## Données
 
@@ -39,6 +41,9 @@
 - `attacker-order.ts` trie par préférence puis rareté, sans regarder l'historique.
 - `_stat_expressions.py` définit le ratio de la maison : `(1 - KO / combats) × 100`, où un « non fait » compte 3 KO.
 
+- `GET /fight-records` accepte déjà tous les filtres de la pop-up, et `KnowledgeBaseTable` est réutilisable.
+- `useKnowledgeBaseViewModel` réécrit l'URL de la page à chaque filtre : la pop-up ne peut pas le reprendre tel quel.
+
 ## Points d'attention
 
 - L'ADR 0003 dit que les Fight Records ne sont pas « an evidence base ». Cette phrase est à réviser quand la fonctionnalité sera construite.
@@ -46,5 +51,5 @@
 
 ## Sources
 
-- Code : `FightRecordService.py`, `WarService.py`, `StatsService.py`, `_stat_expressions.py`, `war-attacker-selector.tsx`.
+- Code : `FightRecordService.py`, `WarService.py`, `StatsService.py`, `_stat_expressions.py`, `war-attacker-selector.tsx`, `use-knowledge-base-viewmodel.ts`, `fight_record_controller.py`.
 - PR #821, ADR 0003, ADR 0006.
