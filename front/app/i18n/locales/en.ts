@@ -851,6 +851,7 @@ const en = {
         title: 'Suggested · {defender} · node {node}',
         otherNodes: 'Other nodes',
         fallback: 'No fight on this node yet: these come from other nodes',
+        empty: 'No suggestion: no counted fight against this defender',
         noneAboveThreshold: 'No attacker reaches 70 % against this defender',
         showMore: 'Show more ({count})',
         error: 'Failed to load the suggestions',

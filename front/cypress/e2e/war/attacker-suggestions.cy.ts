@@ -198,12 +198,13 @@ describe('War – Suggested attackers', () => {
     });
   });
 
-  it('shows no section without any past fight', () => {
+  it('says so when no past fight counts', () => {
     setupSuggestions('sug-none', []).then(({ ownerData }) => {
       openSuggestions(ownerData.user_id);
 
-      cy.getByCy('attacker-card-Wolverine').should('be.visible');
+      cy.getByCy('suggested-empty').should('be.visible');
       cy.getByCy('suggested-attackers').should('not.exist');
+      cy.getByCy('attacker-card-Wolverine').should('be.visible');
     });
   });
 

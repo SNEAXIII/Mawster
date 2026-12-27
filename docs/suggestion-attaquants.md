@@ -20,7 +20,7 @@
 | Synergies et prefights | Affichés sur la carte avec le nombre de combats comptés où ils ont servi, le plus fréquent d'abord. Ni le ratio ni le tri n'en dépendent. Inconnus pour un import CSV. |
 | Détail | Pop-up avec le tableau de la knowledge base, filtré sur l'attaquant, le défenseur, le node, le format et l'alliance. Seuls les combats comptés y figurent. |
 | Saisons | Toutes, mais seulement dans le même format que la guerre en cours (normale ou Big Thing). Guerres hors saison et imports sans saison ignorés. |
-| Sans historique | Un champion qui n'a jamais affronté ce défenseur n'a pas de score et n'est pas suggéré. |
+| Sans historique | Un champion qui n'a jamais affronté ce défenseur n'a pas de score et n'est pas suggéré. Si aucun combat ne compte contre ce défenseur, un message le dit. |
 | Combats comptés | Tous sauf « non fait », erreur de planning et assisté, exclus pour l'instant avec un commentaire `ponytail` dans le code. Un combat non coché « terminé » compte. Un KO vaut un KO, sans pondération. |
 | Tier et rang | Tout compte. On affiche qui a battu quoi, par exemple « 7r5a3 vs 7r5 » : le deathless le plus récent, sinon le dernier combat. « Importé » pour un import CSV. |
 | Nombre affiché | 5 champions au plus, à partir de 70 %, puis « voir plus ». Le ratio s'affiche aussi sur les portraits de la liste normale. |

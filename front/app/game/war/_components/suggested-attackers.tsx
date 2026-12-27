@@ -40,6 +40,15 @@ export default function SuggestedAttackers({
 
   const errorLine = <p className='text-xs text-destructive'>{labels.error}</p>
   if (!data) return error ? errorLine : null
+  if (data.items.length === 0)
+    return (
+      <p
+        className='border-b px-1 pb-4 text-xs text-muted-foreground'
+        data-cy='suggested-empty'
+      >
+        {labels.empty}
+      </p>
+    )
 
   const items = data.items.filter((i) => matchesSearch(search, i.champion_name, i.champion_alias))
   if (items.length === 0) return null

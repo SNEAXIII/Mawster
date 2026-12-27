@@ -860,6 +860,7 @@ const fr: Translations = {
         title: 'Suggérés · {defender} · node {node}',
         otherNodes: 'Autres nodes',
         fallback: 'Aucun combat sur ce node : ceux-ci viennent des autres nodes',
+        empty: 'Pas de suggestion : aucun combat compté contre ce défenseur',
         noneAboveThreshold: 'Aucun attaquant n’atteint 70 % contre ce défenseur',
         showMore: 'Voir plus ({count})',
         error: 'Erreur lors du chargement des suggestions',
