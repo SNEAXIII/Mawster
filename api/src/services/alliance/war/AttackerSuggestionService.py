@@ -225,6 +225,7 @@ class AttackerSuggestionService:
         return SuggestedAttackerResponse(
             champion_id=champion.id,
             champion_name=champion.name,
+            champion_alias=champion.alias,
             champion_class=champion.champion_class,
             image_url=champion.image_url,
             is_saga_attacker=saga_roles[0],

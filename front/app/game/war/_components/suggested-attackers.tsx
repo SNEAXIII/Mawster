@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useI18n } from '@/app/i18n'
 import { useWar } from '@/app/contexts/war-context'
+import { matchesSearch } from '@/app/lib/search'
 import { cn } from '@/app/lib/utils'
 import { shortenChampionName } from '@/app/services/roster'
 import type { AvailableAttacker, SuggestedAttacker, WarPlacement } from '@/app/services/war'
@@ -19,6 +20,7 @@ interface SuggestedAttackersProps {
   suggestions: SuggestedAttackersState
   defender: WarPlacement
   available: AvailableAttacker[]
+  search: string
   onSelect: (attacker: AvailableAttacker) => void
 }
 
@@ -26,6 +28,7 @@ export default function SuggestedAttackers({
   suggestions,
   defender,
   available,
+  search,
   onSelect,
 }: Readonly<SuggestedAttackersProps>) {
   const { t } = useI18n()
@@ -37,10 +40,13 @@ export default function SuggestedAttackers({
 
   const errorLine = <p className='text-xs text-destructive'>{labels.error}</p>
   if (!data) return error ? errorLine : null
-  if (data.items.length === 0) return null
 
-  const best = firstView(data.items)
-  const shown = showAll ? data.items : best
+  const items = data.items.filter((i) => matchesSearch(search, i.champion_name, i.champion_alias))
+  if (items.length === 0) return null
+
+  // Someone looking for a champion wants its result, however low it ranks.
+  const searching = search.trim() !== ''
+  const shown = showAll || searching ? items : firstView(items)
 
   return (
     <Collapsible
@@ -90,7 +96,7 @@ export default function SuggestedAttackers({
             className={cn('flex flex-col gap-2 transition-opacity', loading && 'opacity-60')}
             aria-busy={loading}
           >
-            {best.length === 0 && (
+            {!searching && firstView(items).length === 0 && (
               <p className='px-1 text-xs text-muted-foreground'>{labels.noneAboveThreshold}</p>
             )}
             {shown.map((item) => (
@@ -107,7 +113,7 @@ export default function SuggestedAttackers({
                 }
               />
             ))}
-            {shown.length < data.items.length && (
+            {shown.length < items.length && (
               <Button
                 variant='ghost'
                 size='sm'
@@ -115,7 +121,7 @@ export default function SuggestedAttackers({
                 onClick={() => setShowAll(true)}
                 data-cy='suggested-show-more'
               >
-                {labels.showMore.replace('{count}', String(data.items.length - shown.length))}
+                {labels.showMore.replace('{count}', String(items.length - shown.length))}
               </Button>
             )}
           </div>

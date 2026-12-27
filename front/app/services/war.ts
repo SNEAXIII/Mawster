@@ -204,6 +204,7 @@ export interface SuggestedPlayer {
 export interface SuggestedAttacker {
   champion_id: string
   champion_name: string
+  champion_alias: string | null
   champion_class: string
   image_url: string | null
   is_saga_attacker: boolean

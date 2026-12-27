@@ -174,6 +174,30 @@ describe('War – Suggested attackers', () => {
     });
   });
 
+  it('keeps the suggestions matching the champion search', () => {
+    setupSuggestions(
+      'sug-search',
+      [
+        { attacker: 'Wolverine', kos: [0] },
+        { attacker: 'Storm', kos: [1] },
+      ],
+      { champions: ['Storm'] },
+    ).then(({ ownerData }) => {
+      openSuggestions(ownerData.user_id);
+      expectSuggested('Wolverine');
+
+      // 0 %, so out of the first view: a search shows it all the same
+      cy.getByCy('war-attacker-search-champion').type('sto');
+      expectSuggested('Storm');
+
+      cy.getByCy('war-attacker-search-champion').clear().type('zzz');
+      cy.getByCy('suggested-attackers').should('not.exist');
+
+      cy.getByCy('war-attacker-search-champion').clear();
+      expectSuggested('Wolverine');
+    });
+  });
+
   it('shows no section without any past fight', () => {
     setupSuggestions('sug-none', []).then(({ ownerData }) => {
       openSuggestions(ownerData.user_id);

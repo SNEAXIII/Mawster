@@ -20,6 +20,7 @@ const reference = {
 const item = (id: string, success_rate: number, available = true): SuggestedAttacker => ({
   champion_id: id,
   champion_name: id,
+  champion_alias: null,
   champion_class: 'Mystic',
   image_url: null,
   is_saga_attacker: false,

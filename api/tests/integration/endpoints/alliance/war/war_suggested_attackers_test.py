@@ -124,6 +124,8 @@ class TestResponse:
     @pytest.mark.asyncio
     async def test_full_shape(self):
         data = await _setup()
+        data["champ2"].alias = "logan"
+        await load_objects([data["champ2"]])
         await _fight(data)
         assert await _suggest(data) == {
             "all_nodes": False,
@@ -132,6 +134,7 @@ class TestResponse:
                 {
                     "champion_id": str(data["champ2"].id),
                     "champion_name": "Wolverine",
+                    "champion_alias": "logan",
                     "champion_class": "Mutant",
                     "image_url": None,
                     "is_saga_attacker": False,

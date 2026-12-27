@@ -38,6 +38,7 @@ class SuggestedPlayerResponse(PlayerIdentity):
 
 
 class SuggestedAttackerResponse(ChampionRef, SagaRoles):
+    champion_alias: str | None = None
     success_rate: float
     fight_count: int
     ko_count: int

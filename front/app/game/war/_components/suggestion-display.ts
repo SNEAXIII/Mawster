@@ -69,7 +69,7 @@ export function toAvailableAttacker(
     champion_id: item.champion_id,
     champion_name: item.champion_name,
     champion_class: item.champion_class,
-    champion_alias: null,
+    champion_alias: item.champion_alias,
     image_url: item.image_url,
     attack_preference: player.attack_preference,
     is_saga_attacker: item.is_saga_attacker,
