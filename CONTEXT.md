@@ -245,6 +245,11 @@ One Champion attacking one enemy defender Champion. The node is where a Matchup 
 not part of it. Its results are read from Fight Records, never rated by hand.
 _Avoid_: MU (in prose), counter, matchup rating.
 
+**Success Rate**:
+How well a Matchup went: fights without a KO, divided by those fights plus every KO taken.
+Always 0 to 100 %, and distinct from the ratio of the war statistics.
+_Avoid_: ratio (that is the war statistics' one), score.
+
 **Win Streak**:
 A Player's latest fights in a row without a KO, as an Attacker, across every Season —
 the season filter never resets it. Only closed Wars inside a Season count. Fights run

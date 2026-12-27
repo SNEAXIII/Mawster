@@ -2,7 +2,7 @@
 
 **Objectif** : quand on choisit l'attaquant d'un node, proposer ceux qui ont déjà bien marché contre ce défenseur, d'après les guerres passées.
 
-**Statut** : exploration en cours, rien n'est codé.
+**Statut** : exploration terminée, rien n'est codé. Suite : `/flow:feature`.
 
 ## Décisions
 
@@ -12,22 +12,31 @@
 | Source | ★ Les Fight Records de l'alliance, imports CSV compris. Pas de données d'autres alliances. |
 | Matchup | Un champion attaquant contre un champion défenseur (voir `CONTEXT.md`). |
 | Même node | ★ Prioritaire : on classe d'abord les combats contre ce défenseur sur ce node. Les autres nodes n'apparaissent qu'avec un toggle, ou s'il n'existe aucun combat défenseur + node. |
-| Ratio | ★ `(1 - KO / combats) × 100`, la formule des stats. 2 KO en 3 combats = 33 %. 3 KO en 2 combats = -50 %. |
+| Ratio | ★ `deathless / (KO + deathless) × 100`, un deathless étant un combat sans KO. 2 combats à 1 KO + 1 deathless = 33 %. 1 combat à 3 KO + 1 deathless = 25 %. Ce n'est pas la formule des stats. |
 | Tri des champions | Du meilleur ratio au moins bon. À égalité, le plus de combats. Pas de minimum : 1 combat réussi sur 1 passe devant 29 sur 30. |
 | Infos affichées | Ratio, nombre de combats, saisons et Tiers. |
-| Détail | Pop-up avec le tableau de la knowledge base, filtré sur l'attaquant, le défenseur, le node, le format et l'alliance. |
-| Saisons | Toutes, mais seulement dans le même format que la guerre en cours (normale ou Big Thing). |
+| Détail | Pop-up avec le tableau de la knowledge base, filtré sur l'attaquant, le défenseur, le node, le format et l'alliance. Seuls les combats comptés y figurent. |
+| Saisons | Toutes, mais seulement dans le même format que la guerre en cours (normale ou Big Thing). Guerres hors saison et imports sans saison ignorés. |
 | Sans historique | Un champion qui n'a jamais affronté ce défenseur n'a pas de score et n'est pas suggéré. |
-| Combats comptés | Tous sauf « non fait », erreur de planning et assisté. Un combat non coché « terminé » compte. Un « non fait » est ignoré, sans pénalité de 3 KO. |
-| Tier et rang | Tout compte. On affiche qui a battu quoi, par exemple « 7r5a3 vs 7r5 ». |
+| Combats comptés | Tous sauf « non fait », erreur de planning et assisté, exclus pour l'instant avec un commentaire `ponytail` dans le code. Un combat non coché « terminé » compte. Un KO vaut un KO, sans pondération. |
+| Tier et rang | Tout compte. On affiche qui a battu quoi, par exemple « 7r5a3 vs 7r5 » : le deathless le plus récent, sinon le dernier combat. « Importé » pour un import CSV. |
 | Nombre affiché | 5 champions au plus, à partir de 70 %, puis « voir plus ». Le ratio s'affiche aussi sur les portraits de la liste normale. |
-| Qui est proposé | Le champion d'un joueur précis, parmi les attaquants disponibles pour ce node. |
+| Qui est proposé | Le champion d'un joueur du Battlegroup du node, encore disponible pour ce node. L'historique vient de toute l'alliance, y compris des autres Battlegroups. Un champion que personne ne peut jouer n'est pas suggéré. |
 | Ordre des joueurs | Les champions sont classés d'abord, puis les joueurs qui les ont : 1. pas Detested, 2. a déjà fait ce matchup, 3. rang, 4. Preferred. |
 
-## Questions ouvertes
+## Affichage
 
-- Les combats hors saison : leur format n'est pas enregistré.
-- Les combats affichés dans la pop-up mais non comptés dans le ratio.
+```
+Suggérés · Angela · node 24            [ ] Autres nodes
+
+Iceman    92 %   1 KO / 12 combats   S65-67 · T1-3
+          7r5a3 vs 7r5               [Voir les combats]
+          → Paul (déjà fait) · Léa 7r5 · Tom (Detested)
+
+                    [Voir plus]
+```
+
+Cliquer sur un joueur l'assigne au node.
 
 ## Données
 
@@ -41,7 +50,10 @@
 - `attacker-order.ts` trie par préférence puis rareté, sans regarder l'historique.
 - `_stat_expressions.py` définit le ratio de la maison : `(1 - KO / combats) × 100`, où un « non fait » compte 3 KO.
 
-- `GET /fight-records` accepte déjà tous les filtres de la pop-up, et `KnowledgeBaseTable` est réutilisable.
+- `assign_attacker` revérifie tout au clic : Battlegroup, ban, défense, équipe pleine, ligne, nombre de combats.
+- `get_available_attackers` ne vérifie pas le nombre de combats par joueur : un joueur au maximum pourrait être suggéré puis refusé au clic. À corriger pour les suggestions.
+- `GET /fight-records` a déjà les filtres de la pop-up, sauf l'exclusion des combats assistés.
+- `KnowledgeBaseTable` est réutilisable.
 - `useKnowledgeBaseViewModel` réécrit l'URL de la page à chaque filtre : la pop-up ne peut pas le reprendre tel quel.
 
 ## Points d'attention
