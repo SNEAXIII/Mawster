@@ -11,18 +11,21 @@
 | Emplacement | ★ Section « Suggérés » en haut du sélecteur d'attaquant, node par node. Un plan complet du Battlegroup pourra venir ensuite. |
 | Source | ★ Les Fight Records de l'alliance, imports CSV compris. Pas de données d'autres alliances. |
 | Matchup | Un champion attaquant contre un champion défenseur (voir `CONTEXT.md`). |
-| Tri des matchups | KO du moins au plus, avec le ratio et le nombre de combats affichés. |
-| Combats exclus | Erreurs de planning et combats assistés. |
+| Même node | ★ Prioritaire : on classe d'abord les combats contre ce défenseur sur ce node. Les autres nodes n'apparaissent qu'avec un toggle, ou s'il n'existe aucun combat défenseur + node. |
+| Tri des champions | Du moins de KO au plus, avec le ratio et le nombre de combats affichés. |
+| Sans historique | Un champion qui n'a jamais affronté ce défenseur n'a pas de score et n'est pas suggéré. |
+| Combats comptés | Tous sauf « non fait », erreur de planning et assisté. Un combat non coché « terminé » compte. Un « non fait » est ignoré, sans pénalité de 3 KO. |
+| Tier et rang | Tout compte. On affiche qui a battu quoi, par exemple « 7r5a3 vs 7r5 ». |
+| Nombre affiché | 5 champions au plus, à partir de 70 %, puis « voir plus ». Le ratio s'affiche aussi sur les portraits de la liste normale. |
 | Qui est proposé | Le champion d'un joueur précis, parmi les attaquants disponibles pour ce node. |
-| Ordre des joueurs | 1. pas Detested, 2. a déjà fait ce matchup, 3. rang, 4. Preferred. |
+| Ordre des joueurs | Les champions sont classés d'abord, puis les joueurs qui les ont : 1. pas Detested, 2. a déjà fait ce matchup, 3. rang, 4. Preferred. |
 
 ## Questions ouvertes
 
-- Comment le tri par KO et l'ordre des joueurs se combinent.
-- KO total ou KO par combat, et le nombre minimum de combats.
-- Le poids du même node.
-- Les combats restés `PENDING` dans une guerre close : les compter ou non.
-- L'écart de Tier et de rang entre le combat passé et celui à venir.
+- Le ratio exact : part de combats sans KO, ou formule de la maison.
+- Le classement d'un matchup qui n'a que 1 ou 2 combats.
+- Quel combat afficher quand il y en a plusieurs.
+- Si un node reste comparable d'une saison et d'un format à l'autre.
 
 ## Données
 
@@ -34,7 +37,7 @@
 
 - `WarService.get_available_attackers` écarte déjà les bans, les champions en défense, les lignes incompatibles et les joueurs pleins.
 - `attacker-order.ts` trie par préférence puis rareté, sans regarder l'historique.
-- `_stat_expressions.py` définit le ratio de la maison : `(1 - KO / combats) × 100`.
+- `_stat_expressions.py` définit le ratio de la maison : `(1 - KO / combats) × 100`, où un « non fait » compte 3 KO.
 
 ## Points d'attention
 
