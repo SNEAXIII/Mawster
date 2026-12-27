@@ -847,6 +847,12 @@ const en = {
       progressFights: 'Fights',
       progressKo: 'KO',
       progressBg: 'G{bg}',
+      suggestions: {
+        fightsTitle: '{attacker} vs {defender}',
+        fightsOnNode: 'Counted fights on node {node}: {count}',
+        fightsAllNodes: 'Counted fights on all nodes: {count}',
+        fightsError: 'Failed to load the fights',
+      },
     },
     season: {
       current: 'Season {number}',

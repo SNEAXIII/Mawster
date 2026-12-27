@@ -856,6 +856,12 @@ const fr: Translations = {
       progressFights: 'Combats',
       progressKo: 'KO',
       progressBg: 'G{bg}',
+      suggestions: {
+        fightsTitle: '{attacker} contre {defender}',
+        fightsOnNode: 'Combats comptés sur le node {node} : {count}',
+        fightsAllNodes: 'Combats comptés sur tous les nodes : {count}',
+        fightsError: 'Erreur lors du chargement des combats',
+      },
     },
     season: {
       current: 'Saison {number}',

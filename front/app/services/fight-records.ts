@@ -121,6 +121,8 @@ export interface FightRecordFilters {
   alliance_id?: string
   game_account_pseudo?: string
   planning_error_only?: boolean
+  assisted?: boolean
+  exclude_war_id?: string
   source?: FightRecordSource
   page?: number
   size?: number

@@ -1,5 +1,7 @@
 """Integration tests for the attackers suggested on a War Node."""
 
+from urllib.parse import urlencode
+
 import pytest
 
 from src.enums.FightStatus import FightStatus
@@ -316,6 +318,58 @@ class TestNodes:
         [item] = (await _suggest(data))["items"]
         assert item["fight_count"] == 1
         assert item["players"][0]["has_fought"] is True
+
+
+class TestFightList:
+    """The fight list of a Matchup reads GET /fight-records: it must show the fights counted."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("all_nodes", [False, True])
+    async def test_total_equals_the_fight_count(self, all_nodes):
+        data = await _setup_closed_war_scenario()
+        season = data["season"]
+        big_thing = await _push_season(number=4, fmt=SeasonFormat.BIG_THING)
+        hulk = await push_champion(name="Hulk", champion_class="Science")
+
+        async def past_war(season_id=season.id, alliance=data["alliance"]):
+            return await push_ended_war(alliance.id, data["owner"].id, season_id=season_id)
+
+        await _fight(data, war=await past_war())
+        await _fight(data, war=await past_war(), node_number=11, ko_count=2)
+        await _push_import(data, data["champ2"], season.id)
+        await _push_import(data, data["champ2"], season.id, node_number=11)
+
+        await _fight(data, war=await past_war(), is_planning_error=True)
+        await _fight(data, war=await past_war(), assist_cu=data["champion_user"])
+        for season_id in (None, big_thing.id):
+            await _fight(data, war=await past_war(season_id))
+            await _push_import(data, data["champ2"], season_id)
+        await _push_import(data, hulk, season.id)
+        other = await push_other_alliance()
+        await push_visitor(other, user_id=USER2_ID)
+        await _fight(data, war=await past_war(alliance=other))
+
+        body = await _suggest(data, f"?all_nodes={all_nodes}")
+        [item] = [i for i in body["items"] if i["champion_name"] == "Wolverine"]
+        params = {
+            "alliance_id": data["alliance"].id,
+            "champion_id": item["champion_id"],
+            "defender_champion_id": data["champ"].id,
+            "source": "all",
+            "season_selector": "all_seasons",
+            "season_format": "regular",
+            "planning_error_only": "false",
+            "assisted": "false",
+            "exclude_war_id": data["war"].id,
+        }
+        if not body["all_nodes"]:
+            params["node_number"] = NODE
+        response = await execute_get_request(
+            f"/fight-records?{urlencode(params)}",
+            headers=create_auth_headers(user_id=str(USER2_ID)),
+        )
+        assert response.status_code == 200
+        assert response.json()["total"] == item["fight_count"] == (4 if all_nodes else 2)
 
 
 class TestPlayers:
