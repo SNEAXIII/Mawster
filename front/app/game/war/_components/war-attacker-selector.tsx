@@ -13,9 +13,17 @@ import { shortenChampionName } from '@/app/services/roster'
 import { matchesSearch } from '@/app/lib/search'
 import { getClassColors } from '@/app/lib/champion-class'
 import { rarityBadgeClass, rarityLabel } from '@/app/game/defense/_components/defense-utils'
-import { slotKey, type AvailableAttacker, type WarPlacement } from '@/app/services/war'
+import {
+  slotKey,
+  type AttackerChoice,
+  type AvailableAttacker,
+  type WarPlacement,
+} from '@/app/services/war'
 import AttackerEntryRow from './attacker-entry-row'
 import WarNoteEditor from './war-note-editor'
+import SuggestedAttackers from './suggested-attackers'
+import { formatRate } from './suggestion-display'
+import { useSuggestedAttackers } from './use-suggested-attackers'
 import SelectorFilterBar from '@/app/game/_components/selector-filter-bar'
 import RankRangeFilter from '@/app/game/_components/rank-range-filter'
 import { useRarityFilter } from '@/app/game/_components/use-rarity-filter'
@@ -27,7 +35,7 @@ interface WarAttackerSelectorProps {
   onClose: () => void
   nodeNumber: number
   placements: WarPlacement[]
-  onSelect: (attacker: AvailableAttacker) => void
+  onSelect: (attacker: AttackerChoice) => void
 }
 
 interface GroupedAttackers {
@@ -95,6 +103,11 @@ export default function WarAttackerSelector({
   const existingNote = currentPlacement?.note
   // Read-only viewers and locked nodes get the node's detail without the attacker picker.
   const canAssign = !isMapReadOnly && !currentPlacement?.is_attacker_locked
+  const suggestions = useSuggestedAttackers(
+    open && canAssign,
+    nodeNumber,
+    currentPlacement?.champion_id
+  )
   const canManageNote = canManageWar && !isWarClosed
   const hasNoteSection =
     canManageNote || !!currentPlacement?.note || !!currentPlacement?.note_blocked
@@ -182,6 +195,11 @@ export default function WarAttackerSelector({
     )
   })
 
+  const handleSelect = (attacker: AttackerChoice) => {
+    onSelect(attacker)
+    onClose()
+  }
+
   // Group by member
   const groupMap = new Map<string, GroupedAttackers>()
   for (const a of filtered) {
@@ -233,6 +251,7 @@ export default function WarAttackerSelector({
         <div className='grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2'>
           {group.attackers.map((a) => {
             const classColors = getClassColors(a.champion_class)
+            const rate = suggestions.rates.get(a.champion_id)
             return (
               <button
                 key={a.champion_user_id}
@@ -240,10 +259,7 @@ export default function WarAttackerSelector({
                   'flex flex-col items-center gap-1 p-2 rounded-lg border transition-all',
                   'hover:ring-2 hover:ring-primary/60'
                 )}
-                onClick={() => {
-                  onSelect(a)
-                  onClose()
-                }}
+                onClick={() => handleSelect(a)}
                 data-cy={`attacker-card-${a.champion_name.replaceAll(/\s+/g, '-')}`}
               >
                 <ChampionPortrait
@@ -269,6 +285,14 @@ export default function WarAttackerSelector({
                 <span className={cn('text-[9px] font-medium', classColors.label)}>
                   {a.champion_class}
                 </span>
+                {rate !== undefined && (
+                  <span
+                    className='text-[10px] font-bold leading-none text-primary'
+                    data-cy={`attacker-rate-${a.champion_name.replaceAll(/\s+/g, '-')}`}
+                  >
+                    {formatRate(rate)}
+                  </span>
+                )}
               </button>
             )
           })}
@@ -390,7 +414,17 @@ export default function WarAttackerSelector({
               />
             </div>
             <Separator />
-            <div className='overflow-y-auto flex-1 min-h-0 p-3 flex flex-col gap-4'>{content}</div>
+            <div className='overflow-y-auto flex-1 min-h-0 p-3 flex flex-col gap-4'>
+              {currentPlacement && (
+                <SuggestedAttackers
+                  suggestions={suggestions}
+                  defender={currentPlacement}
+                  search={championSearch}
+                  onSelect={handleSelect}
+                />
+              )}
+              {content}
+            </div>
           </>
         )}
       </DialogContent>
