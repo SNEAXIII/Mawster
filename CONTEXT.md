@@ -240,6 +240,11 @@ corrected, so a correction may show a fight as easier than it was, never harder.
 _Table_: `war_fight_record`.
 _Avoid_: fight, combat log.
 
+**Matchup**:
+One Champion attacking one enemy defender Champion. The node is where a Matchup was fought,
+not part of it. Its results are read from Fight Records, never rated by hand.
+_Avoid_: MU (in prose), counter, matchup rating.
+
 **Win Streak**:
 A Player's latest fights in a row without a KO, as an Attacker, across every Season —
 the season filter never resets it. Only closed Wars inside a Season count. Fights run
