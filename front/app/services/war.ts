@@ -167,6 +167,55 @@ export interface AvailableAttacker extends AvailablePrefightAttacker {
   signature: number
 }
 
+export type AttackerUnavailableReason =
+  'banned' | 'on_defense' | 'lane' | 'max_fights' | 'team_full'
+
+export interface MatchupReferenceFight {
+  is_imported: boolean
+  attacker_stars: number | null
+  attacker_rank: number | null
+  attacker_ascension: number | null
+  defender_stars: number | null
+  defender_rank: number | null
+  defender_ascension: number | null
+}
+
+export interface SuggestedPlayer {
+  game_account_id: string
+  game_pseudo: string
+  champion_user_id: string
+  rarity: string
+  ascension: number
+  signature: number
+  attack_preference: AttackPreference
+  has_fought: boolean
+  unavailable_reason: AttackerUnavailableReason | null
+}
+
+export interface SuggestedAttacker {
+  champion_id: string
+  champion_name: string
+  champion_class: string
+  image_url: string | null
+  is_saga_attacker: boolean
+  is_saga_defender: boolean
+  success_rate: number
+  fight_count: number
+  ko_count: number
+  node_fight_count: number
+  seasons: number[]
+  tiers: number[]
+  reference_fight: MatchupReferenceFight
+  players: SuggestedPlayer[]
+}
+
+export interface SuggestedAttackersResponse {
+  /** The scope applied: also true when `is_fallback` widened the search. */
+  all_nodes: boolean
+  is_fallback: boolean
+  items: SuggestedAttacker[]
+}
+
 export interface WarSynergy {
   id: string
   war_id: string
@@ -371,6 +420,19 @@ export async function getAvailableAttackers(
   return api(
     `/alliances/${allianceId}/wars/${warId}/bg/${battlegroup}/available-attackers${suffix}`,
     'Failed to load available attackers'
+  )
+}
+
+export async function getSuggestedAttackers(
+  allianceId: string,
+  warId: string,
+  battlegroup: number,
+  nodeNumber: number,
+  allNodes: boolean
+): Promise<SuggestedAttackersResponse> {
+  return api(
+    `/alliances/${allianceId}/wars/${warId}/bg/${battlegroup}/node/${nodeNumber}/suggested-attackers?all_nodes=${allNodes}`,
+    'Failed to load suggested attackers'
   )
 }
 
