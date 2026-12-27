@@ -46,12 +46,10 @@ Cliquer sur un joueur l'assigne au node.
 
 ## Existant
 
-- `WarService.get_available_attackers` écarte déjà les bans, les champions en défense, les lignes incompatibles et les joueurs pleins.
+- `WarService.get_available_attackers` écarte déjà les bans, les champions en défense, les lignes incompatibles, les joueurs pleins et ceux au maximum de combats, à condition de passer `node_number`.
 - `attacker-order.ts` trie par préférence puis rareté, sans regarder l'historique.
 - `_stat_expressions.py` définit le ratio de la maison : `(1 - KO / combats) × 100`, où un « non fait » compte 3 KO.
-
 - `assign_attacker` revérifie tout au clic : Battlegroup, ban, défense, équipe pleine, ligne, nombre de combats.
-- `get_available_attackers` ne vérifie pas le nombre de combats par joueur : un joueur au maximum pourrait être suggéré puis refusé au clic. À corriger pour les suggestions.
 - `GET /fight-records` a déjà les filtres de la pop-up, sauf l'exclusion des combats assistés.
 - `KnowledgeBaseTable` est réutilisable.
 - `useKnowledgeBaseViewModel` réécrit l'URL de la page à chaque filtre : la pop-up ne peut pas le reprendre tel quel.
