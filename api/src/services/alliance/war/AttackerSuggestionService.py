@@ -246,7 +246,6 @@ class AttackerSuggestionService:
                     champion_user_id=entry.champion_user.id,
                     rarity=entry.champion_user.rarity,
                     ascension=entry.champion_user.ascension,
-                    signature=entry.champion_user.signature,
                     attack_preference=entry.champion_user.attack_preference,
                     has_fought=entry.game_account.id in fought_account_ids,
                     unavailable_reason=entry.reason,

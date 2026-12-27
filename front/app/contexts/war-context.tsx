@@ -23,6 +23,7 @@ import {
   type WarBoosts,
   type WarDefenseSummary,
   type WarProgress,
+  type AttackerChoice,
   type AvailableAttacker,
   type AvailablePrefightAttacker,
   type WarSynergy,
@@ -142,7 +143,7 @@ interface WarContextValue {
   handleClearAttackers: () => Promise<void>
   isBgReady: boolean
   handleToggleBgReady: () => Promise<void>
-  handleAssignAttacker: (attacker: AvailableAttacker) => Promise<void>
+  handleAssignAttacker: (attacker: AttackerChoice) => Promise<void>
   handleRemoveAttacker: (node: number) => Promise<void>
   handleAdjustKo: (node: number, delta: number) => void
   handleAdjustAssistKo: (node: number, delta: number) => void
@@ -605,7 +606,7 @@ export function WarProvider({
     }
   }
 
-  const handleAssignAttacker = async (attacker: AvailableAttacker) => {
+  const handleAssignAttacker = async (attacker: AttackerChoice) => {
     if (!selectedAllianceId || !activeWarId || attackerSelectorNode === null) return
     const nodeNumber = attackerSelectorNode
     const previous = warSummary?.placements.find((p) => p.node_number === nodeNumber)

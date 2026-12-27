@@ -163,7 +163,6 @@ class TestResponse:
                             "champion_user_id": str(data["champion_user"].id),
                             "rarity": "7r3",
                             "ascension": 0,
-                            "signature": 0,
                             "attack_preference": "neutral",
                             "has_fought": True,
                             "unavailable_reason": None,

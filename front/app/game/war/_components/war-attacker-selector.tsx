@@ -13,7 +13,12 @@ import { shortenChampionName } from '@/app/services/roster'
 import { matchesSearch } from '@/app/lib/search'
 import { getClassColors } from '@/app/lib/champion-class'
 import { rarityBadgeClass, rarityLabel } from '@/app/game/defense/_components/defense-utils'
-import { slotKey, type AvailableAttacker, type WarPlacement } from '@/app/services/war'
+import {
+  slotKey,
+  type AttackerChoice,
+  type AvailableAttacker,
+  type WarPlacement,
+} from '@/app/services/war'
 import AttackerEntryRow from './attacker-entry-row'
 import WarNoteEditor from './war-note-editor'
 import SuggestedAttackers from './suggested-attackers'
@@ -30,7 +35,7 @@ interface WarAttackerSelectorProps {
   onClose: () => void
   nodeNumber: number
   placements: WarPlacement[]
-  onSelect: (attacker: AvailableAttacker) => void
+  onSelect: (attacker: AttackerChoice) => void
 }
 
 interface GroupedAttackers {
@@ -190,7 +195,7 @@ export default function WarAttackerSelector({
     )
   })
 
-  const handleSelect = (attacker: AvailableAttacker) => {
+  const handleSelect = (attacker: AttackerChoice) => {
     onSelect(attacker)
     onClose()
   }
@@ -414,7 +419,6 @@ export default function WarAttackerSelector({
                 <SuggestedAttackers
                   suggestions={suggestions}
                   defender={currentPlacement}
-                  available={available}
                   search={championSearch}
                   onSelect={handleSelect}
                 />

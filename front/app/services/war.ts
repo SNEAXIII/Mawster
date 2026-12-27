@@ -167,6 +167,9 @@ export interface AvailableAttacker extends AvailablePrefightAttacker {
   signature: number
 }
 
+/** All that assigning an attacker needs to know. */
+export type AttackerChoice = Pick<AvailableAttacker, 'champion_user_id' | 'champion_name'>
+
 export type AttackerUnavailableReason =
   'banned' | 'on_defense' | 'lane' | 'max_fights' | 'team_full'
 
@@ -195,7 +198,6 @@ export interface SuggestedPlayer {
   champion_user_id: string
   rarity: string
   ascension: number
-  signature: number
   attack_preference: AttackPreference
   has_fought: boolean
   unavailable_reason: AttackerUnavailableReason | null

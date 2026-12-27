@@ -7,27 +7,25 @@ import { useWar } from '@/app/contexts/war-context'
 import { matchesSearch } from '@/app/lib/search'
 import { cn } from '@/app/lib/utils'
 import { shortenChampionName } from '@/app/services/roster'
-import type { AvailableAttacker, SuggestedAttacker, WarPlacement } from '@/app/services/war'
+import type { AttackerChoice, SuggestedAttacker, WarPlacement } from '@/app/services/war'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Switch } from '@/components/ui/switch'
 import MatchupFightsDialog from './matchup-fights-dialog'
 import SuggestedAttackerCard from './suggested-attacker-card'
-import { firstView, toAvailableAttacker } from './suggestion-display'
+import { firstView } from './suggestion-display'
 import type { SuggestedAttackersState } from './use-suggested-attackers'
 
 interface SuggestedAttackersProps {
   suggestions: SuggestedAttackersState
   defender: WarPlacement
-  available: AvailableAttacker[]
   search: string
-  onSelect: (attacker: AvailableAttacker) => void
+  onSelect: (attacker: AttackerChoice) => void
 }
 
 export default function SuggestedAttackers({
   suggestions,
   defender,
-  available,
   search,
   onSelect,
 }: Readonly<SuggestedAttackersProps>) {
@@ -114,11 +112,8 @@ export default function SuggestedAttackers({
                 item={item}
                 showNodeFights={data.all_nodes && !data.is_fallback}
                 onShowFights={() => setFightsOf(item)}
-                onSelectPlayer={(player) =>
-                  onSelect(
-                    available.find((a) => a.champion_user_id === player.champion_user_id) ??
-                      toAvailableAttacker(item, player)
-                  )
+                onSelectPlayer={({ champion_user_id }) =>
+                  onSelect({ champion_user_id, champion_name: item.champion_name })
                 }
               />
             ))}

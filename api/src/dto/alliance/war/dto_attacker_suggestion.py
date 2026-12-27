@@ -31,7 +31,6 @@ class SuggestedPlayerResponse(PlayerIdentity):
     champion_user_id: uuid.UUID
     rarity: str
     ascension: int
-    signature: int
     attack_preference: AttackPreference
     has_fought: bool
     unavailable_reason: AttackerUnavailableReason | None = None

@@ -41,7 +41,6 @@ const item = (id: string, success_rate: number, available = true): SuggestedAtta
       champion_user_id: id,
       rarity: '7r5',
       ascension: 0,
-      signature: 0,
       attack_preference: 'neutral',
       has_fought: false,
       unavailable_reason: available ? null : 'banned',
