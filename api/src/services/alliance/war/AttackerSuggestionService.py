@@ -1,5 +1,6 @@
 import uuid
 from collections import defaultdict
+from typing import Any
 
 from fastapi import HTTPException
 from sqlmodel import col, select
@@ -10,6 +11,7 @@ from src.dto.alliance.war.dto_attacker_suggestion import (
     SuggestedAttackerResponse,
     SuggestedAttackersResponse,
     SuggestedPlayerResponse,
+    SupportUseResponse,
 )
 from src.enums.SeasonFormat import SeasonFormat
 from src.Messages.war_messages import NODE_HAS_NO_DEFENDER_PLACE_FIRST
@@ -20,10 +22,13 @@ from src.models.war.War import War
 from src.models.war.WarDefensePlacement import WarDefensePlacement
 from src.models.war.WarFightRecord import WarFightRecord
 from src.models.war.WarFightRecordImport import WarFightRecordImport
+from src.models.war.WarPrefightAttacker import WarPrefightAttacker
+from src.models.war.WarSynergyAttacker import WarSynergyAttacker
 from src.services.admin.SagaService import SagaService
 from src.services.alliance.war._matchup_success import (
     CountedFight,
     MatchupSuccess,
+    SupportUse,
     rank_matchups,
     rank_players,
     scope_fights,
@@ -83,19 +88,22 @@ class AttackerSuggestionService:
         ]
         return response
 
-    @staticmethod
+    @classmethod
     async def _recorded_fights(
-        session: SessionDep, war: War, defender_id: uuid.UUID, fmt: SeasonFormat
+        cls, session: SessionDep, war: War, defender_id: uuid.UUID, fmt: SeasonFormat
     ) -> list[CountedFight]:
         stmt = (
             join_fight_context(
                 select(
                     Champion,
+                    WarDefensePlacement.war_id,
+                    WarDefensePlacement.battlegroup,
                     WarDefensePlacement.node_number,
                     WarDefensePlacement.ko_count,
                     col(Season.number).label("season_number"),
                     WarFightRecord.created_at,
                     ChampionUser.game_account_id,
+                    col(ChampionUser.id).label("attacker_id"),
                     War.tier,
                     col(ChampionUser.stars).label("attacker_stars"),
                     col(WarFightRecord.rank).label("attacker_rank"),
@@ -119,6 +127,13 @@ class AttackerSuggestionService:
             )
         )
         rows = (await session.exec(stmt)).all()
+        war_ids = {row.war_id for row in rows}
+        carriers = await cls._supports(
+            session, WarSynergyAttacker, WarSynergyAttacker.target_champion_user_id, war_ids
+        )
+        prefights = await cls._supports(
+            session, WarPrefightAttacker, WarPrefightAttacker.target_node_number, war_ids
+        )
         return [
             CountedFight(
                 champion=row.Champion,
@@ -134,9 +149,30 @@ class AttackerSuggestionService:
                 defender_stars=row.defender_stars,
                 defender_rank=row.defender_rank,
                 defender_ascension=row.defender_ascension,
+                synergy_carriers=carriers[row.war_id, row.battlegroup, row.attacker_id],
+                prefights=prefights[row.war_id, row.battlegroup, row.node_number],
             )
             for row in rows
         ]
+
+    @staticmethod
+    async def _supports(
+        session: SessionDep,
+        model: type[WarSynergyAttacker | WarPrefightAttacker],
+        target: Any,
+        war_ids: set[uuid.UUID],
+    ) -> dict[tuple, list[Champion]]:
+        """The distinct champions brought for each (war, battlegroup, target)."""
+        stmt = (
+            select(model.war_id, model.battlegroup, target, Champion)
+            .join(Champion, col(model.champion_id) == Champion.id)
+            .where(col(model.war_id).in_(war_ids))
+            .distinct()
+        )
+        supports: dict[tuple, list[Champion]] = defaultdict(list)
+        for war_id, battlegroup, target_id, champion in (await session.exec(stmt)).all():
+            supports[war_id, battlegroup, target_id].append(champion)
+        return supports
 
     @staticmethod
     async def _imported_fights(
@@ -165,7 +201,21 @@ class AttackerSuggestionService:
         ]
 
     @staticmethod
+    def _support_dtos(uses: list[SupportUse]) -> list[SupportUseResponse]:
+        return [
+            SupportUseResponse(
+                champion_id=use.champion.id,
+                champion_name=use.champion.name,
+                champion_class=use.champion.champion_class,
+                image_url=use.champion.image_url,
+                fight_count=use.fight_count,
+            )
+            for use in uses
+        ]
+
+    @classmethod
     def _to_dto(
+        cls,
         matchup: MatchupSuccess,
         copies: list[AttackerAvailability],
         fought_account_ids: set[uuid.UUID],
@@ -186,6 +236,8 @@ class AttackerSuggestionService:
             seasons=matchup.seasons,
             tiers=matchup.tiers,
             reference_fight=MatchupReferenceFightResponse.model_validate(matchup.reference_fight),
+            synergy_carriers=cls._support_dtos(matchup.synergy_carriers),
+            prefights=cls._support_dtos(matchup.prefights),
             players=[
                 SuggestedPlayerResponse(
                     game_account_id=entry.game_account.id,

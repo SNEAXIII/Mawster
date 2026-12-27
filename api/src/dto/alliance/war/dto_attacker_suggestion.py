@@ -21,6 +21,12 @@ class MatchupReferenceFightResponse(BaseModel):
     defender_ascension: int | None = None
 
 
+class SupportUseResponse(ChampionRef):
+    """A Synergy Carrier or Prefight champion, and how many of the counted fights had it."""
+
+    fight_count: int
+
+
 class SuggestedPlayerResponse(PlayerIdentity):
     champion_user_id: uuid.UUID
     rarity: str
@@ -39,6 +45,8 @@ class SuggestedAttackerResponse(ChampionRef, SagaRoles):
     seasons: list[int]
     tiers: list[int]
     reference_fight: MatchupReferenceFightResponse
+    synergy_carriers: list[SupportUseResponse]
+    prefights: list[SupportUseResponse]
     players: list[SuggestedPlayerResponse]
 
 

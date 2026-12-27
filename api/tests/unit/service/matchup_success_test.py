@@ -118,6 +118,23 @@ class TestRankMatchups:
         assert matchup.tiers == [2, 4]
 
 
+def test_supports_count_fights_most_used_first():
+    magneto, ghost, angela = (get_champion(name=name) for name in ("Magneto", "Ghost", "Angela"))
+    fights = [
+        _fight(synergy_carriers=[ghost, magneto], prefights=[magneto]),
+        _fight(1, synergy_carriers=[magneto]),
+        _fight(synergy_carriers=[angela]),
+        _fight(is_imported=True),
+    ]
+    [matchup] = rank_matchups(fights, NODE)
+    assert [(u.champion.name, u.fight_count) for u in matchup.synergy_carriers] == [
+        ("Magneto", 2),
+        ("Angela", 1),
+        ("Ghost", 1),
+    ]
+    assert [(u.champion.name, u.fight_count) for u in matchup.prefights] == [("Magneto", 1)]
+
+
 class TestReferenceFight:
     def test_latest_deathless_beats_a_later_ko(self):
         latest = _fight(0, day=2)

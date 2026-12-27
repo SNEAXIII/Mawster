@@ -1,4 +1,4 @@
-import { openWarNode } from '../../support/e2e';
+import { openWarNode, setupAttackerScenario } from '../../support/e2e';
 import {
   expectRate,
   expectSuggested,
@@ -122,6 +122,42 @@ describe('War – Suggested attackers', () => {
       cy.getByCy('matchup-fights-dialog').should('not.exist');
       cy.getByCy('war-attacker-search').should('be.visible');
       suggestedCard('Wolverine').should('exist');
+    });
+  });
+
+  it('shows the synergies and pre-fights the past fights had', () => {
+    setupAttackerScenario('sug-supp', {
+      champions: [
+        { name: 'Storm', champion_class: 'Mutant' },
+        { name: 'Magneto', champion_class: 'Mutant', has_prefight: true },
+      ],
+      memberRoster: [
+        { champion: 'Storm', rarity: '7r3' },
+        { champion: 'Magneto', rarity: '7r3' },
+      ],
+    }).then(({ adminToken, ownerData, allianceId, warId, championIds, memberChampionUserIds: copies }) => {
+      const token = ownerData.access_token;
+      const declareWar = (opponent: string) =>
+        cy.apiCreateWar(token, allianceId, opponent).then((war) => {
+          cy.apiPlaceWarDefender(token, allianceId, war.id, 1, NODE, championIds['Iron Man'], 7, 3);
+          return cy.wrap(war.id as string, { log: false });
+        });
+
+      // A War takes its Season when declared: the scenario's own one is off-season.
+      cy.apiEndWar(token, allianceId, warId);
+      cy.apiCreateOpenSeason(adminToken, 1);
+      declareWar('PastEnemy').then((pastWarId) => {
+        cy.apiAssignWarAttacker(token, allianceId, pastWarId, 1, NODE, copies['Wolverine']);
+        cy.apiAddWarSynergy(token, allianceId, pastWarId, 1, copies['Storm'], copies['Wolverine']);
+        cy.apiAddWarPrefight(token, allianceId, pastWarId, 1, copies['Magneto'], NODE);
+        cy.apiEndWar(token, allianceId, pastWarId);
+      });
+      declareWar('NextEnemy');
+      openSuggestions(ownerData.user_id);
+
+      expectSuggested('Wolverine');
+      cy.getByCy('suggested-synergies-Wolverine').should('contain.text', 'Storm ×1');
+      cy.getByCy('suggested-prefights-Wolverine').should('contain.text', 'Magneto ×1');
     });
   });
 

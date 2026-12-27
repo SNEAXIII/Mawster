@@ -5,7 +5,7 @@ import { useI18n } from '@/app/i18n'
 import { cn } from '@/app/lib/utils'
 import { rarityBadgeClass } from '@/app/game/defense/_components/defense-utils'
 import { shortenChampionName } from '@/app/services/roster'
-import type { SuggestedAttacker, SuggestedPlayer } from '@/app/services/war'
+import type { SuggestedAttacker, SuggestedPlayer, SupportUse } from '@/app/services/war'
 import ChampionPortrait from '@/components/champion-portrait'
 import { Button } from '@/components/ui/button'
 import {
@@ -81,6 +81,16 @@ export default function SuggestedAttackerCard({
             </span>
           </div>
           <p className='text-xs text-muted-foreground'>{facts.join(' · ')}</p>
+          <SupportLine
+            label={t.game.war.synergy.label}
+            uses={item.synergy_carriers}
+            dataCy={`suggested-synergies-${cyName}`}
+          />
+          <SupportLine
+            label={t.game.war.prefight.label}
+            uses={item.prefights}
+            dataCy={`suggested-prefights-${cyName}`}
+          />
         </div>
         <Button
           variant='outline'
@@ -108,6 +118,25 @@ export default function SuggestedAttackerCard({
         </div>
       )}
     </div>
+  )
+}
+
+function SupportLine({
+  label,
+  uses,
+  dataCy,
+}: Readonly<{ label: string; uses: SupportUse[]; dataCy: string }>) {
+  if (uses.length === 0) return null
+  return (
+    <p
+      className='text-xs text-muted-foreground'
+      data-cy={dataCy}
+    >
+      {label}:{' '}
+      <span className='text-foreground'>
+        {uses.map((u) => `${shortenChampionName(u.champion_name)} ×${u.fight_count}`).join(', ')}
+      </span>
+    </p>
   )
 }
 

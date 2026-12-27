@@ -1,7 +1,7 @@
 """How well each Champion did against one defender, computed from its counted fights."""
 
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -30,6 +30,15 @@ class CountedFight:
     defender_stars: int | None = None
     defender_rank: int | None = None
     defender_ascension: int | None = None
+    # Distinct champions: two Players can bring the same Prefight to one node.
+    synergy_carriers: Sequence[Champion] = ()
+    prefights: Sequence[Champion] = ()
+
+
+@dataclass(frozen=True)
+class SupportUse:
+    champion: Champion
+    fight_count: int
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -42,6 +51,8 @@ class MatchupSuccess:
     seasons: list[int]
     tiers: list[int]
     reference_fight: CountedFight
+    synergy_carriers: list[SupportUse]
+    prefights: list[SupportUse]
 
 
 @dataclass(frozen=True)
@@ -74,6 +85,15 @@ def reference_fight(fights: Sequence[CountedFight]) -> CountedFight:
     return max(fights, key=lambda f: (f.ko_count == 0, f.season_number, f.created_at))
 
 
+def support_uses(supports: Iterable[Sequence[Champion]]) -> list[SupportUse]:
+    """How many fights each champion supported, most used first. One sequence per fight."""
+    champions = [champion for fight in supports for champion in fight]
+    by_id = {champion.id: champion for champion in champions}
+    counts = Counter(champion.id for champion in champions)
+    uses = [SupportUse(by_id[champion_id], count) for champion_id, count in counts.items()]
+    return sorted(uses, key=lambda use: (-use.fight_count, use.champion.name))
+
+
 def rank_matchups(fights: Iterable[CountedFight], node_number: int) -> list[MatchupSuccess]:
     """One entry per attacking Champion, best Success Rate first."""
     by_champion: dict[uuid.UUID, list[CountedFight]] = defaultdict(list)
@@ -89,6 +109,8 @@ def rank_matchups(fights: Iterable[CountedFight], node_number: int) -> list[Matc
             seasons=sorted({f.season_number for f in group}),
             tiers=sorted({f.tier for f in group if f.tier is not None}),
             reference_fight=reference_fight(group),
+            synergy_carriers=support_uses(f.synergy_carriers for f in group),
+            prefights=support_uses(f.prefights for f in group),
         )
         for group in by_champion.values()
     ]

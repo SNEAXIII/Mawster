@@ -31,6 +31,8 @@ const item = (id: string, success_rate: number, available = true): SuggestedAtta
   seasons: [],
   tiers: [],
   reference_fight: reference,
+  synergy_carriers: [],
+  prefights: [],
   players: [
     {
       game_account_id: 'acc',

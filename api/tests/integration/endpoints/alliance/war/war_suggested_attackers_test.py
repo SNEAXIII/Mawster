@@ -13,6 +13,8 @@ from src.models.war.Season import Season
 from src.models.war.WarBan import WarBan
 from src.models.war.WarDefensePlacement import WarDefensePlacement
 from src.models.war.WarFightRecordImport import WarFightRecordImport
+from src.models.war.WarPrefightAttacker import WarPrefightAttacker
+from src.models.war.WarSynergyAttacker import WarSynergyAttacker
 from tests.integration.endpoints.setup.defense_setup import (
     push_other_alliance,
     push_plan,
@@ -149,6 +151,8 @@ class TestResponse:
                         "defender_rank": 3,
                         "defender_ascension": 0,
                     },
+                    "synergy_carriers": [],
+                    "prefights": [],
                     "players": [
                         {
                             "game_account_id": str(data["member"].id),
@@ -370,6 +374,66 @@ class TestFightList:
         )
         assert response.status_code == 200
         assert response.json()["total"] == item["fight_count"] == (4 if all_nodes else 2)
+
+
+class TestSupports:
+    @staticmethod
+    def _synergy(data, champion, target, war=None, battlegroup=1):
+        return WarSynergyAttacker(
+            war_id=(war or data["past_war"]).id,
+            battlegroup=battlegroup,
+            game_account_id=data["member"].id,
+            champion_id=champion.id,
+            target_champion_user_id=target.id,
+        )
+
+    @staticmethod
+    def _prefight(data, champion, node_number=NODE, account="member", war=None, battlegroup=1):
+        return WarPrefightAttacker(
+            war_id=(war or data["past_war"]).id,
+            battlegroup=battlegroup,
+            game_account_id=data[account].id,
+            champion_id=champion.id,
+            target_node_number=node_number,
+        )
+
+    @staticmethod
+    def _uses(item, key):
+        return [(use["champion_name"], use["fight_count"]) for use in item[key]]
+
+    @pytest.mark.asyncio
+    async def test_only_those_of_the_counted_fights(self):
+        data = await _setup()
+        await _fight(data)
+        await _fight(data, node_number=11)
+        ghost, magneto, other = [
+            await push_champion(name=name, champion_class="Mystic")
+            for name in ("Ghost", "Magneto", "Other")
+        ]
+        other_attacker = await push_champion_user(data["member"], other)
+        await load_objects(
+            [
+                self._synergy(data, ghost, data["champion_user"]),
+                self._synergy(data, magneto, other_attacker),
+                self._synergy(data, other, data["champion_user"], battlegroup=2),
+                self._synergy(data, other, data["champion_user"], war=data["war"]),
+                # The same champion from two Players is one Prefight of the fight.
+                self._prefight(data, magneto),
+                self._prefight(data, magneto, account="owner"),
+                self._prefight(data, magneto, node_number=11),
+                self._prefight(data, other, node_number=12),
+                self._prefight(data, other, battlegroup=2),
+                self._prefight(data, other, war=data["war"]),
+            ]
+        )
+        [item] = (await _suggest(data))["items"]
+        assert self._uses(item, "synergy_carriers") == [("Ghost", 1)]
+        assert self._uses(item, "prefights") == [("Magneto", 1)]
+
+        # A Synergy Carrier follows the attacker on every node, a Prefight targets one.
+        [item] = (await _suggest(data, "?all_nodes=true"))["items"]
+        assert self._uses(item, "synergy_carriers") == [("Ghost", 2)]
+        assert self._uses(item, "prefights") == [("Magneto", 2)]
 
 
 class TestPlayers:

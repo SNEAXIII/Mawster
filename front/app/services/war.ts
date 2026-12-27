@@ -180,6 +180,15 @@ export interface MatchupReferenceFight {
   defender_ascension: number | null
 }
 
+/** A Synergy Carrier or Prefight champion, and how many of the counted fights had it. */
+export interface SupportUse {
+  champion_id: string
+  champion_name: string
+  champion_class: string
+  image_url: string | null
+  fight_count: number
+}
+
 export interface SuggestedPlayer {
   game_account_id: string
   game_pseudo: string
@@ -206,6 +215,8 @@ export interface SuggestedAttacker {
   seasons: number[]
   tiers: number[]
   reference_fight: MatchupReferenceFight
+  synergy_carriers: SupportUse[]
+  prefights: SupportUse[]
   players: SuggestedPlayer[]
 }
 

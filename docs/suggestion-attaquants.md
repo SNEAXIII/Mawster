@@ -16,6 +16,7 @@
 | Ratio | ★ `deathless / (KO + deathless) × 100`, un deathless étant un combat sans KO. 2 combats à 1 KO + 1 deathless = 33 %. 1 combat à 3 KO + 1 deathless = 25 %. Ce n'est pas la formule des stats. |
 | Tri des champions | Du meilleur ratio au moins bon. À égalité, le plus de combats. Pas de minimum : 1 combat réussi sur 1 passe devant 29 sur 30. |
 | Infos affichées | Ratio, nombre de combats, saisons et Tiers. |
+| Synergies et prefights | Affichés sur la carte avec le nombre de combats comptés où ils ont servi, le plus fréquent d'abord. Ni le ratio ni le tri n'en dépendent. Inconnus pour un import CSV. |
 | Détail | Pop-up avec le tableau de la knowledge base, filtré sur l'attaquant, le défenseur, le node, le format et l'alliance. Seuls les combats comptés y figurent. |
 | Saisons | Toutes, mais seulement dans le même format que la guerre en cours (normale ou Big Thing). Guerres hors saison et imports sans saison ignorés. |
 | Sans historique | Un champion qui n'a jamais affronté ce défenseur n'a pas de score et n'est pas suggéré. |
