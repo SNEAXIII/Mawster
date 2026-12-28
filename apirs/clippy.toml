@@ -1,0 +1,2 @@
+absolute-paths-max-segments = 2
+absolute-paths-allowed-crates = ["std", "core", "serde", "sqlx", "utoipa", "utoipa_axum", "axum", "http", "tokio", "regex"]

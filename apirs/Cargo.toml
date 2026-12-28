@@ -84,6 +84,8 @@ panic = "deny"
 todo = "deny"
 unimplemented = "deny"
 dbg_macro = "deny"
+# No `crate::a::b` path in the code: import it. Thresholds and exempt crates are in clippy.toml.
+absolute_paths = "deny"
 
 # --- deliberately off -------------------------------------------------------
 # A "# Errors" section on every Result would only repeat the error enum in prose.

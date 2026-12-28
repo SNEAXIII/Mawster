@@ -15,7 +15,7 @@ endif
 # Cargo installs tooling binaries (sqlx-cli, cargo-nextest, cargo-llvm-cov) here.
 export PATH := $(HOME)/.cargo/bin:$(PATH)
 
-.PHONY: help tools db db-stop migrate migration migrate-info migrate-revert db-drop db-reset prepare sqlx-check dev dev-debug test integ coverage coverage-html lint fmt check ci
+.PHONY: help tools db db-stop migrate migration migrate-info migrate-revert db-drop db-reset prepare sqlx-check dev dev-debug test integ coverage coverage-html lint imports fmt check ci
 .DEFAULT_GOAL := help
 
 # The instances come from the repo's compose-dev.yaml; `mawster_rs` keeps apirs off Alembic's `mawster`.
@@ -112,7 +112,20 @@ coverage: ## Per-file coverage table
 coverage-html: ## Same, as a browsable HTML report
 	DATABASE_URL="$(TEST_DB_URL)" cargo llvm-cov --workspace --html --open
 
-lint: ## Clippy, warnings are errors
+# The renames that resolve a real name clash; clippy has no lint against the others.
+ALLOWED_RENAMES := Json as (Body|AxumJson)|UsersQuery as VisionUsersQuery|Write as _
+
+imports: ## Fail on a renamed import or a crate:: path inside a string (clippy sees neither)
+	@find src -name '*.rs' -exec awk -v allowed='$(ALLOWED_RENAMES)' ' \
+		FNR == 1 { in_use = 0 } \
+		/^[ \t]*(pub(\([a-z]+\))? )?use / { in_use = 1 } \
+		{ line = $$0; gsub(allowed, "", line) } \
+		(in_use && line ~ / as /) || /"crate::/ { print FILENAME ":" FNR ": " $$0; bad = 1 } \
+		/;/ { in_use = 0 } \
+		END { exit bad }' {} + \
+		|| { echo "import the item under its own name, and import the module a serde path starts from"; exit 1; }
+
+lint: imports ## Import rules, then clippy with warnings as errors
 	DATABASE_URL="$(DB_URL)" cargo clippy --all-targets -- -D warnings
 
 fmt: ## Format the workspace
