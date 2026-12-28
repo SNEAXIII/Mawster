@@ -4,10 +4,10 @@ use crate::shared::openapi::{ErrorResponse, Tagged, ValidationErrorResponse};
 use utoipa_axum::routes;
 use utoipa_axum::router::OpenApiRouter;
 use axum::Json;
-use axum::extract::{FromRequestParts, RawPathParams, State};
+use axum::extract::{FromRequestParts, State};
 use axum::http::request::Parts;
 use http::StatusCode;
-use serde_json::json;
+use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::extractors::current_user_extractor::CurrentUser;
@@ -22,9 +22,16 @@ use crate::services::war_service::{
     WarCreateRequest, WarDefenseSummaryResponse, WarEndRequest, WarOpponentDeathsRequest, WarPlacementCreateRequest,
     WarPlacementResponse, WarResponse,
 };
-use crate::shared::error::{self, ApiError, ApiResult};
+use crate::shared::error::{ApiError, ApiResult};
 use crate::shared::extract::{Json as Body, Path, Query, battlegroup};
 use crate::state::AppState;
+
+/// Matched by name: the route's other parameters are ignored.
+#[derive(Deserialize)]
+struct WarPath {
+    alliance_id: Uuid,
+    war_id: Uuid,
+}
 
 /// `WarDep`: resolved with the other dependencies, so its 404 wins over a 422 on the path or body.
 pub struct WarDep(pub War);
@@ -33,16 +40,8 @@ impl FromRequestParts<AppState> for WarDep {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        let params = RawPathParams::from_request_parts(parts, state)
-            .await
-            .map_err(|e| error::unprocessable(e.body_text()))?;
-        let get = |name: &str| params.iter().find(|(k, _)| *k == name).and_then(|(_, v)| v.parse::<Uuid>().ok());
-        let (Some(alliance_id), Some(war_id)) = (get("alliance_id"), get("war_id")) else {
-            let mut errors = serde_json::Map::new();
-            errors.insert("war_id".into(), json!({ "type": "uuid_parsing", "message": "Input should be a valid UUID" }));
-            return Err(ApiError::Invalid(errors));
-        };
-        Ok(Self(war_service::get(&state.pool, war_id, alliance_id).await?))
+        let Path(path) = Path::<WarPath>::from_request_parts(parts, state).await?;
+        Ok(Self(war_service::get(&state.pool, path.war_id, path.alliance_id).await?))
     }
 }
 
