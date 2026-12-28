@@ -13,11 +13,11 @@ pub async fn public_tables(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<St
 }
 
 /// DELETE rather than TRUNCATE, FK triggers off for the transaction.
-pub async fn delete_all_rows(tx: &mut PgConnection, tables: &[String]) -> sqlx::Result<()> {
-    sqlx::query!("SET LOCAL session_replication_role = replica").execute(&mut *tx).await?;
+pub async fn delete_all_rows(transaction: &mut PgConnection, tables: &[String]) -> sqlx::Result<()> {
+    sqlx::query!("SET LOCAL session_replication_role = replica").execute(&mut *transaction).await?;
     for table in tables {
         let quoted = table.replace('"', "\"\"");
-        sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM \"{quoted}\""))).execute(&mut *tx).await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM \"{quoted}\""))).execute(&mut *transaction).await?;
     }
     Ok(())
 }
@@ -87,7 +87,7 @@ pub async fn first_champions(executor: impl PgExecutor<'_>, limit: i64) -> sqlx:
 }
 
 /// A dummy 7r3 roster entry to attack with.
-pub async fn insert_attacker(tx: &mut PgConnection, game_account_id: Uuid, champion_id: Uuid) -> sqlx::Result<Uuid> {
+pub async fn insert_attacker(transaction: &mut PgConnection, game_account_id: Uuid, champion_id: Uuid) -> sqlx::Result<Uuid> {
     let id = Uuid::now_v7();
     sqlx::query!(
         "INSERT INTO champion_user (id, game_account_id, champion_id, stars, rank, signature, ascension, attack_preference) \
@@ -96,7 +96,7 @@ pub async fn insert_attacker(tx: &mut PgConnection, game_account_id: Uuid, champ
         game_account_id,
         champion_id
     )
-    .execute(tx)
+    .execute(transaction)
     .await?;
     Ok(id)
 }

@@ -245,22 +245,22 @@ pub async fn resolve_reports(executor: impl PgExecutor<'_>, note_id: Uuid, statu
     Ok(())
 }
 
-pub async fn count_reports(executor: impl PgExecutor<'_>, q: &ReportsQuery) -> sqlx::Result<i64> {
+pub async fn count_reports(executor: impl PgExecutor<'_>, query: &ReportsQuery) -> sqlx::Result<i64> {
     sqlx::query_scalar!(
         r#"SELECT count(*) AS "value!" FROM note_report r JOIN war_fight_note n ON n.id = r.note_id JOIN alliance a ON a.id = n.alliance_id JOIN game_account g ON g.id = r.reporter_game_account_id WHERE ($1::notereportstatus IS NULL OR r.status = $1) AND ($2::uuid IS NULL OR n.alliance_id = $2)"#,
-        q.status,
-        q.alliance_id
+        query.status,
+        query.alliance_id
     ).fetch_one(executor).await
 }
 
-pub async fn reports_page(executor: impl PgExecutor<'_>, q: &ReportsQuery) -> sqlx::Result<Vec<NoteReportResponse>> {
+pub async fn reports_page(executor: impl PgExecutor<'_>, query: &ReportsQuery) -> sqlx::Result<Vec<NoteReportResponse>> {
     sqlx::query_as!(
         NoteReportResponse,
         r#"SELECT n.battlegroup, n.node_number, r.id, n.id AS note_id, n.alliance_id, a.name AS alliance_name, n.content AS note_content, (n.deleted_at IS NOT NULL) AS "note_deleted!", g.game_pseudo AS reporter_pseudo, r.reason, r.status, r.created_at FROM note_report r JOIN war_fight_note n ON n.id = r.note_id JOIN alliance a ON a.id = n.alliance_id JOIN game_account g ON g.id = r.reporter_game_account_id WHERE ($1::notereportstatus IS NULL OR r.status = $1) AND ($2::uuid IS NULL OR n.alliance_id = $2) ORDER BY r.created_at DESC OFFSET $3 LIMIT $4"#,
-        q.status,
-        q.alliance_id,
-        (q.page - 1) * q.size,
-        q.size
+        query.status,
+        query.alliance_id,
+        (query.page - 1) * query.size,
+        query.size
     ).fetch_all(executor).await
 }
 

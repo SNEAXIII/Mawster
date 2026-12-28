@@ -6,7 +6,7 @@ use uuid::Uuid;
 use validator::Validate;
 
 use crate::enums::game::{SeasonFormat, SeasonStatus};
-use crate::repositories::season_repository as repo;
+use crate::repositories::season_repository;
 use crate::shared::error::{ApiResult, conflict, forbidden, not_found};
 
 /// `WarFormatConfig`: the structural numbers of a season format.
@@ -94,7 +94,7 @@ const SEASON_CURRENT_EXISTS: &str =
 
 /// The single non-ended season (upcoming or active): source of the war format.
 pub async fn current<'e>(executor: impl PgExecutor<'e>) -> sqlx::Result<Option<Season>> {
-    repo::current(executor).await
+    season_repository::current(executor).await
 }
 
 pub async fn current_format<'e>(executor: impl PgExecutor<'e>) -> sqlx::Result<SeasonFormat> {
@@ -103,33 +103,33 @@ pub async fn current_format<'e>(executor: impl PgExecutor<'e>) -> sqlx::Result<S
 
 /// The live season (status active): scope of stats and ranking.
 pub async fn active<'e>(executor: impl PgExecutor<'e>) -> sqlx::Result<Option<Season>> {
-    repo::active(executor).await
+    season_repository::active(executor).await
 }
 
 pub async fn all(pool: &PgPool) -> sqlx::Result<Vec<Season>> {
-    repo::all(pool).await
+    season_repository::all(pool).await
 }
 
 pub async fn regular_seasons(pool: &PgPool) -> sqlx::Result<Vec<Season>> {
-    repo::regular(pool).await
+    season_repository::regular(pool).await
 }
 
 pub async fn by_number(pool: &PgPool, number: i32) -> ApiResult<Season> {
-    repo::by_number(pool, number).await?.ok_or_else(|| not_found(SEASON_NOT_FOUND))
+    season_repository::by_number(pool, number).await?.ok_or_else(|| not_found(SEASON_NOT_FOUND))
 }
 
 async fn get(pool: &PgPool, id: Uuid) -> ApiResult<Season> {
-    repo::find(pool, id).await?.ok_or_else(|| not_found(SEASON_NOT_FOUND))
+    season_repository::find(pool, id).await?.ok_or_else(|| not_found(SEASON_NOT_FOUND))
 }
 
 pub async fn create(pool: &PgPool, number: i32, format: SeasonFormat) -> ApiResult<Season> {
-    if repo::number_taken(pool, number).await? {
+    if season_repository::number_taken(pool, number).await? {
         return Err(conflict("A season with this number already exists"));
     }
     if current(pool).await?.is_some() {
         return Err(conflict(SEASON_CURRENT_EXISTS));
     }
-    Ok(repo::insert(pool, number, format).await?)
+    Ok(season_repository::insert(pool, number, format).await?)
 }
 
 pub async fn open(pool: &PgPool, id: Uuid) -> ApiResult<Season> {
@@ -137,7 +137,7 @@ pub async fn open(pool: &PgPool, id: Uuid) -> ApiResult<Season> {
     if current(pool).await?.is_some_and(|c| c.id != season.id) {
         return Err(conflict(SEASON_CURRENT_EXISTS));
     }
-    Ok(repo::set_status(pool, id, SeasonStatus::Active).await?)
+    Ok(season_repository::set_status(pool, id, SeasonStatus::Active).await?)
 }
 
 pub async fn revert(pool: &PgPool, id: Uuid) -> ApiResult<Season> {
@@ -148,24 +148,24 @@ pub async fn revert(pool: &PgPool, id: Uuid) -> ApiResult<Season> {
     if current(pool).await?.is_some() {
         return Err(conflict(SEASON_CURRENT_EXISTS));
     }
-    Ok(repo::set_status(pool, id, SeasonStatus::Upcoming).await?)
+    Ok(season_repository::set_status(pool, id, SeasonStatus::Upcoming).await?)
 }
 
 pub async fn close(pool: &PgPool, id: Uuid) -> ApiResult<Season> {
     get(pool, id).await?;
-    Ok(repo::set_status(pool, id, SeasonStatus::Ended).await?)
+    Ok(season_repository::set_status(pool, id, SeasonStatus::Ended).await?)
 }
 
 pub async fn saga_roles(pool: &PgPool, season_id: Uuid) -> sqlx::Result<Vec<SagaRoleResponse>> {
-    repo::saga_roles(pool, season_id).await
+    season_repository::saga_roles(pool, season_id).await
 }
 
 /// No existence check on the season or the champion: a dangling id is a 500, as in Python.
 pub async fn upsert_saga_role(pool: &PgPool, season_id: Uuid, champion_id: Uuid, body: &SagaRoleUpsertRequest) -> ApiResult<SagaRoleResponse> {
-    Ok(repo::upsert_saga_role(pool, season_id, champion_id, body.is_saga_attacker, body.is_saga_defender).await?)
+    Ok(season_repository::upsert_saga_role(pool, season_id, champion_id, body.is_saga_attacker, body.is_saga_defender).await?)
 }
 
 /// `FightRecordService.assert_user_in_alliance`: a member (any account) or a visitor.
-pub async fn assert_user_in_alliance(pool: &PgPool, user_id: Uuid) -> ApiResult<()> {
-    if repo::user_in_some_alliance(pool, user_id).await? { Ok(()) } else { Err(forbidden("User must belong to or visit an alliance")) }
+pub async fn guard_user_in_alliance(pool: &PgPool, user_id: Uuid) -> ApiResult<()> {
+    if season_repository::user_in_some_alliance(pool, user_id).await? { Ok(()) } else { Err(forbidden("User must belong to or visit an alliance")) }
 }

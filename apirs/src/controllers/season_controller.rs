@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::controllers::champion_controller::audit;
 use crate::extractors::admin_extractor::AdminUser;
 use crate::extractors::current_user_extractor::CurrentUser;
-use crate::services::season_service::{self as service, SagaRoleResponse, SagaRoleUpsertRequest, SeasonCreateRequest, SeasonResponse};
+use crate::services::season_service::{self, SagaRoleResponse, SagaRoleUpsertRequest, SeasonCreateRequest, SeasonResponse};
 use crate::shared::audit::{Audit, Dto, NoBody};
 use crate::shared::error::ApiResult;
 use crate::shared::extract::{Json as Body, Path};
@@ -19,15 +19,15 @@ use crate::state::AppState;
 
 const TAG: &str = "Seasons";
 
-pub fn router(a: &Audit) -> OpenApiRouter<AppState> {
+pub fn router(audit_log: &Audit) -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(create).map(|r| audit::<Dto<SeasonCreateRequest>>(a, r)))
-        .routes(routes!(list).map(|r| audit::<NoBody>(a, r)))
-        .routes(routes!(open).map(|r| audit::<NoBody>(a, r)))
-        .routes(routes!(revert).map(|r| audit::<NoBody>(a, r)))
-        .routes(routes!(close).map(|r| audit::<NoBody>(a, r)))
-        .routes(routes!(saga).map(|r| audit::<NoBody>(a, r)))
-        .routes(routes!(upsert_saga).map(|r| audit::<Dto<SagaRoleUpsertRequest>>(a, r)))
+        .routes(routes!(create).map(|r| audit::<Dto<SeasonCreateRequest>>(audit_log, r)))
+        .routes(routes!(list).map(|r| audit::<NoBody>(audit_log, r)))
+        .routes(routes!(open).map(|r| audit::<NoBody>(audit_log, r)))
+        .routes(routes!(revert).map(|r| audit::<NoBody>(audit_log, r)))
+        .routes(routes!(close).map(|r| audit::<NoBody>(audit_log, r)))
+        .routes(routes!(saga).map(|r| audit::<NoBody>(audit_log, r)))
+        .routes(routes!(upsert_saga).map(|r| audit::<Dto<SagaRoleUpsertRequest>>(audit_log, r)))
         .routes(routes!(list_public))
         .routes(routes!(current))
         .tagged(TAG)
@@ -45,8 +45,8 @@ pub fn router(a: &Audit) -> OpenApiRouter<AppState> {
         (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
-async fn create(_admin: AdminUser, State(s): State<AppState>, Body(body): Body<SeasonCreateRequest>) -> ApiResult<(StatusCode, Json<SeasonResponse>)> {
-    Ok((StatusCode::CREATED, Json(service::create(&s.pool, body.number, body.format).await?.into())))
+async fn create(_admin: AdminUser, State(state): State<AppState>, Body(body): Body<SeasonCreateRequest>) -> ApiResult<(StatusCode, Json<SeasonResponse>)> {
+    Ok((StatusCode::CREATED, Json(season_service::create(&state.pool, body.number, body.format).await?.into())))
 }
 
 #[utoipa::path(
@@ -58,15 +58,14 @@ async fn create(_admin: AdminUser, State(s): State<AppState>, Body(body): Body<S
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
-async fn list(_admin: AdminUser, State(s): State<AppState>) -> ApiResult<Json<Vec<SeasonResponse>>> {
-    Ok(Json(service::all(&s.pool).await?.into_iter().map(Into::into).collect()))
+async fn list(_admin: AdminUser, State(state): State<AppState>) -> ApiResult<Json<Vec<SeasonResponse>>> {
+    Ok(Json(season_service::all(&state.pool).await?.into_iter().map(Into::into).collect()))
 }
 
 /// Make the season the active one.
 #[utoipa::path(
     patch,
     path = "/admin/seasons/{season_id}/open",
-    params(("season_id" = Uuid, Path)),
     responses(
         (status = 200, description = "Season opened", body = SeasonResponse),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -75,15 +74,14 @@ async fn list(_admin: AdminUser, State(s): State<AppState>) -> ApiResult<Json<Ve
         (status = 409, description = "Another season is current", body = ErrorResponse),
     ),
 )]
-async fn open(_admin: AdminUser, State(s): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<SeasonResponse>> {
-    Ok(Json(service::open(&s.pool, id).await?.into()))
+async fn open(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<SeasonResponse>> {
+    Ok(Json(season_service::open(&state.pool, id).await?.into()))
 }
 
 /// Move a closed season back to pre-season.
 #[utoipa::path(
     patch,
     path = "/admin/seasons/{season_id}/revert",
-    params(("season_id" = Uuid, Path)),
     responses(
         (status = 200, description = "Season reverted", body = SeasonResponse),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -92,14 +90,13 @@ async fn open(_admin: AdminUser, State(s): State<AppState>, Path(id): Path<Uuid>
         (status = 409, description = "Season not closed, or another season is current", body = ErrorResponse),
     ),
 )]
-async fn revert(_admin: AdminUser, State(s): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<SeasonResponse>> {
-    Ok(Json(service::revert(&s.pool, id).await?.into()))
+async fn revert(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<SeasonResponse>> {
+    Ok(Json(season_service::revert(&state.pool, id).await?.into()))
 }
 
 #[utoipa::path(
     patch,
     path = "/admin/seasons/{season_id}/close",
-    params(("season_id" = Uuid, Path)),
     responses(
         (status = 200, description = "Season closed", body = SeasonResponse),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -107,30 +104,28 @@ async fn revert(_admin: AdminUser, State(s): State<AppState>, Path(id): Path<Uui
         (status = 404, description = "Unknown season", body = ErrorResponse),
     ),
 )]
-async fn close(_admin: AdminUser, State(s): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<SeasonResponse>> {
-    Ok(Json(service::close(&s.pool, id).await?.into()))
+async fn close(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<SeasonResponse>> {
+    Ok(Json(season_service::close(&state.pool, id).await?.into()))
 }
 
 /// Saga roles set for the season.
 #[utoipa::path(
     get,
     path = "/admin/seasons/{season_id}/saga",
-    params(("season_id" = Uuid, Path)),
     responses(
         (status = 200, description = "Saga roles", body = Vec<SagaRoleResponse>),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
-async fn saga(_admin: AdminUser, State(s): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<Vec<SagaRoleResponse>>> {
-    Ok(Json(service::saga_roles(&s.pool, id).await?))
+async fn saga(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<Vec<SagaRoleResponse>>> {
+    Ok(Json(season_service::saga_roles(&state.pool, id).await?))
 }
 
 /// Set a champion's saga roles; an unknown season or champion is a 500, as in Python.
 #[utoipa::path(
     put,
     path = "/admin/seasons/{season_id}/saga/{champion_id}",
-    params(("season_id" = Uuid, Path), ("champion_id" = Uuid, Path)),
     request_body = SagaRoleUpsertRequest,
     responses(
         (status = 200, description = "Saga role", body = SagaRoleResponse),
@@ -141,11 +136,11 @@ async fn saga(_admin: AdminUser, State(s): State<AppState>, Path(id): Path<Uuid>
 )]
 async fn upsert_saga(
     _admin: AdminUser,
-    State(s): State<AppState>,
+    State(state): State<AppState>,
     Path((season_id, champion_id)): Path<(Uuid, Uuid)>,
     Body(body): Body<SagaRoleUpsertRequest>,
 ) -> ApiResult<Json<SagaRoleResponse>> {
-    Ok(Json(service::upsert_saga_role(&s.pool, season_id, champion_id, &body).await?))
+    Ok(Json(season_service::upsert_saga_role(&state.pool, season_id, champion_id, &body).await?))
 }
 
 /// Every season, for members and visitors of an alliance.
@@ -158,9 +153,9 @@ async fn upsert_saga(
         (status = 403, description = "Caller is in no alliance", body = ErrorResponse),
     ),
 )]
-async fn list_public(CurrentUser(user): CurrentUser, State(s): State<AppState>) -> ApiResult<Json<Vec<SeasonResponse>>> {
-    service::assert_user_in_alliance(&s.pool, user.id).await?;
-    Ok(Json(service::all(&s.pool).await?.into_iter().map(Into::into).collect()))
+async fn list_public(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> ApiResult<Json<Vec<SeasonResponse>>> {
+    season_service::guard_user_in_alliance(&state.pool, user.id).await?;
+    Ok(Json(season_service::all(&state.pool).await?.into_iter().map(Into::into).collect()))
 }
 
 #[utoipa::path(
@@ -171,6 +166,6 @@ async fn list_public(CurrentUser(user): CurrentUser, State(s): State<AppState>) 
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
     ),
 )]
-async fn current(_user: CurrentUser, State(s): State<AppState>) -> ApiResult<Json<Option<SeasonResponse>>> {
-    Ok(Json(service::current(&s.pool).await?.map(Into::into)))
+async fn current(_user: CurrentUser, State(state): State<AppState>) -> ApiResult<Json<Option<SeasonResponse>>> {
+    Ok(Json(season_service::current(&state.pool).await?.map(Into::into)))
 }

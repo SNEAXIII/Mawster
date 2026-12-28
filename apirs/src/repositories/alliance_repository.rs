@@ -223,52 +223,52 @@ pub async fn members_besides(executor: impl PgExecutor<'_>, alliance_id: Uuid, a
 }
 
 /// Soft delete: members leave, ranks, visitors and pending invitations go.
-pub async fn soft_delete(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<()> {
+pub async fn soft_delete(transaction: &mut PgConnection, id: Uuid) -> sqlx::Result<()> {
     sqlx::query!("UPDATE game_account SET alliance_id = NULL, alliance_group = NULL WHERE alliance_id = $1", id)
-        .execute(&mut *tx)
+        .execute(&mut *transaction)
         .await?;
-    sqlx::query!("DELETE FROM alliance_officer WHERE alliance_id = $1", id).execute(&mut *tx).await?;
-    sqlx::query!("DELETE FROM alliance_strategist WHERE alliance_id = $1", id).execute(&mut *tx).await?;
+    sqlx::query!("DELETE FROM alliance_officer WHERE alliance_id = $1", id).execute(&mut *transaction).await?;
+    sqlx::query!("DELETE FROM alliance_strategist WHERE alliance_id = $1", id).execute(&mut *transaction).await?;
     // Visitors are not members: an "owner only" alliance can still have some.
-    sqlx::query!("DELETE FROM alliance_visitor WHERE alliance_id = $1", id).execute(&mut *tx).await?;
+    sqlx::query!("DELETE FROM alliance_visitor WHERE alliance_id = $1", id).execute(&mut *transaction).await?;
     sqlx::query!("UPDATE alliance_invitation SET status = 'DECLINED', responded_at = now() WHERE alliance_id = $1 AND status = 'PENDING'", id)
-        .execute(&mut *tx)
+        .execute(&mut *transaction)
         .await?;
-    sqlx::query!("UPDATE alliance SET deleted_at = now() WHERE id = $1", id).execute(&mut *tx).await?;
+    sqlx::query!("UPDATE alliance SET deleted_at = now() WHERE id = $1", id).execute(&mut *transaction).await?;
     Ok(())
 }
 
 /// Lock the alliance row until the transaction ends, then count its members.
-pub async fn lock_and_count_members(tx: &mut PgConnection, alliance_id: Uuid) -> sqlx::Result<i64> {
-    sqlx::query_scalar!("SELECT id FROM alliance WHERE id = $1 FOR UPDATE", alliance_id).fetch_optional(&mut *tx).await?;
-    sqlx::query_scalar!(r#"SELECT count(id) AS "value!" FROM game_account WHERE alliance_id = $1"#, alliance_id).fetch_one(&mut *tx).await
+pub async fn lock_and_count_members(transaction: &mut PgConnection, alliance_id: Uuid) -> sqlx::Result<i64> {
+    sqlx::query_scalar!("SELECT id FROM alliance WHERE id = $1 FOR UPDATE", alliance_id).fetch_optional(&mut *transaction).await?;
+    sqlx::query_scalar!(r#"SELECT count(id) AS "value!" FROM game_account WHERE alliance_id = $1"#, alliance_id).fetch_one(&mut *transaction).await
 }
 
 /// Champions stay on the defense plans; only the player leaves them.
-pub async fn release_member(tx: &mut PgConnection, alliance_id: Uuid, game_account_id: Uuid) -> sqlx::Result<()> {
+pub async fn release_member(transaction: &mut PgConnection, alliance_id: Uuid, game_account_id: Uuid) -> sqlx::Result<()> {
     sqlx::query!(
         "UPDATE defense_plan_node n SET champion_user_id = NULL FROM defense_plan p, champion_user cu \
          WHERE p.id = n.plan_id AND cu.id = n.champion_user_id AND p.alliance_id = $1 AND cu.game_account_id = $2",
         alliance_id,
         game_account_id
     )
-    .execute(&mut *tx)
+    .execute(&mut *transaction)
     .await?;
     Ok(())
 }
 
 /// The account's officer and strategist rows in the alliance.
-pub async fn drop_ranks(tx: &mut PgConnection, alliance_id: Uuid, game_account_id: Uuid) -> sqlx::Result<()> {
+pub async fn drop_ranks(transaction: &mut PgConnection, alliance_id: Uuid, game_account_id: Uuid) -> sqlx::Result<()> {
     sqlx::query!(
         "DELETE FROM alliance_officer WHERE alliance_id = $1 AND game_account_id = $2",
         alliance_id,
         game_account_id
-    ).execute(&mut *tx).await?;
+    ).execute(&mut *transaction).await?;
     sqlx::query!(
         "DELETE FROM alliance_strategist WHERE alliance_id = $1 AND game_account_id = $2",
         alliance_id,
         game_account_id
-    ).execute(&mut *tx).await?;
+    ).execute(&mut *transaction).await?;
     Ok(())
 }
 
@@ -355,14 +355,14 @@ pub async fn officer_row(executor: impl PgExecutor<'_>, alliance_id: Uuid, game_
 }
 
 /// The officer becomes the owner; the former owner takes an officer row.
-pub async fn swap_owner(tx: &mut PgConnection, alliance_id: Uuid, officer_row: Uuid, former: Uuid, new_owner: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("DELETE FROM alliance_officer WHERE id = $1", officer_row).execute(&mut *tx).await?;
-    insert_officer(&mut *tx, alliance_id, former).await?;
+pub async fn swap_owner(transaction: &mut PgConnection, alliance_id: Uuid, officer_row: Uuid, former: Uuid, new_owner: Uuid) -> sqlx::Result<()> {
+    sqlx::query!("DELETE FROM alliance_officer WHERE id = $1", officer_row).execute(&mut *transaction).await?;
+    insert_officer(&mut *transaction, alliance_id, former).await?;
     sqlx::query!(
         "UPDATE alliance SET owner_id = $2 WHERE id = $1",
         alliance_id,
         new_owner
-    ).execute(&mut *tx).await?;
+    ).execute(&mut *transaction).await?;
     Ok(())
 }
 

@@ -6,12 +6,12 @@ use uuid::Uuid;
 use validator::Validate;
 
 use crate::enums::game::FightStatus;
-use crate::repositories::{game_account_repository, statistic_repository as repo};
+use crate::repositories::{game_account_repository, statistic_repository};
 use crate::services::statistic_service::{ChampionUsage, PERSPECTIVE_RE, attacker};
 use crate::shared::error::{ApiResult, not_found};
 
 /// Only the owner sees an account's stats (deleted accounts included, as Python's `session.get`).
-async fn assert_can_view(pool: &PgPool, user_id: Uuid, game_account_id: Uuid) -> ApiResult<()> {
+async fn guard_can_view(pool: &PgPool, user_id: Uuid, game_account_id: Uuid) -> ApiResult<()> {
     let owner = game_account_repository::owner_of(pool, game_account_id).await?;
     if owner != Some(user_id) {
         return Err(not_found("Game account not found"));
@@ -23,8 +23,8 @@ pub use crate::dto::statistic_dto::PlayerSeasonOption;
 
 /// Seasons the account fought in, newest first.
 pub async fn seasons(pool: &PgPool, user_id: Uuid, game_account_id: Uuid) -> ApiResult<Vec<PlayerSeasonOption>> {
-    assert_can_view(pool, user_id, game_account_id).await?;
-    Ok(repo::seasons_of_account(pool, game_account_id).await?)
+    guard_can_view(pool, user_id, game_account_id).await?;
+    Ok(statistic_repository::seasons_of_account(pool, game_account_id).await?)
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
@@ -66,11 +66,11 @@ pub struct PlayerStatsResponse {
 }
 
 pub async fn stats(pool: &PgPool, user_id: Uuid, game_account_id: Uuid, season_id: Option<Uuid>) -> ApiResult<PlayerStatsResponse> {
-    assert_can_view(pool, user_id, game_account_id).await?;
-    let card = repo::player_card(pool, game_account_id, season_id).await?;
-    let assists = repo::player_assists(pool, game_account_id, season_id).await?;
-    let evolution = repo::player_evolution(pool, game_account_id, season_id).await?;
-    let alliances = repo::player_alliances(pool, game_account_id, season_id).await?;
+    guard_can_view(pool, user_id, game_account_id).await?;
+    let card = statistic_repository::player_card(pool, game_account_id, season_id).await?;
+    let assists = statistic_repository::player_assists(pool, game_account_id, season_id).await?;
+    let evolution = statistic_repository::player_evolution(pool, game_account_id, season_id).await?;
+    let alliances = statistic_repository::player_alliances(pool, game_account_id, season_id).await?;
     Ok(PlayerStatsResponse {
         card: PlayerStatsCardResponse {
             ratio: card.3.unwrap_or(100.0),
@@ -91,7 +91,7 @@ pub async fn stats(pool: &PgPool, user_id: Uuid, game_account_id: Uuid, season_i
 
 /// Latest fights in a row without a KO, across every season; an assist counts only when it took a KO.
 async fn win_streak(pool: &PgPool, game_account_id: Uuid) -> sqlx::Result<i64> {
-    let rows = repo::streak_fights(pool, game_account_id).await?;
+    let rows = statistic_repository::streak_fights(pool, game_account_id).await?;
     let mut streak = 0;
     for (ko, status) in rows {
         if ko > 0 || status == FightStatus::NotDone {
@@ -112,7 +112,7 @@ pub struct PlayerUsageQuery {
     pub perspective: String,
 }
 
-pub async fn champion_usage(pool: &PgPool, user_id: Uuid, game_account_id: Uuid, q: &PlayerUsageQuery) -> ApiResult<Vec<ChampionUsage>> {
-    assert_can_view(pool, user_id, game_account_id).await?;
-    Ok(repo::player_champion_usage(pool, game_account_id, q.season_id, q.deathless, &q.perspective).await?)
+pub async fn champion_usage(pool: &PgPool, user_id: Uuid, game_account_id: Uuid, query: &PlayerUsageQuery) -> ApiResult<Vec<ChampionUsage>> {
+    guard_can_view(pool, user_id, game_account_id).await?;
+    Ok(statistic_repository::player_champion_usage(pool, game_account_id, query.season_id, query.deathless, &query.perspective).await?)
 }

@@ -13,7 +13,7 @@ use validator::Validate;
 use crate::controllers::champion_controller::audit;
 use crate::extractors::admin_extractor::AdminUser;
 use crate::extractors::current_user_extractor::CurrentUser;
-use crate::services::ascension_service::{self as service, AscensionRequestResponse};
+use crate::services::ascension_service::{self, AscensionRequestResponse};
 use crate::shared::audit::{Audit, NoBody};
 use crate::shared::error::ApiResult;
 use crate::shared::extract::{self, Path};
@@ -26,13 +26,13 @@ pub struct AscensionRequestCreate {
 
 const TAG: &str = "Ascension";
 
-pub fn router(a: &Audit) -> OpenApiRouter<AppState> {
+pub fn router(audit_log: &Audit) -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(champion_ids))
         .routes(routes!(create))
-        .routes(routes!(pending).map(|r| audit::<NoBody>(a, r)))
-        .routes(routes!(accept).map(|r| audit::<NoBody>(a, r)))
-        .routes(routes!(refuse).map(|r| audit::<NoBody>(a, r)))
+        .routes(routes!(pending).map(|r| audit::<NoBody>(audit_log, r)))
+        .routes(routes!(accept).map(|r| audit::<NoBody>(audit_log, r)))
+        .routes(routes!(refuse).map(|r| audit::<NoBody>(audit_log, r)))
         .tagged(TAG)
 }
 
@@ -46,7 +46,7 @@ pub fn router(a: &Audit) -> OpenApiRouter<AppState> {
     ),
 )]
 async fn champion_ids(_user: CurrentUser, State(state): State<AppState>) -> ApiResult<Json<Vec<Uuid>>> {
-    Ok(Json(service::requested_champion_ids(&state.pool).await?))
+    Ok(Json(ascension_service::requested_champion_ids(&state.pool).await?))
 }
 
 /// Ask the admins to make a champion ascendable.
@@ -67,7 +67,7 @@ async fn create(
     State(state): State<AppState>,
     extract::Json(body): extract::Json<AscensionRequestCreate>,
 ) -> ApiResult<StatusCode> {
-    service::create(&state.pool, body.champion_id, user.id).await?;
+    ascension_service::create(&state.pool, body.champion_id, user.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -81,14 +81,13 @@ async fn create(
     ),
 )]
 async fn pending(_admin: AdminUser, State(state): State<AppState>) -> ApiResult<Json<Vec<AscensionRequestResponse>>> {
-    Ok(Json(service::pending(&state.pool).await?))
+    Ok(Json(ascension_service::pending(&state.pool).await?))
 }
 
 /// Make the champion ascendable and close its requests.
 #[utoipa::path(
     post,
     path = "/admin/ascension-requests/{request_id}/accept",
-    params(("request_id" = Uuid, Path)),
     responses(
         (status = 204, description = "Accepted"),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -97,7 +96,7 @@ async fn pending(_admin: AdminUser, State(state): State<AppState>) -> ApiResult<
     ),
 )]
 async fn accept(_admin: AdminUser, State(state): State<AppState>, Path(request_id): Path<Uuid>) -> ApiResult<StatusCode> {
-    service::accept(&state.pool, request_id).await?;
+    ascension_service::accept(&state.pool, request_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -105,7 +104,6 @@ async fn accept(_admin: AdminUser, State(state): State<AppState>, Path(request_i
 #[utoipa::path(
     delete,
     path = "/admin/ascension-requests/{request_id}",
-    params(("request_id" = Uuid, Path)),
     responses(
         (status = 204, description = "Refused"),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -114,6 +112,6 @@ async fn accept(_admin: AdminUser, State(state): State<AppState>, Path(request_i
     ),
 )]
 async fn refuse(_admin: AdminUser, State(state): State<AppState>, Path(request_id): Path<Uuid>) -> ApiResult<StatusCode> {
-    service::refuse(&state.pool, request_id).await?;
+    ascension_service::refuse(&state.pool, request_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

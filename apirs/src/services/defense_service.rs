@@ -13,7 +13,7 @@ use validator::Validate;
 
 use crate::dto::alliance_dto::trimmed;
 use crate::enums::game::{AttackPreference, SeasonFormat, rarity};
-use crate::repositories::{alliance_repository, defense_repository as repo};
+use crate::repositories::{alliance_repository, defense_repository};
 use crate::services::roster_service;
 use crate::services::season_service::for_format;
 use crate::shared::error::{ApiError, ApiResult, bad_request, conflict, not_found};
@@ -107,16 +107,16 @@ pub struct NodeQuery {
 
 
 pub async fn get_plan(pool: &PgPool, alliance_id: Uuid, plan_id: Uuid) -> ApiResult<Plan> {
-    let mut plan = repo::find_plan(pool, alliance_id, plan_id)
+    let mut plan = defense_repository::find_plan(pool, alliance_id, plan_id)
     .await?
     .ok_or_else(|| not_found("Defense plan not found"))?;
-    plan.nodes = repo::plan_nodes(pool, &[plan.id]).await?.remove(&plan.id).unwrap_or_default();
+    plan.nodes = defense_repository::plan_nodes(pool, &[plan.id]).await?.remove(&plan.id).unwrap_or_default();
     Ok(plan)
 }
 
 pub async fn list_plans(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, format: SeasonFormat) -> sqlx::Result<Vec<Plan>> {
-    let mut plans = repo::plans(pool, alliance_id, battlegroup, format).await?;
-    let mut nodes = repo::plan_nodes(pool, &plans.iter().map(|p| p.id).collect::<Vec<_>>()).await?;
+    let mut plans = defense_repository::plans(pool, alliance_id, battlegroup, format).await?;
+    let mut nodes = defense_repository::plan_nodes(pool, &plans.iter().map(|p| p.id).collect::<Vec<_>>()).await?;
     for plan in &mut plans {
         plan.nodes = nodes.remove(&plan.id).unwrap_or_default();
     }
@@ -124,7 +124,7 @@ pub async fn list_plans(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, form
 }
 
 pub async fn active_plan(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, format: SeasonFormat) -> ApiResult<Option<Plan>> {
-    let id = repo::active_plan_id(pool, alliance_id, battlegroup, format).await?;
+    let id = defense_repository::active_plan_id(pool, alliance_id, battlegroup, format).await?;
     match id {
         Some(id) => Ok(Some(get_plan(pool, alliance_id, id).await?)),
         None => Ok(None),
@@ -132,12 +132,12 @@ pub async fn active_plan(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, for
 }
 
 async fn active_plan_ids(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, format: SeasonFormat) -> sqlx::Result<HashSet<Uuid>> {
-    repo::active_plan_ids(pool, alliance_id, battlegroup, format).await
+    defense_repository::active_plan_ids(pool, alliance_id, battlegroup, format).await
 }
 
 /// The alliance members in a battlegroup, heap order.
 pub async fn bg_members(pool: &PgPool, alliance_id: Uuid, battlegroup: i32) -> sqlx::Result<Vec<AccountPseudo>> {
-    repo::bg_members(pool, alliance_id, battlegroup).await
+    defense_repository::bg_members(pool, alliance_id, battlegroup).await
 }
 
 fn held(plan: Option<&Plan>, skip_node: Option<i32>) -> HashMap<Uuid, i64> {
@@ -190,13 +190,13 @@ pub struct DefenseChampion {
 }
 
 impl From<&ChampionFields> for DefenseChampion {
-    fn from(c: &ChampionFields) -> Self {
+    fn from(champion: &ChampionFields) -> Self {
         Self {
-            champion_id: c.champion_id,
-            champion_name: c.champion_name.clone(),
-            champion_alias: c.champion_alias.clone(),
-            champion_class: c.champion_class.clone(),
-            champion_image_url: c.champion_image_url.clone(),
+            champion_id: champion.champion_id,
+            champion_name: champion.champion_name.clone(),
+            champion_alias: champion.champion_alias.clone(),
+            champion_class: champion.champion_class.clone(),
+            champion_image_url: champion.champion_image_url.clone(),
         }
     }
 }
@@ -283,12 +283,12 @@ pub async fn plan_response(pool: &PgPool, plan: &Plan) -> ApiResult<DefensePlanR
     let nodes = nodes
         .into_iter()
         .map(|n| {
-            let (a, d) = saga.get(&n.champion.champion_id).copied().unwrap_or_default();
+            let (is_saga_attacker, is_saga_defender) = saga.get(&n.champion.champion_id).copied().unwrap_or_default();
             let has_player = n.cu_game_account_id.is_some();
             DefensePlanNodeResponse {
                 champion: (&n.champion).into(),
-                is_saga_attacker: a,
-                is_saga_defender: d,
+                is_saga_attacker,
+                is_saga_defender,
                 id: n.id,
                 battlegroup: plan.battlegroup,
                 node_number: n.node_number,
@@ -333,10 +333,10 @@ pub async fn plan_list_response(pool: &PgPool, alliance_id: Uuid, battlegroup: i
 
 
 pub async fn get_template(pool: &PgPool, alliance_id: Uuid, id: Uuid) -> ApiResult<Template> {
-    let mut template = repo::find_template(pool, alliance_id, id)
+    let mut template = defense_repository::find_template(pool, alliance_id, id)
     .await?
     .ok_or_else(|| not_found("Defense template not found"))?;
-    template.nodes = repo::template_nodes(pool, &[id]).await?.remove(&id).unwrap_or_default();
+    template.nodes = defense_repository::template_nodes(pool, &[id]).await?.remove(&id).unwrap_or_default();
     Ok(template)
 }
 
@@ -370,16 +370,16 @@ pub struct DefenseTemplateListResponse {
     pub quota: Quota,
 }
 
-fn template_summary(t: &Template) -> DefenseTemplateSummary {
-    DefenseTemplateSummary { id: t.id, name: t.name.clone(), format: t.format, filled_nodes: t.nodes.len(), created_at: t.created_at }
+fn template_summary(template: &Template) -> DefenseTemplateSummary {
+    DefenseTemplateSummary { id: template.id, name: template.name.clone(), format: template.format, filled_nodes: template.nodes.len(), created_at: template.created_at }
 }
 
-pub fn template_response(t: &Template) -> DefenseTemplateResponse {
-    let mut nodes: Vec<&TemplateNode> = t.nodes.iter().collect();
+pub fn template_response(template: &Template) -> DefenseTemplateResponse {
+    let mut nodes: Vec<&TemplateNode> = template.nodes.iter().collect();
     nodes.sort_by_key(|n| n.node_number);
     DefenseTemplateResponse {
-        summary: template_summary(t),
-        node_count: for_format(t.format).node_count,
+        summary: template_summary(template),
+        node_count: for_format(template.format).node_count,
         nodes: nodes
             .into_iter()
             .map(|n| DefenseTemplateNodeResponse { champion: (&n.champion).into(), node_number: n.node_number })
@@ -388,10 +388,10 @@ pub fn template_response(t: &Template) -> DefenseTemplateResponse {
 }
 
 pub async fn template_list_response(pool: &PgPool, alliance_id: Uuid, format: SeasonFormat) -> ApiResult<DefenseTemplateListResponse> {
-    let mut templates = repo::templates(pool, alliance_id, format).await?;
-    let mut nodes = repo::template_nodes(pool, &templates.iter().map(|t| t.id).collect::<Vec<_>>()).await?;
-    for t in &mut templates {
-        t.nodes = nodes.remove(&t.id).unwrap_or_default();
+    let mut templates = defense_repository::templates(pool, alliance_id, format).await?;
+    let mut nodes = defense_repository::template_nodes(pool, &templates.iter().map(|t| t.id).collect::<Vec<_>>()).await?;
+    for template in &mut templates {
+        template.nodes = nodes.remove(&template.id).unwrap_or_default();
     }
     Ok(DefenseTemplateListResponse {
         templates: templates.iter().map(template_summary).collect(),
@@ -419,39 +419,39 @@ pub async fn create_template(pool: &PgPool, alliance_id: Uuid, name: &str, forma
 }
 
 async fn create_template_with_nodes(pool: &PgPool, alliance_id: Uuid, name: &str, format: SeasonFormat, nodes: &[(i32, Uuid)]) -> ApiResult<Template> {
-    let used = repo::template_count(pool, alliance_id, format).await?;
+    let used = defense_repository::template_count(pool, alliance_id, format).await?;
     if used >= MAX_TEMPLATES_PER_FORMAT {
         return Err(conflict(format!("This format already holds {MAX_TEMPLATES_PER_FORMAT} templates")));
     }
     template_name_free(pool, alliance_id, format, name).await?;
     let id = Uuid::now_v7();
-    let mut tx = pool.begin().await?;
-    repo::insert_template(&mut *tx, id, alliance_id, format, name).await?;
+    let mut transaction = pool.begin().await?;
+    defense_repository::insert_template(&mut *transaction, id, alliance_id, format, name).await?;
     for (node_number, champion_id) in nodes {
-        repo::insert_template_node(&mut *tx, id, *node_number, *champion_id).await?;
+        defense_repository::insert_template_node(&mut *transaction, id, *node_number, *champion_id).await?;
     }
-    tx.commit().await?;
+    transaction.commit().await?;
     get_template(pool, alliance_id, id).await
 }
 
 async fn template_name_free(pool: &PgPool, alliance_id: Uuid, format: SeasonFormat, name: &str) -> ApiResult<()> {
-    let taken = repo::template_name_count(pool, alliance_id, format, name).await?;
+    let taken = defense_repository::template_name_count(pool, alliance_id, format, name).await?;
     if taken > 0 {
         return Err(conflict("A template with this name already exists for this format"));
     }
     Ok(())
 }
 
-pub async fn rename_template(pool: &PgPool, t: &Template, name: &str) -> ApiResult<Template> {
-    if name != t.name {
-        template_name_free(pool, t.alliance_id, t.format, name).await?;
+pub async fn rename_template(pool: &PgPool, template: &Template, name: &str) -> ApiResult<Template> {
+    if name != template.name {
+        template_name_free(pool, template.alliance_id, template.format, name).await?;
     }
-    repo::rename_template(pool, t.id, name).await?;
-    get_template(pool, t.alliance_id, t.id).await
+    defense_repository::rename_template(pool, template.id, name).await?;
+    get_template(pool, template.alliance_id, template.id).await
 }
 
 pub async fn delete_template(pool: &PgPool, id: Uuid) -> ApiResult<()> {
-    repo::delete_template(pool, id).await?;
+    defense_repository::delete_template(pool, id).await?;
     Ok(())
 }
 
@@ -469,7 +469,7 @@ fn node_on_map(format: SeasonFormat, node_number: i32) -> ApiResult<()> {
 
 async fn champion_exists(pool: &PgPool, champion_id: Option<Uuid>) -> ApiResult<Uuid> {
     if let Some(id) = champion_id {
-        let exists = repo::champion_exists(pool, id).await?;
+        let exists = defense_repository::champion_exists(pool, id).await?;
         if exists {
             return Ok(id);
         }
@@ -484,16 +484,16 @@ fn champion_free<'a>(mut nodes: impl Iterator<Item = (i32, &'a Uuid)>, champion_
     Ok(())
 }
 
-pub async fn set_template_node(pool: &PgPool, t: &Template, node_number: i32, champion_id: Uuid) -> ApiResult<Template> {
-    node_on_map(t.format, node_number)?;
+pub async fn set_template_node(pool: &PgPool, template: &Template, node_number: i32, champion_id: Uuid) -> ApiResult<Template> {
+    node_on_map(template.format, node_number)?;
     champion_exists(pool, Some(champion_id)).await?;
-    champion_free(t.nodes.iter().map(|n| (n.node_number, &n.champion.champion_id)), champion_id, node_number)?;
-    repo::upsert_template_node(pool, t.id, node_number, champion_id).await?;
-    get_template(pool, t.alliance_id, t.id).await
+    champion_free(template.nodes.iter().map(|n| (n.node_number, &n.champion.champion_id)), champion_id, node_number)?;
+    defense_repository::upsert_template_node(pool, template.id, node_number, champion_id).await?;
+    get_template(pool, template.alliance_id, template.id).await
 }
 
-pub async fn remove_template_node(pool: &PgPool, t: &Template, node_number: i32) -> ApiResult<()> {
-    let deleted = repo::delete_template_node(pool, t.id, node_number).await?;
+pub async fn remove_template_node(pool: &PgPool, template: &Template, node_number: i32) -> ApiResult<()> {
+    let deleted = defense_repository::delete_template_node(pool, template.id, node_number).await?;
     if !deleted {
         return Err(not_found("No champion on this node"));
     }
@@ -503,7 +503,7 @@ pub async fn remove_template_node(pool: &PgPool, t: &Template, node_number: i32)
 // ─── Plans ─────────────────────────────────────────────────────
 
 async fn plan_name_free(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, format: SeasonFormat, name: &str) -> ApiResult<()> {
-    let taken = repo::plan_name_count(pool, alliance_id, battlegroup, format, name).await?;
+    let taken = defense_repository::plan_name_count(pool, alliance_id, battlegroup, format, name).await?;
     if taken > 0 {
         return Err(conflict("A plan with this name already exists for this battlegroup and format"));
     }
@@ -516,7 +516,7 @@ pub async fn create_plan(
     battlegroup: i32,
     body: &DefensePlanCreateRequest,
 ) -> ApiResult<Plan> {
-    let used = repo::plan_count(pool, alliance_id, battlegroup, body.format).await?;
+    let used = defense_repository::plan_count(pool, alliance_id, battlegroup, body.format).await?;
     if used >= MAX_PLANS_PER_BATTLEGROUP_FORMAT {
         return Err(conflict(format!(
             "This battlegroup already holds {MAX_PLANS_PER_BATTLEGROUP_FORMAT} plans for this format"
@@ -544,12 +544,12 @@ pub async fn create_plan(
             .collect();
     }
     let id = Uuid::now_v7();
-    let mut tx = pool.begin().await?;
-    repo::insert_plan(&mut *tx, id, alliance_id, (battlegroup, body.format), &body.name, source_template).await?;
+    let mut transaction = pool.begin().await?;
+    defense_repository::insert_plan(&mut *transaction, id, alliance_id, (battlegroup, body.format), &body.name, source_template).await?;
     for (node_number, champion_id, champion_user_id, placed_by_id) in nodes {
-        repo::insert_plan_node(&mut *tx, id, node_number, champion_id, champion_user_id, placed_by_id).await?;
+        defense_repository::insert_plan_node(&mut *transaction, id, node_number, champion_id, champion_user_id, placed_by_id).await?;
     }
-    tx.commit().await?;
+    transaction.commit().await?;
     get_plan(pool, alliance_id, id).await
 }
 
@@ -557,14 +557,14 @@ pub async fn rename_plan(pool: &PgPool, plan: &Plan, name: &str) -> ApiResult<Pl
     if name != plan.name {
         plan_name_free(pool, plan.alliance_id, plan.battlegroup, plan.format, name).await?;
     }
-    repo::rename_plan(pool, plan.id, name).await?;
+    defense_repository::rename_plan(pool, plan.id, name).await?;
     get_plan(pool, plan.alliance_id, plan.id).await
 }
 
 pub async fn delete_plan(pool: &PgPool, id: Uuid) -> ApiResult<()> {
-    let mut tx = pool.begin().await?;
-    repo::delete_plan(&mut tx, id).await?;
-    tx.commit().await?;
+    let mut transaction = pool.begin().await?;
+    defense_repository::delete_plan(&mut transaction, id).await?;
+    transaction.commit().await?;
     Ok(())
 }
 
@@ -573,7 +573,7 @@ pub async fn activate(pool: &PgPool, plan: &Plan) -> ApiResult<Plan> {
     if state_of(plan, &members) != DefensePlanState::Validated {
         return Err(conflict("Only a validated plan can be activated"));
     }
-    repo::activate(pool, plan).await?;
+    defense_repository::activate(pool, plan).await?;
     get_plan(pool, plan.alliance_id, plan.id).await
 }
 
@@ -612,12 +612,12 @@ pub async fn set_plan_node(
         champion_exists(pool, champion_id).await?
     };
     champion_free(plan.nodes.iter().map(|n| (n.node_number, &n.champion.champion_id)), champion_id, node_number)?;
-    repo::upsert_plan_node(pool, plan.id, node_number, (champion_id, champion_user_id), placed_by).await?;
+    defense_repository::upsert_plan_node(pool, plan.id, node_number, (champion_id, champion_user_id), placed_by).await?;
     get_plan(pool, plan.alliance_id, plan.id).await
 }
 
 pub async fn remove_plan_node(pool: &PgPool, plan: &Plan, node_number: i32) -> ApiResult<()> {
-    let deleted = repo::delete_plan_node(pool, plan.id, node_number).await?;
+    let deleted = defense_repository::delete_plan_node(pool, plan.id, node_number).await?;
     if !deleted {
         return Err(not_found("No champion on this node"));
     }
@@ -625,7 +625,7 @@ pub async fn remove_plan_node(pool: &PgPool, plan: &Plan, node_number: i32) -> A
 }
 
 pub async fn clear_plan(pool: &PgPool, plan: &Plan) -> ApiResult<()> {
-    repo::clear_plan(pool, plan.id).await?;
+    defense_repository::clear_plan(pool, plan.id).await?;
     Ok(())
 }
 
@@ -667,7 +667,7 @@ pub async fn available_champions(pool: &PgPool, plan: &Plan, node_number: Option
     }
     let pseudos: HashMap<Uuid, String> = members.into_iter().map(|m| (m.id, m.game_pseudo)).collect();
     let ids: Vec<Uuid> = pseudos.keys().copied().collect();
-    let rows = repo::member_copies(pool, &ids).await?;
+    let rows = defense_repository::member_copies(pool, &ids).await?;
     let taken: HashSet<Uuid> = plan.nodes.iter().filter(|n| Some(n.node_number) != node_number).map(|n| n.champion.champion_id).collect();
     let held = held(Some(plan), node_number);
     let cap = for_format(plan.format).max_defenders_per_player;
@@ -675,36 +675,36 @@ pub async fn available_champions(pool: &PgPool, plan: &Plan, node_number: Option
     let mut order: Vec<Uuid> = Vec::new();
     let mut groups: HashMap<Uuid, AvailableChampionResponse> = HashMap::new();
     for row in rows {
-        let e = &row.entry;
-        let count = held.get(&e.game_account_id).copied().unwrap_or(0);
-        if taken.contains(&e.champion_id) || count >= cap {
+        let entry = &row.entry;
+        let count = held.get(&entry.game_account_id).copied().unwrap_or(0);
+        if taken.contains(&entry.champion_id) || count >= cap {
             continue;
         }
-        let group = groups.entry(e.champion_id).or_insert_with(|| {
-            order.push(e.champion_id);
-            let (a, d) = saga.get(&e.champion_id).copied().unwrap_or_default();
+        let group = groups.entry(entry.champion_id).or_insert_with(|| {
+            order.push(entry.champion_id);
+            let (is_saga_attacker, is_saga_defender) = saga.get(&entry.champion_id).copied().unwrap_or_default();
             AvailableChampionResponse {
-                champion_id: e.champion_id,
+                champion_id: entry.champion_id,
                 champion_name: row.c_name.clone(),
                 champion_alias: row.c_alias.clone(),
                 champion_class: row.c_class.clone(),
                 is_ascendable: row.c_ascendable,
-                is_saga_attacker: a,
-                is_saga_defender: d,
+                is_saga_attacker,
+                is_saga_defender,
                 image_url: row.c_image_url.clone(),
                 owners: Vec::new(),
             }
         });
         group.owners.push(Owner {
-            champion_user_id: e.id,
-            game_account_id: e.game_account_id,
-            game_pseudo: pseudos.get(&e.game_account_id).cloned().unwrap_or_default(),
-            rarity: e.rarity(),
-            stars: e.stars,
-            rank: e.rank,
-            signature: e.signature,
-            attack_preference: e.attack_preference,
-            ascension: e.ascension,
+            champion_user_id: entry.id,
+            game_account_id: entry.game_account_id,
+            game_pseudo: pseudos.get(&entry.game_account_id).cloned().unwrap_or_default(),
+            rarity: entry.rarity(),
+            stars: entry.stars,
+            rank: entry.rank,
+            signature: entry.signature,
+            attack_preference: entry.attack_preference,
+            ascension: entry.ascension,
             defender_count: count,
         });
     }
@@ -736,7 +736,7 @@ pub async fn members_with_counts(pool: &PgPool, alliance_id: Uuid, battlegroup: 
     let members = bg_members(pool, alliance_id, battlegroup).await?;
     let held = held(plan, None);
     let format = match plan {
-        Some(p) => p.format,
+        Some(plan) => plan.format,
         None => crate::services::season_service::current_format(pool).await?,
     };
     let owner = alliance_repository::owner(pool, alliance_id).await?;

@@ -16,7 +16,7 @@ use validator::Validate;
 use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::vision_infra;
 use crate::services::vision_service::{
-    self as service, ConfirmRequest, CurrentQuery, CurrentVisionImportResponse, InitRequest, MAX_SCREEN_BYTES,
+    self, ConfirmRequest, CurrentQuery, CurrentVisionImportResponse, InitRequest, MAX_SCREEN_BYTES,
     MAX_SCREENS_PER_IMPORT, UploadedFile, VISION_DISABLED, VisionImportDetailResponse, VisionImportResponse,
     VisionInitResponse, VisionJobResponse, VisionPredictionsResponse,
 };
@@ -55,7 +55,7 @@ pub fn dev_router() -> OpenApiRouter<AppState> {
 
 /// `_require_vision_enabled`, checked after authentication as FastAPI's router dependencies are.
 // ponytail: only the in-memory backend exists, so vision is on in dev and a 503 everywhere else.
-fn require_enabled(state: &AppState) -> ApiResult<()> {
+fn assert_vision_enabled(state: &AppState) -> ApiResult<()> {
     if state.config.environment.is_dev() {
         return Ok(());
     }
@@ -134,11 +134,11 @@ async fn read_form(mut form: Multipart) -> ApiResult<(Uuid, Vec<UploadedFile>, b
         (status = 503, description = "Vision disabled, or the broker refused the jobs", body = ErrorResponse),
     ),
 )]
-async fn create(CurrentUser(u): CurrentUser, State(s): State<AppState>, form: Multipart) -> ApiResult<Response> {
-    require_enabled(&s)?;
+async fn create(CurrentUser(user): CurrentUser, State(state): State<AppState>, form: Multipart) -> ApiResult<Response> {
+    assert_vision_enabled(&state)?;
     let (account, files, share) = read_form(form).await?;
-    let import = service::create_import(&s.pool, u.id, account, files, share).await?;
-    Ok((StatusCode::CREATED, Json(service::import_response(&import))).into_response())
+    let import = vision_service::create_import(&state.pool, user.id, account, files, share).await?;
+    Ok((StatusCode::CREATED, Json(vision_service::import_response(&import))).into_response())
 }
 
 /// Phase 1 of a direct upload: one presigned PUT URL per declared screenshot.
@@ -159,19 +159,18 @@ async fn create(CurrentUser(u): CurrentUser, State(s): State<AppState>, form: Mu
     ),
 )]
 async fn init(
-    CurrentUser(u): CurrentUser,
-    State(s): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
     extract::Json(body): extract::Json<InitRequest>,
 ) -> ApiResult<(StatusCode, Json<VisionInitResponse>)> {
-    require_enabled(&s)?;
-    Ok((StatusCode::CREATED, Json(service::init_import(&s.pool, u.id, &body).await?)))
+    assert_vision_enabled(&state)?;
+    Ok((StatusCode::CREATED, Json(vision_service::init_import(&state.pool, user.id, &body).await?)))
 }
 
 /// Phase 2, per screenshot: verify what landed in the bucket and queue it. Idempotent.
 #[utoipa::path(
     post,
     path = "/vision/imports/{import_id}/screens/{job_id}/commit",
-    params(("import_id" = Uuid, Path), ("job_id" = Uuid, Path)),
     responses(
         (status = 200, description = "The job", body = VisionJobResponse),
         (status = 400, description = "Never uploaded, too large, or not the declared image type", body = ErrorResponse),
@@ -182,20 +181,19 @@ async fn init(
     ),
 )]
 async fn commit_screen(
-    CurrentUser(u): CurrentUser,
-    State(s): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
     Path((import_id, job_id)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<Json<VisionJobResponse>> {
-    require_enabled(&s)?;
-    let import = service::own_import(&s.pool, import_id, u.id).await?;
-    Ok(Json(service::commit_screen(&s.pool, &import, job_id).await?))
+    assert_vision_enabled(&state)?;
+    let import = vision_service::own_import(&state.pool, import_id, user.id).await?;
+    Ok(Json(vision_service::commit_screen(&state.pool, &import, job_id).await?))
 }
 
 /// Phase 2, whole batch: a screenshot that fails verification fails its job, not the call.
 #[utoipa::path(
     post,
     path = "/vision/imports/{import_id}/commit",
-    params(("import_id" = Uuid, Path)),
     responses(
         (status = 200, description = "The import", body = VisionImportResponse),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -205,13 +203,13 @@ async fn commit_screen(
     ),
 )]
 async fn commit(
-    CurrentUser(u): CurrentUser,
-    State(s): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
     Path(import_id): Path<Uuid>,
 ) -> ApiResult<Json<VisionImportResponse>> {
-    require_enabled(&s)?;
-    let import = service::own_import(&s.pool, import_id, u.id).await?;
-    Ok(Json(service::import_response(&service::commit_import(&s.pool, import).await?)))
+    assert_vision_enabled(&state)?;
+    let import = vision_service::own_import(&state.pool, import_id, user.id).await?;
+    Ok(Json(vision_service::import_response(&vision_service::commit_import(&state.pool, import).await?)))
 }
 
 /// The import awaiting the caller on this account, if any.
@@ -229,16 +227,15 @@ async fn commit(
         (status = 503, description = "Vision disabled", body = ErrorResponse),
     ),
 )]
-async fn current(CurrentUser(u): CurrentUser, State(s): State<AppState>, Query(q): Query<CurrentQuery>) -> ApiResult<Response> {
-    require_enabled(&s)?;
-    let body = service::current_response(&s.pool, u.id, q.game_account_id).await?;
+async fn current(CurrentUser(user): CurrentUser, State(state): State<AppState>, Query(query): Query<CurrentQuery>) -> ApiResult<Response> {
+    assert_vision_enabled(&state)?;
+    let body = vision_service::current_response(&state.pool, user.id, query.game_account_id).await?;
     Ok(body.map_or_else(|| StatusCode::NO_CONTENT.into_response(), |body| Json(body).into_response()))
 }
 
 #[utoipa::path(
     get,
     path = "/vision/imports/{import_id}",
-    params(("import_id" = Uuid, Path)),
     responses(
         (status = 200, description = "The import and its jobs", body = VisionImportDetailResponse),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -248,20 +245,19 @@ async fn current(CurrentUser(u): CurrentUser, State(s): State<AppState>, Query(q
     ),
 )]
 async fn detail(
-    CurrentUser(u): CurrentUser,
-    State(s): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
     Path(import_id): Path<Uuid>,
 ) -> ApiResult<Json<VisionImportDetailResponse>> {
-    require_enabled(&s)?;
-    let import = service::own_import(&s.pool, import_id, u.id).await?;
-    Ok(Json(service::detail(&s.pool, &import).await?))
+    assert_vision_enabled(&state)?;
+    let import = vision_service::own_import(&state.pool, import_id, user.id).await?;
+    Ok(Json(vision_service::detail(&state.pool, &import).await?))
 }
 
 /// What the model read, with links to the finished screenshots.
 #[utoipa::path(
     get,
     path = "/vision/imports/{import_id}/predictions",
-    params(("import_id" = Uuid, Path)),
     responses(
         (status = 200, description = "Predictions", body = VisionPredictionsResponse),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -271,20 +267,19 @@ async fn detail(
     ),
 )]
 async fn predictions(
-    CurrentUser(u): CurrentUser,
-    State(s): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
     Path(import_id): Path<Uuid>,
 ) -> ApiResult<Json<VisionPredictionsResponse>> {
-    require_enabled(&s)?;
-    let import = service::own_import(&s.pool, import_id, u.id).await?;
-    Ok(Json(service::predictions(&s.pool, &import).await?))
+    assert_vision_enabled(&state)?;
+    let import = vision_service::own_import(&state.pool, import_id, user.id).await?;
+    Ok(Json(vision_service::predictions(&state.pool, &import).await?))
 }
 
 /// Close the import with the rows the player kept; shared imports feed the dataset.
 #[utoipa::path(
     post,
     path = "/vision/imports/{import_id}/confirm",
-    params(("import_id" = Uuid, Path)),
     request_body = ConfirmRequest,
     responses(
         (status = 200, description = "Samples archived for the dataset", body = ConfirmResponse),
@@ -296,14 +291,14 @@ async fn predictions(
     ),
 )]
 async fn confirm(
-    CurrentUser(u): CurrentUser,
-    State(s): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
     Path(import_id): Path<Uuid>,
     extract::Json(body): extract::Json<ConfirmRequest>,
 ) -> ApiResult<Json<ConfirmResponse>> {
-    require_enabled(&s)?;
-    let import = service::own_import(&s.pool, import_id, u.id).await?;
-    Ok(Json(ConfirmResponse { samples_archived: service::confirm(&s.pool, &import, &body).await? }))
+    assert_vision_enabled(&state)?;
+    let import = vision_service::own_import(&state.pool, import_id, user.id).await?;
+    Ok(Json(ConfirmResponse { samples_archived: vision_service::confirm(&state.pool, &import, &body).await? }))
 }
 
 #[derive(Debug, serde::Serialize, ToSchema)]
@@ -316,7 +311,6 @@ struct ConfirmResponse {
 #[utoipa::path(
     delete,
     path = "/vision/imports/{import_id}",
-    params(("import_id" = Uuid, Path)),
     responses(
         (status = 204, description = "Import cancelled"),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -325,10 +319,10 @@ struct ConfirmResponse {
         (status = 503, description = "Vision disabled", body = ErrorResponse),
     ),
 )]
-async fn cancel(CurrentUser(u): CurrentUser, State(s): State<AppState>, Path(import_id): Path<Uuid>) -> ApiResult<StatusCode> {
-    require_enabled(&s)?;
-    let import = service::own_import(&s.pool, import_id, u.id).await?;
-    service::cancel(&s.pool, &import).await?;
+async fn cancel(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(import_id): Path<Uuid>) -> ApiResult<StatusCode> {
+    assert_vision_enabled(&state)?;
+    let import = vision_service::own_import(&state.pool, import_id, user.id).await?;
+    vision_service::cancel(&state.pool, &import).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -336,7 +330,6 @@ async fn cancel(CurrentUser(u): CurrentUser, State(s): State<AppState>, Path(imp
 #[utoipa::path(
     post,
     path = "/vision/jobs/{job_id}/retry",
-    params(("job_id" = Uuid, Path)),
     responses(
         (status = 202, description = "Queued again; the body is `null`"),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -346,9 +339,9 @@ async fn cancel(CurrentUser(u): CurrentUser, State(s): State<AppState>, Path(imp
         (status = 503, description = "Vision disabled, or the broker refused the job", body = ErrorResponse),
     ),
 )]
-async fn retry(CurrentUser(u): CurrentUser, State(s): State<AppState>, Path(job_id): Path<Uuid>) -> ApiResult<Response> {
-    require_enabled(&s)?;
-    service::retry_job(&s.pool, u.id, job_id).await?;
+async fn retry(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(job_id): Path<Uuid>) -> ApiResult<Response> {
+    assert_vision_enabled(&state)?;
+    vision_service::retry_job(&state.pool, user.id, job_id).await?;
     Ok((StatusCode::ACCEPTED, Json(Value::Null)).into_response())
 }
 
@@ -380,9 +373,9 @@ struct ObjectKey {
     request_body(content = Vec<u8>, content_type = "application/octet-stream"),
     responses((status = 204, description = "Stored")),
 )]
-async fn dev_put_object(Query(q): Query<ObjectKey>, headers: HeaderMap, body: Bytes) -> StatusCode {
+async fn dev_put_object(Query(query): Query<ObjectKey>, headers: HeaderMap, body: Bytes) -> StatusCode {
     let content_type = headers.get(http::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("image/png");
-    vision_infra::put_bytes(&q.key, body.to_vec(), content_type);
+    vision_infra::put_bytes(&query.key, body.to_vec(), content_type);
     StatusCode::NO_CONTENT
 }
 

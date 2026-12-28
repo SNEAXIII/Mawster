@@ -4,13 +4,13 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::models::game_account_model::GameAccount;
-use crate::repositories::{access_repository as repo, alliance_repository};
+use crate::repositories::{access_repository, alliance_repository};
 use crate::services::game_account_service;
 use crate::shared::error::{ApiError, ApiResult, forbidden, not_found};
 
 /// Alliances the user takes part in: as a member through any live account, or as a visitor.
 pub async fn viewer_alliance_ids(pool: &PgPool, user_id: Uuid) -> sqlx::Result<Vec<Uuid>> {
-    repo::viewer_alliance_ids(pool, user_id).await
+    access_repository::viewer_alliance_ids(pool, user_id).await
 }
 
 /// True if the viewer shares an alliance context (member or visitor) with the target account.
@@ -26,7 +26,7 @@ pub async fn can_view_roster(
     if target.alliance_id.is_some_and(|id| ids.contains(&id)) {
         return Ok(true);
     }
-    repo::visits_any(pool, target.id, &ids).await
+    access_repository::visits_any(pool, target.id, &ids).await
 }
 
 pub const ALLIANCE_NOT_FOUND: &str = "Alliance not found";
@@ -61,17 +61,17 @@ pub async fn rank_account(
 ) -> sqlx::Result<Option<Uuid>> {
     let officer = matches!(rank, Rank::Officer | Rank::Strategist);
     let strategist = rank == Rank::Strategist;
-    repo::rank_account(pool, user_id, alliance_id, officer, strategist).await
+    access_repository::rank_account(pool, user_id, alliance_id, officer, strategist).await
 }
 
 /// Any game account of the user in the alliance (deleted ones included, as Python).
 pub async fn is_member(pool: &PgPool, user_id: Uuid, alliance_id: Uuid) -> sqlx::Result<bool> {
-    repo::is_member(pool, user_id, alliance_id).await
+    access_repository::is_member(pool, user_id, alliance_id).await
 }
 
 /// The user's live account visiting the alliance.
 pub async fn visitor_account(pool: &PgPool, alliance_id: Uuid, user_id: Uuid) -> sqlx::Result<Option<Uuid>> {
-    repo::visitor_account(pool, alliance_id, user_id).await
+    access_repository::visitor_account(pool, alliance_id, user_id).await
 }
 
 /// Member or visitor.
@@ -81,7 +81,7 @@ pub async fn is_visitor(pool: &PgPool, user_id: Uuid, alliance_id: Uuid) -> sqlx
 }
 
 /// 403 for someone who belongs to the alliance (member or visitor), 404 for anyone else.
-pub async fn refuse_rank(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, detail: &str) -> ApiError {
+pub async fn rank_refusal(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, detail: &str) -> ApiError {
     match is_visitor(pool, user_id, alliance_id).await {
         Ok(true) => forbidden(detail),
         Ok(false) => not_found(ALLIANCE_NOT_FOUND),
@@ -98,16 +98,16 @@ const fn rank_message(rank: Rank) -> &'static str {
 }
 
 /// `require_owner` / `require_officer` / `require_strategist`.
-pub async fn require_rank(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rank: Rank) -> ApiResult<()> {
+pub async fn guard_rank(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rank: Rank) -> ApiResult<()> {
     if holds_rank(pool, user_id, alliance_id, rank).await? {
         return Ok(());
     }
-    Err(refuse_rank(pool, alliance_id, user_id, rank_message(rank)).await)
+    Err(rank_refusal(pool, alliance_id, user_id, rank_message(rank)).await)
 }
 
 /// `require_officer_account` / `require_strategist_account`: the acting account, owner first.
 /// 404 when the alliance does not exist (or is deleted), whoever asks.
-pub async fn require_rank_account(
+pub async fn guard_rank_account(
     pool: &PgPool,
     alliance_id: Uuid,
     user_id: Uuid,
@@ -126,11 +126,11 @@ pub async fn require_rank_account(
     };
     match account {
         Some(account) => Ok(account),
-        None => Err(refuse_rank(pool, alliance_id, user_id, rank_message(rank)).await),
+        None => Err(rank_refusal(pool, alliance_id, user_id, rank_message(rank)).await),
     }
 }
 
-pub async fn require_member(pool: &PgPool, alliance_id: Uuid, user_id: Uuid) -> ApiResult<()> {
+pub async fn guard_member(pool: &PgPool, alliance_id: Uuid, user_id: Uuid) -> ApiResult<()> {
     if is_member(pool, user_id, alliance_id).await? {
         Ok(())
     } else {
@@ -138,7 +138,7 @@ pub async fn require_member(pool: &PgPool, alliance_id: Uuid, user_id: Uuid) -> 
     }
 }
 
-pub async fn require_visitor(pool: &PgPool, alliance_id: Uuid, user_id: Uuid) -> ApiResult<()> {
+pub async fn guard_visitor(pool: &PgPool, alliance_id: Uuid, user_id: Uuid) -> ApiResult<()> {
     if is_visitor(pool, user_id, alliance_id).await? {
         Ok(())
     } else {

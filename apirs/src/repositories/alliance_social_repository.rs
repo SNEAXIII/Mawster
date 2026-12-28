@@ -204,23 +204,23 @@ pub async fn delete_one_visit(executor: impl PgExecutor<'_>, alliance_id: Uuid, 
     .map(|r| r.rows_affected() > 0)
 }
 
-fn push_roster_filters<S: BuildHasher + Sync>(sql: &mut QueryBuilder<Postgres>, alliance_id: Uuid, f: &RosterFilters, saga: &HashMap<Uuid, (bool, bool), S>) {
+fn push_roster_filters<S: BuildHasher + Sync>(sql: &mut QueryBuilder<Postgres>, alliance_id: Uuid, filters: &RosterFilters, saga: &HashMap<Uuid, (bool, bool), S>) {
     sql.push(" FROM champion_user cu JOIN game_account g ON g.id = cu.game_account_id JOIN champion c ON c.id = cu.champion_id WHERE g.alliance_id = ")
         .push_bind(alliance_id);
-    if let Some(name) = f.name.as_ref().filter(|n| !n.is_empty()) {
+    if let Some(name) = filters.name.as_ref().filter(|n| !n.is_empty()) {
         let like = format!("%{}%", name.trim());
         sql.push(" AND (c.name ILIKE ").push_bind(like.clone()).push(" OR c.alias ILIKE ").push_bind(like).push(")");
     }
-    if let Some(class) = f.champion_class.as_ref().filter(|c| !c.is_empty()) {
+    if let Some(class) = filters.champion_class.as_ref().filter(|c| !c.is_empty()) {
         sql.push(" AND c.champion_class = ").push_bind(class.clone());
     }
-    let pairs: Vec<(i32, i32)> = f
+    let pairs: Vec<(i32, i32)> = filters
         .ranks
         .iter()
         .filter_map(|code| {
-            let (s, r) = code.split_once('r')?;
+            let (stars, rank) = code.split_once('r')?;
             let digits = |x: &str| !x.is_empty() && x.chars().all(|ch| ch.is_ascii_digit());
-            (digits(s) && digits(r)).then(|| Some((s.parse().ok()?, r.parse().ok()?)))?
+            (digits(stars) && digits(rank)).then(|| Some((stars.parse().ok()?, rank.parse().ok()?)))?
         })
         .collect();
     if !pairs.is_empty() {
@@ -228,28 +228,28 @@ fn push_roster_filters<S: BuildHasher + Sync>(sql: &mut QueryBuilder<Postgres>, 
         let ranks: Vec<i32> = pairs.iter().map(|p| p.1).collect();
         sql.push(" AND (cu.stars, cu.rank) IN (SELECT * FROM unnest(").push_bind(stars).push("::int[], ").push_bind(ranks).push("::int[]))");
     }
-    if !f.ascensions.is_empty() {
-        sql.push(" AND cu.ascension = ANY(").push_bind(f.ascensions.clone()).push(")");
+    if !filters.ascensions.is_empty() {
+        sql.push(" AND cu.ascension = ANY(").push_bind(filters.ascensions.clone()).push(")");
     }
-    if f.preferred_attacker {
+    if filters.preferred_attacker {
         sql.push(" AND cu.attack_preference = 'PREFERRED'");
     }
-    if f.no_group {
+    if filters.no_group {
         sql.push(" AND g.alliance_group IS NULL");
-    } else if let Some(group) = f.alliance_group {
+    } else if let Some(group) = filters.alliance_group {
         sql.push(" AND g.alliance_group = ").push_bind(group);
     }
-    if let Some(min) = f.min_signature {
+    if let Some(min) = filters.min_signature {
         sql.push(" AND cu.signature >= ").push_bind(min);
     }
-    if let Some(max) = f.max_signature {
+    if let Some(max) = filters.max_signature {
         sql.push(" AND cu.signature <= ").push_bind(max);
     }
-    if f.saga_attacker {
+    if filters.saga_attacker {
         let ids: Vec<Uuid> = saga.iter().filter(|(_, (a, _))| *a).map(|(id, _)| *id).collect();
         sql.push(" AND cu.champion_id = ANY(").push_bind(ids).push(")");
     }
-    if f.saga_defender {
+    if filters.saga_defender {
         let ids: Vec<Uuid> = saga.iter().filter(|(_, (_, d))| *d).map(|(id, _)| *id).collect();
         sql.push(" AND cu.champion_id = ANY(").push_bind(ids).push(")");
     }
@@ -259,7 +259,7 @@ fn push_roster_filters<S: BuildHasher + Sync>(sql: &mut QueryBuilder<Postgres>, 
 pub async fn roster<S: BuildHasher + Sync>(
     executor: impl PgExecutor<'_>,
     alliance_id: Uuid,
-    f: &RosterFilters,
+    filters: &RosterFilters,
     saga: &HashMap<Uuid, (bool, bool), S>,
 ) -> sqlx::Result<Vec<AllianceRosterEntryResponse>> {
     let mut sql = QueryBuilder::<Postgres>::new(
@@ -267,11 +267,11 @@ pub async fn roster<S: BuildHasher + Sync>(
          cu.champion_id, cu.id, g.alliance_group, c.alias, cu.stars::text || 'r' || cu.rank::text AS rarity, \
          cu.signature, cu.ascension, cu.attack_preference, c.is_ascendable",
     );
-    push_roster_filters(&mut sql, alliance_id, f, saga);
-    if let Some(limit) = f.distinct_champion_limit {
+    push_roster_filters(&mut sql, alliance_id, filters, saga);
+    if let Some(limit) = filters.distinct_champion_limit {
         // The first N champions by name, with every matching instance of each.
         sql.push(" AND cu.champion_id IN (SELECT champion_id FROM (SELECT cu.champion_id, c.name");
-        push_roster_filters(&mut sql, alliance_id, f, saga);
+        push_roster_filters(&mut sql, alliance_id, filters, saga);
         sql.push(" GROUP BY cu.champion_id, c.name ORDER BY c.name LIMIT ").push_bind(limit).push(") capped)");
     }
     // ponytail: Python orders by name only; ties fall in heap order.

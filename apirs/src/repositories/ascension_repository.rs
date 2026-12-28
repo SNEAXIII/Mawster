@@ -36,13 +36,13 @@ pub async fn pending(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<Ascensio
     .await
 }
 
-pub async fn champion_of(executor: impl PgExecutor<'_>, request_id: Uuid) -> sqlx::Result<Option<Uuid>> {
+pub async fn find_requested_champion_id(executor: impl PgExecutor<'_>, request_id: Uuid) -> sqlx::Result<Option<Uuid>> {
     sqlx::query_scalar!("SELECT champion_id FROM ascension_request WHERE id = $1", request_id)
         .fetch_optional(executor)
         .await
 }
 
-pub async fn delete(executor: impl PgExecutor<'_>, request_id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("DELETE FROM ascension_request WHERE id = $1", request_id).execute(executor).await?;
-    Ok(())
+pub async fn delete(executor: impl PgExecutor<'_>, request_id: Uuid) -> sqlx::Result<bool> {
+    let result = sqlx::query!("DELETE FROM ascension_request WHERE id = $1", request_id).execute(executor).await?;
+    Ok(result.rows_affected() > 0)
 }

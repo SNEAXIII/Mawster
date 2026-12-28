@@ -195,14 +195,14 @@ pub async fn clear_attack(executor: impl PgExecutor<'_>, placement_id: Uuid) -> 
     Ok(())
 }
 
-pub async fn set_boosts(executor: impl PgExecutor<'_>, placement_id: Uuid, b: &WarBoostUpdateRequest) -> sqlx::Result<()> {
+pub async fn set_boosts(executor: impl PgExecutor<'_>, placement_id: Uuid, body: &WarBoostUpdateRequest) -> sqlx::Result<()> {
     sqlx::query!(
         "UPDATE war_defense_placement SET war_boost = $2, has_defense_boost = $3, has_power_boost = $4, has_specials_boost = $5 WHERE id = $1",
         placement_id,
-        b.war_boost,
-        b.has_defense_boost,
-        b.has_power_boost,
-        b.has_specials_boost
+        body.war_boost,
+        body.has_defense_boost,
+        body.has_power_boost,
+        body.has_specials_boost
     )
         .execute(executor).await?;
     Ok(())

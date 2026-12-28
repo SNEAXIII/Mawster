@@ -9,7 +9,7 @@ use crate::dto::champion_user_dto::{ChampionUserBulkEntry, ChampionUserDetailRes
 use crate::enums::game::{AttackPreference, MAX_ASCENSION, RARITIES, parse_rarity, rarity};
 use crate::models::champion_model::Champion;
 use crate::models::champion_user_model::ChampionUser;
-use crate::repositories::roster_repository as repo;
+use crate::repositories::roster_repository;
 use crate::services::access_service::{self, Rank};
 use crate::services::champion_service;
 use crate::services::game_account_service::{self, GAME_ACCOUNT_NOT_FOUND};
@@ -41,12 +41,12 @@ fn checked_ascension(ascension: i32, champion: &Champion) -> ApiResult<i32> {
 }
 
 pub async fn find<'e>(executor: impl PgExecutor<'e>, id: Uuid) -> sqlx::Result<Option<ChampionUser>> {
-    repo::find(executor, id).await
+    roster_repository::find(executor, id).await
 }
 
 /// `{champion_id: (attacker, defender)}` for the current (non-ended) season.
 pub async fn current_saga(pool: &PgPool) -> sqlx::Result<HashMap<Uuid, (bool, bool)>> {
-    let rows = repo::current_saga_roles(pool).await?;
+    let rows = roster_repository::current_saga_roles(pool).await?;
     Ok(rows.into_iter().map(|r| (r.champion_id, (r.is_saga_attacker, r.is_saga_defender))).collect())
 }
 
@@ -63,7 +63,7 @@ pub async fn create(
     ascension: i32,
 ) -> ApiResult<ChampionUser> {
     let (stars, rank) = parse(code)?;
-    let account_exists = repo::account_exists(pool, game_account_id).await?;
+    let account_exists = roster_repository::account_exists(pool, game_account_id).await?;
     if !account_exists {
         return Err(not_found("Game account not found"));
     }
@@ -71,11 +71,11 @@ pub async fn create(
         .await?
         .ok_or_else(|| not_found(CHAMPION_NOT_FOUND))?;
     let ascension = checked_ascension(ascension, &champion)?;
-    let mut tx = pool.begin().await?;
-    let existing = repo::entry_at_stars(&mut *tx, game_account_id, champion_id, stars).await?;
+    let mut transaction = pool.begin().await?;
+    let existing = roster_repository::entry_at_stars(&mut *transaction, game_account_id, champion_id, stars).await?;
     let fields = Fields { rank, signature, attack_preference, ascension };
-    let entry = repo::merge(&mut tx, existing, game_account_id, champion_id, stars, &fields).await?;
-    tx.commit().await?;
+    let entry = roster_repository::merge(&mut transaction, existing, game_account_id, champion_id, stars, &fields).await?;
+    transaction.commit().await?;
     auto_complete(pool, &[entry.id]).await?;
     Ok(entry)
 }
@@ -85,17 +85,17 @@ pub async fn bulk_add(
     game_account_id: Uuid,
     entries: &[ChampionUserBulkEntry],
 ) -> ApiResult<Vec<ChampionUserDetailResponse>> {
-    let account_exists = repo::account_exists(pool, game_account_id).await?;
+    let account_exists = roster_repository::account_exists(pool, game_account_id).await?;
     if !account_exists {
         return Err(not_found("Game account not found"));
     }
     let names: Vec<String> = entries.iter().map(|e| e.champion_name.to_lowercase()).collect();
-    let champions = repo::champions_by_lower_name(pool, &names).await?;
+    let champions = roster_repository::champions_by_lower_name(pool, &names).await?;
     let by_name: HashMap<String, Champion> =
         champions.into_iter().map(|c| (c.name.to_lowercase(), c)).collect();
 
-    let mut tx = pool.begin().await?;
-    let existing = repo::entries_of_account(&mut *tx, game_account_id).await?;
+    let mut transaction = pool.begin().await?;
+    let existing = roster_repository::entries_of_account(&mut *transaction, game_account_id).await?;
     let mut roster: HashMap<(Uuid, i32), Uuid> = HashMap::new();
     for entry in existing {
         roster.entry((entry.champion_id, entry.stars)).or_insert(entry.id);
@@ -118,15 +118,15 @@ pub async fn bulk_add(
             ascension: checked_ascension(entry.ascension, champion)?,
         };
         let key = (champion.id, stars);
-        let merged = repo::merge(&mut tx, roster.get(&key).copied(), game_account_id, champion.id, stars, &fields).await?;
+        let merged = roster_repository::merge(&mut transaction, roster.get(&key).copied(), game_account_id, champion.id, stars, &fields).await?;
         roster.insert(key, merged.id);
         ids.push(merged.id);
     }
-    tx.commit().await?;
+    transaction.commit().await?;
     auto_complete(pool, &ids).await?;
 
     let saga = current_saga(pool).await?;
-    let loaded = repo::with_champions(pool, false, &ids).await?;
+    let loaded = roster_repository::with_champions(pool, false, &ids).await?;
     let mut by_id: HashMap<Uuid, ChampionUserDetailResponse> = loaded
         .into_iter()
         .map(|(entry, champion)| {
@@ -142,7 +142,7 @@ pub async fn bulk_add(
 // ponytail: Python has no ORDER BY here; apirs reads in heap order (ctid), which is what it gets.
 pub async fn roster_of(pool: &PgPool, game_account_id: Uuid) -> ApiResult<Vec<ChampionUserDetailResponse>> {
     let saga = current_saga(pool).await?;
-    let rows = repo::with_champions(pool, true, &[game_account_id]).await?;
+    let rows = roster_repository::with_champions(pool, true, &[game_account_id]).await?;
     Ok(rows
         .into_iter()
         .map(|(entry, champion)| {
@@ -153,14 +153,14 @@ pub async fn roster_of(pool: &PgPool, game_account_id: Uuid) -> ApiResult<Vec<Ch
 }
 
 pub async fn set_attack_preference(pool: &PgPool, id: Uuid, value: AttackPreference) -> ApiResult<ChampionUser> {
-    Ok(repo::set_attack_preference(pool, id, value).await?)
+    Ok(roster_repository::set_attack_preference(pool, id, value).await?)
 }
 
 /// `PUT /champion-users/{id}`: only rarity and signature change.
 // ponytail: the body also carries attack_preference/ascension/game_account_id/champion_id, all ignored.
 pub async fn update(pool: &PgPool, id: Uuid, code: &str, signature: i32) -> ApiResult<ChampionUser> {
     let (stars, rank) = parse(code)?;
-    let entry = repo::set_rarity_signature(pool, id, stars, rank, signature).await?;
+    let entry = roster_repository::set_rarity_signature(pool, id, stars, rank, signature).await?;
     auto_complete(pool, &[id]).await?;
     Ok(entry)
 }
@@ -168,10 +168,10 @@ pub async fn update(pool: &PgPool, id: Uuid, code: &str, signature: i32) -> ApiR
 /// Defense plan nodes keep the champion; only its player leaves. Then the entry goes.
 // ponytail: an entry with an upgrade request or a war assignment fails with a 500, as in Python.
 pub async fn delete(pool: &PgPool, id: Uuid) -> ApiResult<()> {
-    let mut tx = pool.begin().await?;
-    repo::release_from_defense_plans(&mut *tx, id).await?;
-    repo::delete(&mut *tx, id).await?;
-    tx.commit().await?;
+    let mut transaction = pool.begin().await?;
+    roster_repository::release_from_defense_plans(&mut *transaction, id).await?;
+    roster_repository::delete(&mut *transaction, id).await?;
+    transaction.commit().await?;
     Ok(())
 }
 
@@ -181,7 +181,7 @@ pub async fn upgrade(pool: &PgPool, entry: &ChampionUser) -> ApiResult<ChampionU
     if !RARITIES.contains(&rarity(stars, rank + 1).as_str()) {
         return Err(bad_request(format!("Champion is already at maximum rank ({current})")));
     }
-    let upgraded = repo::set_rank(pool, entry.id, rank + 1).await?;
+    let upgraded = roster_repository::set_rank(pool, entry.id, rank + 1).await?;
     auto_complete(pool, &[entry.id]).await?;
     Ok(upgraded)
 }
@@ -199,12 +199,12 @@ pub async fn ascend(pool: &PgPool, entry: &ChampionUser) -> ApiResult<ChampionUs
             entry.ascension
         )));
     }
-    Ok(repo::ascend(pool, entry.id).await?)
+    Ok(roster_repository::ascend(pool, entry.id).await?)
 }
 
 /// Mark pending upgrade requests done once their entry reached the target.
 pub async fn auto_complete<'e>(executor: impl PgExecutor<'e>, ids: &[Uuid]) -> sqlx::Result<()> {
-    repo::complete_reached_upgrades(executor, ids).await?;
+    roster_repository::complete_reached_upgrades(executor, ids).await?;
     Ok(())
 }
 
@@ -212,12 +212,12 @@ pub async fn auto_complete<'e>(executor: impl PgExecutor<'e>, ids: &[Uuid]) -> s
 
 
 pub async fn upgrade_request_by_id(pool: &PgPool, id: Uuid) -> sqlx::Result<UpgradeRequestResponse> {
-    repo::upgrade_request(pool, id).await
+    roster_repository::upgrade_request(pool, id).await
 }
 
 pub async fn pending_upgrades(pool: &PgPool, game_account_id: Uuid) -> sqlx::Result<Vec<UpgradeRequestResponse>> {
     // ponytail: no ORDER BY in Python either.
-    repo::pending_upgrades(pool, game_account_id).await
+    roster_repository::pending_upgrades(pool, game_account_id).await
 }
 
 /// One pending request per champion: a new target retargets it, the same target is a 409.
@@ -240,21 +240,21 @@ pub async fn create_upgrade_request(
             entry.rarity()
         )));
     }
-    let mut tx = pool.begin().await?;
-    let pending = repo::pending_targets(&mut *tx, champion_user_id).await?;
+    let mut transaction = pool.begin().await?;
+    let pending = roster_repository::pending_targets(&mut *transaction, champion_user_id).await?;
     if let Some((primary, duplicates)) = pending.split_first() {
         if pending.iter().any(|p| (p.requested_stars, p.requested_rank) == (stars, rank)) {
             return Err(conflict("An upgrade request for this rarity already exists"));
         }
-        repo::retarget_upgrade(&mut *tx, primary.id, stars, rank, requester).await?;
+        roster_repository::retarget_upgrade(&mut *transaction, primary.id, stars, rank, requester).await?;
         let stale: Vec<Uuid> = duplicates.iter().map(|d| d.id).collect();
-        repo::delete_upgrades(&mut *tx, &stale).await?;
-        tx.commit().await?;
+        roster_repository::delete_upgrades(&mut *transaction, &stale).await?;
+        transaction.commit().await?;
         return Ok(primary.id);
     }
     let id = Uuid::now_v7();
-    repo::insert_upgrade(&mut *tx, id, champion_user_id, requester, stars, rank).await?;
-    tx.commit().await?;
+    roster_repository::insert_upgrade(&mut *transaction, id, champion_user_id, requester, stars, rank).await?;
+    transaction.commit().await?;
     Ok(id)
 }
 
@@ -267,12 +267,12 @@ pub async fn request_upgrade(pool: &PgPool, user_id: Uuid, champion_user_id: Uui
         .await?
         .ok_or_else(|| not_found(GAME_ACCOUNT_NOT_FOUND))?;
     // ponytail: every account of the caller counts here, deleted ones included.
-    let mine = repo::accounts_with_alliance(pool, user_id).await?;
+    let mine = roster_repository::accounts_with_alliance(pool, user_id).await?;
     if target.user_id != user_id {
         let Some(alliance_id) = target.alliance_id else {
             return Err(forbidden("Target is not in an alliance"));
         };
-        access_service::require_rank(pool, alliance_id, user_id, Rank::Officer).await?;
+        access_service::guard_rank(pool, alliance_id, user_id, Rank::Officer).await?;
     }
     let requester = target
         .alliance_id
@@ -285,7 +285,7 @@ pub async fn request_upgrade(pool: &PgPool, user_id: Uuid, champion_user_id: Uui
 
 /// Officers of the entry owner's alliance only.
 pub async fn cancel_upgrade_request(pool: &PgPool, user_id: Uuid, request_id: Uuid) -> ApiResult<()> {
-    let champion_user_id = repo::upgrade_entry(pool, request_id)
+    let champion_user_id = roster_repository::upgrade_entry(pool, request_id)
         .await?
         .ok_or_else(|| not_found("Upgrade request not found"))?;
     let entry = find(pool, champion_user_id)
@@ -295,7 +295,7 @@ pub async fn cancel_upgrade_request(pool: &PgPool, user_id: Uuid, request_id: Uu
     let Some(alliance_id) = target.and_then(|target| target.alliance_id) else {
         return Err(forbidden("Not authorized to cancel this upgrade request"));
     };
-    access_service::require_rank(pool, alliance_id, user_id, Rank::Officer).await?;
-    repo::delete_upgrades(pool, &[request_id]).await?;
+    access_service::guard_rank(pool, alliance_id, user_id, Rank::Officer).await?;
+    roster_repository::delete_upgrades(pool, &[request_id]).await?;
     Ok(())
 }

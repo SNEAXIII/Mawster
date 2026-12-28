@@ -10,7 +10,7 @@ use validator::Validate;
 
 use crate::dto::champion_dto::ChampionResponse;
 use crate::enums::game::SeasonStatus;
-use crate::repositories::{catalog_repository as repo, champion_repository};
+use crate::repositories::{catalog_repository, champion_repository};
 use crate::services::season_service;
 use crate::shared::error::ApiResult;
 
@@ -77,9 +77,9 @@ pub async fn regular_seasons(pool: &PgPool) -> sqlx::Result<Vec<CatalogSeasonRes
 
 pub async fn public_stats(pool: &PgPool) -> sqlx::Result<PublicStatsResponse> {
     Ok(PublicStatsResponse {
-        active_alliances: repo::active_alliances(pool).await?,
-        participating_players: repo::participating_players(pool).await?,
-        knowledge_base_fights: repo::knowledge_base_fights(pool).await?,
-        wars_recorded: repo::wars_recorded(pool).await?,
+        active_alliances: catalog_repository::active_alliances(pool).await?,
+        participating_players: catalog_repository::participating_players(pool).await?,
+        knowledge_base_fights: catalog_repository::knowledge_base_fights(pool).await?,
+        wars_recorded: catalog_repository::wars_recorded(pool).await?,
     })
 }

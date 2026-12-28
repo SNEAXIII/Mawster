@@ -6,7 +6,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::services::catalog_service::{
-    self as service, CatalogQuery, CatalogResponse, CatalogSeasonResponse, PublicStatsResponse,
+    self, CatalogQuery, CatalogResponse, CatalogSeasonResponse, PublicStatsResponse,
 };
 use crate::shared::error::ApiResult;
 use crate::shared::extract::Query;
@@ -35,8 +35,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
 )]
-async fn champions(State(s): State<AppState>, Query(q): Query<CatalogQuery>) -> ApiResult<Json<CatalogResponse>> {
-    Ok(Json(service::public_catalog(&s.pool, q.season_number).await?))
+async fn champions(State(state): State<AppState>, Query(query): Query<CatalogQuery>) -> ApiResult<Json<CatalogResponse>> {
+    Ok(Json(catalog_service::public_catalog(&state.pool, query.season_number).await?))
 }
 
 /// Regular seasons, newest first.
@@ -46,8 +46,8 @@ async fn champions(State(s): State<AppState>, Query(q): Query<CatalogQuery>) -> 
     security(()),
     responses((status = 200, description = "Regular seasons", body = Vec<CatalogSeasonResponse>)),
 )]
-async fn seasons(State(s): State<AppState>) -> ApiResult<Json<Vec<CatalogSeasonResponse>>> {
-    Ok(Json(service::regular_seasons(&s.pool).await?))
+async fn seasons(State(state): State<AppState>) -> ApiResult<Json<Vec<CatalogSeasonResponse>>> {
+    Ok(Json(catalog_service::regular_seasons(&state.pool).await?))
 }
 
 /// Landing-page counters.
@@ -57,6 +57,6 @@ async fn seasons(State(s): State<AppState>) -> ApiResult<Json<Vec<CatalogSeasonR
     security(()),
     responses((status = 200, description = "Public counters", body = PublicStatsResponse)),
 )]
-async fn public_stats(State(s): State<AppState>) -> ApiResult<Json<PublicStatsResponse>> {
-    Ok(Json(service::public_stats(&s.pool).await?))
+async fn public_stats(State(state): State<AppState>) -> ApiResult<Json<PublicStatsResponse>> {
+    Ok(Json(catalog_service::public_stats(&state.pool).await?))
 }

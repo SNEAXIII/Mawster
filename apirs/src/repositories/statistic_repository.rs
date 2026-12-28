@@ -94,13 +94,13 @@ pub async fn alliance_champion_usage(
     executor: impl PgExecutor<'_>,
     alliance_id: Uuid,
     season: Uuid,
-    q: &ChampionUsageQuery,
+    query: &ChampionUsageQuery,
 ) -> sqlx::Result<Vec<ChampionUsage>> {
     let conditions = "w.alliance_id = $1 AND w.season_id = $2 AND ($3::uuid IS NULL OR cu.game_account_id = $3) \
         AND ($4::uuid IS NULL OR w.id = $4) AND ($5::int IS NULL OR g.alliance_group = $5)";
-    let sql = champion_usage_sql(conditions, q.deathless, &q.perspective, false);
+    let sql = champion_usage_sql(conditions, query.deathless, &query.perspective, false);
     sqlx::query_as(sqlx::AssertSqlSafe(sql))
-        .bind(alliance_id).bind(season).bind(q.game_account_id).bind(q.war_id).bind(q.alliance_group)
+        .bind(alliance_id).bind(season).bind(query.game_account_id).bind(query.war_id).bind(query.alliance_group)
         .fetch_all(executor).await
 }
 

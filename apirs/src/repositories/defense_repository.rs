@@ -28,28 +28,28 @@ pub async fn plan_nodes(executor: impl PgExecutor<'_>, plan_ids: &[Uuid]) -> sql
     .fetch_all(executor)
     .await?;
     let mut map: HashMap<Uuid, Vec<PlanNode>> = HashMap::new();
-    for r in rows {
-        map.entry(r.plan_id).or_default().push(PlanNode {
-            id: r.id,
-            node_number: r.node_number,
-            champion_user_id: r.champion_user_id,
-            placed_by_id: r.placed_by_id,
-            placed_by_pseudo: r.placed_by_pseudo,
+    for row in rows {
+        map.entry(row.plan_id).or_default().push(PlanNode {
+            id: row.id,
+            node_number: row.node_number,
+            champion_user_id: row.champion_user_id,
+            placed_by_id: row.placed_by_id,
+            placed_by_pseudo: row.placed_by_pseudo,
             champion: ChampionFields {
-                champion_id: r.champion_id,
-                champion_name: r.champion_name,
-                champion_alias: r.champion_alias,
-                champion_class: r.champion_class,
-                champion_image_url: r.champion_image_url,
-                champion_is_ascendable: r.champion_is_ascendable,
+                champion_id: row.champion_id,
+                champion_name: row.champion_name,
+                champion_alias: row.champion_alias,
+                champion_class: row.champion_class,
+                champion_image_url: row.champion_image_url,
+                champion_is_ascendable: row.champion_is_ascendable,
             },
-            cu_game_account_id: r.cu_game_account_id,
-            cu_pseudo: r.cu_pseudo,
-            cu_stars: r.cu_stars,
-            cu_rank: r.cu_rank,
-            cu_signature: r.cu_signature,
-            cu_ascension: r.cu_ascension,
-            cu_attack_preference: r.cu_attack_preference,
+            cu_game_account_id: row.cu_game_account_id,
+            cu_pseudo: row.cu_pseudo,
+            cu_stars: row.cu_stars,
+            cu_rank: row.cu_rank,
+            cu_signature: row.cu_signature,
+            cu_ascension: row.cu_ascension,
+            cu_attack_preference: row.cu_attack_preference,
         });
     }
     Ok(map)
@@ -66,16 +66,16 @@ pub async fn template_nodes(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx
     .fetch_all(executor)
     .await?;
     let mut map: HashMap<Uuid, Vec<TemplateNode>> = HashMap::new();
-    for r in rows {
-        map.entry(r.template_id).or_default().push(TemplateNode {
-            node_number: r.node_number,
+    for row in rows {
+        map.entry(row.template_id).or_default().push(TemplateNode {
+            node_number: row.node_number,
             champion: ChampionFields {
-                champion_id: r.champion_id,
-                champion_name: r.champion_name,
-                champion_alias: r.champion_alias,
-                champion_class: r.champion_class,
-                champion_image_url: r.champion_image_url,
-                champion_is_ascendable: r.champion_is_ascendable,
+                champion_id: row.champion_id,
+                champion_name: row.champion_name,
+                champion_alias: row.champion_alias,
+                champion_class: row.champion_class,
+                champion_image_url: row.champion_image_url,
+                champion_is_ascendable: row.champion_is_ascendable,
             },
         });
     }
@@ -343,9 +343,9 @@ pub async fn rename_plan(executor: impl PgExecutor<'_>, id: Uuid, name: &str) ->
 }
 
 /// The plan, and its active slot if it held one.
-pub async fn delete_plan(tx: &mut PgConnection, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("DELETE FROM defense_active_plan WHERE plan_id = $1", id).execute(&mut *tx).await?;
-    sqlx::query!("DELETE FROM defense_plan WHERE id = $1", id).execute(&mut *tx).await?;
+pub async fn delete_plan(transaction: &mut PgConnection, id: Uuid) -> sqlx::Result<()> {
+    sqlx::query!("DELETE FROM defense_active_plan WHERE plan_id = $1", id).execute(&mut *transaction).await?;
+    sqlx::query!("DELETE FROM defense_plan WHERE id = $1", id).execute(&mut *transaction).await?;
     Ok(())
 }
 

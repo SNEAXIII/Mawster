@@ -13,8 +13,8 @@ use validator::Validate;
 
 use crate::enums::game::{AttackPreference, VisionImportStatus, VisionJobStatus};
 use crate::services::game_account_service::{self, GAME_ACCOUNT_NOT_FOUND, NOT_YOUR_GAME_ACCOUNT};
-use crate::repositories::vision_repository as repo;
-use crate::services::vision_infra::{self as infra, BUCKET_VISION, import_prefix, screen_key};
+use crate::repositories::vision_repository;
+use crate::services::vision_infra::{self, BUCKET_VISION, import_prefix, screen_key};
 use crate::shared::error::{ApiError, ApiResult, bad_request, conflict, forbidden, http_error, not_found};
 
 pub const MAX_SCREENS_PER_HOUR: i64 = 50;
@@ -101,7 +101,7 @@ fn unavailable() -> ApiError {
     http_error(StatusCode::SERVICE_UNAVAILABLE, BROKER_UNAVAILABLE)
 }
 
-fn check_count(count: usize) -> ApiResult<()> {
+fn assert_screen_count(count: usize) -> ApiResult<()> {
     if count == 0 {
         return Err(bad_request("At least one screenshot is required"));
     }
@@ -111,7 +111,7 @@ fn check_count(count: usize) -> ApiResult<()> {
     Ok(())
 }
 
-fn check_type(filename: Option<&str>, content_type: Option<&str>) -> ApiResult<()> {
+fn assert_screen_type(filename: Option<&str>, content_type: Option<&str>) -> ApiResult<()> {
     if content_type.is_some_and(|t| ALLOWED_CONTENT_TYPES.contains(&t)) {
         return Ok(());
     }
@@ -122,7 +122,7 @@ fn check_type(filename: Option<&str>, content_type: Option<&str>) -> ApiResult<(
     )))
 }
 
-fn check_size(filename: Option<&str>, size: i64) -> ApiResult<()> {
+fn assert_screen_size(filename: Option<&str>, size: i64) -> ApiResult<()> {
     if size > i64::try_from(MAX_SCREEN_BYTES).unwrap_or(i64::MAX) {
         return Err(bad_request(format!(
             "Screenshot '{}' is too large ({size} bytes, max {MAX_SCREEN_BYTES})",
@@ -196,7 +196,7 @@ fn new_job_key(import_id: Uuid) -> (Uuid, String) {
 
 /// `_get_own_import`: 404 unknown, 403 when its (live) game account is not the caller's.
 pub async fn own_import(pool: &PgPool, import_id: Uuid, user_id: Uuid) -> ApiResult<Import> {
-    let import = repo::find_import(pool, import_id).await?.ok_or_else(|| not_found(VISION_IMPORT_NOT_FOUND))?;
+    let import = vision_repository::find_import(pool, import_id).await?.ok_or_else(|| not_found(VISION_IMPORT_NOT_FOUND))?;
     let account = game_account_service::find(pool, import.game_account_id, false).await?;
     if account.is_none_or(|a| a.user_id != user_id) {
         return Err(forbidden(NOT_YOUR_VISION_IMPORT));
@@ -216,7 +216,7 @@ async fn own_game_account(pool: &PgPool, game_account_id: Uuid, user_id: Uuid, n
 
 /// Screenshots the user queued in the last hour, over every account, whatever their status.
 async fn enforce_screen_quota(pool: &PgPool, user_id: Uuid, requested: usize) -> ApiResult<()> {
-    let recent = repo::screens_since(pool, user_id, Utc::now() - Duration::hours(1)).await?;
+    let recent = vision_repository::screens_since(pool, user_id, Utc::now() - Duration::hours(1)).await?;
     let requested = i64::try_from(requested).unwrap_or(i64::MAX);
     if recent + requested > MAX_SCREENS_PER_HOUR {
         let remaining = (MAX_SCREENS_PER_HOUR - recent).max(0);
@@ -231,10 +231,10 @@ async fn enforce_screen_quota(pool: &PgPool, user_id: Uuid, requested: usize) ->
 /// `get_current`: the import still awaiting attention, uploads stuck past their URL TTL aside.
 pub async fn current(pool: &PgPool, game_account_id: Uuid) -> sqlx::Result<Option<Import>> {
     let now = Utc::now();
-    repo::open_import(pool, game_account_id, now - Duration::days(RETENTION_DAYS), now - Duration::seconds(UPLOAD_URL_TTL_SECONDS)).await
+    vision_repository::open_import(pool, game_account_id, now - Duration::days(RETENTION_DAYS), now - Duration::seconds(UPLOAD_URL_TTL_SECONDS)).await
 }
 
-async fn refuse_if_blocked(pool: &PgPool, game_account_id: Uuid) -> ApiResult<()> {
+async fn assert_no_pending_import(pool: &PgPool, game_account_id: Uuid) -> ApiResult<()> {
     if let Some(blocking) = current(pool, game_account_id).await? {
         return Err(conflict(format!("{IMPORT_ALREADY_PENDING}: {}", blocking.id)));
     }
@@ -257,39 +257,39 @@ pub async fn create_import(
     own_game_account(pool, game_account_id, user_id, "You can only import screenshots into your own game accounts").await?;
     // Quota first: a user blocked by the 409 must still learn they are over quota.
     enforce_screen_quota(pool, user_id, files.len()).await?;
-    refuse_if_blocked(pool, game_account_id).await?;
+    assert_no_pending_import(pool, game_account_id).await?;
 
-    check_count(files.len())?;
+    assert_screen_count(files.len())?;
     for file in &files {
-        check_type(file.filename.as_deref(), file.content_type.as_deref())?;
+        assert_screen_type(file.filename.as_deref(), file.content_type.as_deref())?;
     }
-    let mut tx = pool.begin().await?;
-    let import = repo::insert_import(&mut tx, game_account_id, VisionImportStatus::Pending, files.len(), share_dataset).await?;
+    let mut transaction = pool.begin().await?;
+    let import = vision_repository::insert_import(&mut transaction, game_account_id, VisionImportStatus::Pending, files.len(), share_dataset).await?;
     let mut jobs = Vec::with_capacity(files.len());
     for file in files {
         let size = i64::try_from(file.data.len()).unwrap_or(i64::MAX);
-        if let Err(error) = check_size(file.filename.as_deref(), size) {
+        if let Err(error) = assert_screen_size(file.filename.as_deref(), size) {
             // Nothing is committed, but the earlier screenshots already sit in the bucket.
             if !jobs.is_empty() {
-                infra::delete_prefix(&import_prefix(import.id));
+                vision_infra::delete_prefix(&import_prefix(import.id));
             }
             return Err(error);
         }
-        let job = repo::insert_job(&mut tx, new_job_key(import.id), import.id, VisionJobStatus::Pending, None).await?;
-        infra::put_bytes(&job.object_key, file.data, file.content_type.as_deref().unwrap_or_default());
+        let job = vision_repository::insert_job(&mut transaction, new_job_key(import.id), import.id, VisionJobStatus::Pending, None).await?;
+        vision_infra::put_bytes(&job.object_key, file.data, file.content_type.as_deref().unwrap_or_default());
         jobs.push(job);
     }
-    tx.commit().await?;
+    transaction.commit().await?;
 
     // The batch is atomic here: a broker failure fails the import and its unpublished tail.
     for (index, job) in jobs.iter().enumerate() {
-        if !infra::publish_job(job.id, import.id, &job.object_key) {
-            let mut tx = pool.begin().await?;
-            repo::set_import_status(&mut *tx, import.id, VisionImportStatus::Failed).await?;
+        if !vision_infra::publish_job(job.id, import.id, &job.object_key) {
+            let mut transaction = pool.begin().await?;
+            vision_repository::set_import_status(&mut *transaction, import.id, VisionImportStatus::Failed).await?;
             for unpublished in &jobs[index..] {
-                repo::set_job(&mut tx, unpublished.id, VisionJobStatus::Failed, Some(JOB_NEVER_QUEUED)).await?;
+                vision_repository::set_job(&mut transaction, unpublished.id, VisionJobStatus::Failed, Some(JOB_NEVER_QUEUED)).await?;
             }
-            tx.commit().await?;
+            transaction.commit().await?;
             return Err(unavailable());
         }
     }
@@ -318,30 +318,30 @@ pub struct VisionInitResponse {
 pub async fn init_import(pool: &PgPool, user_id: Uuid, body: &InitRequest) -> ApiResult<VisionInitResponse> {
     own_game_account(pool, body.game_account_id, user_id, NOT_YOUR_GAME_ACCOUNT).await?;
     enforce_screen_quota(pool, user_id, body.screens.len()).await?;
-    refuse_if_blocked(pool, body.game_account_id).await?;
+    assert_no_pending_import(pool, body.game_account_id).await?;
 
-    check_count(body.screens.len())?;
+    assert_screen_count(body.screens.len())?;
     for screen in &body.screens {
-        check_type(Some(&screen.filename), Some(&screen.content_type))?;
-        check_size(Some(&screen.filename), screen.size)?;
+        assert_screen_type(Some(&screen.filename), Some(&screen.content_type))?;
+        assert_screen_size(Some(&screen.filename), screen.size)?;
     }
-    let mut tx = pool.begin().await?;
+    let mut transaction = pool.begin().await?;
     let import =
-        repo::insert_import(&mut tx, body.game_account_id, VisionImportStatus::AwaitingUpload, body.screens.len(), body.share_dataset)
+        vision_repository::insert_import(&mut transaction, body.game_account_id, VisionImportStatus::AwaitingUpload, body.screens.len(), body.share_dataset)
             .await?;
     let mut uploads = Vec::with_capacity(body.screens.len());
     for screen in &body.screens {
-        let job = repo::insert_job(&mut tx, new_job_key(import.id), import.id, VisionJobStatus::AwaitingUpload, Some(&screen.filename)).await?;
+        let job = vision_repository::insert_job(&mut transaction, new_job_key(import.id), import.id, VisionJobStatus::AwaitingUpload, Some(&screen.filename)).await?;
         uploads.push((job, screen));
     }
     // Committed before signing: a URL whose job row does not exist could never be committed.
-    tx.commit().await?;
+    transaction.commit().await?;
     let uploads = uploads
         .into_iter()
         .map(|(job, screen)| VisionUploadTarget {
             job_id: job.id,
             filename: screen.filename.clone(),
-            url: infra::presigned_put_url(BUCKET_VISION, &job.object_key, UPLOAD_URL_TTL_SECONDS),
+            url: vision_infra::presigned_put_url(BUCKET_VISION, &job.object_key, UPLOAD_URL_TTL_SECONDS),
             content_type: screen.content_type.clone(),
         })
         .collect();
@@ -352,7 +352,7 @@ pub async fn init_import(pool: &PgPool, user_id: Uuid, body: &InitRequest) -> Ap
 /// The error is the 400's message: `commit_import` stores it on the job instead of raising.
 fn verify_uploaded(job: &Job) -> Result<(), String> {
     let filename = job.filename.as_deref().unwrap_or(&job.object_key);
-    let Some((size, content_type)) = infra::stat_object(&job.object_key) else {
+    let Some((size, content_type)) = vision_infra::stat_object(&job.object_key) else {
         return Err(format!("Screenshot '{filename}' was never uploaded"));
     };
     if size > MAX_SCREEN_BYTES {
@@ -361,7 +361,7 @@ fn verify_uploaded(job: &Job) -> Result<(), String> {
     if !ALLOWED_CONTENT_TYPES.contains(&content_type.as_str()) {
         return Err(format!("Screenshot '{filename}' has unsupported type '{content_type}'"));
     }
-    let head = infra::head_bytes(&job.object_key, MAGIC_PREFIX_BYTES);
+    let head = vision_infra::head_bytes(&job.object_key, MAGIC_PREFIX_BYTES);
     let Some(sniffed) = sniff_image_type(&head) else {
         return Err(format!("Screenshot '{filename}' is not a valid PNG, JPEG or WebP image"));
     };
@@ -373,18 +373,18 @@ fn verify_uploaded(job: &Job) -> Result<(), String> {
 
 /// `_publish_one`: a job the broker refuses is failed, or the import would never finish.
 async fn publish_one(pool: &PgPool, import_id: Uuid, job: &Job) -> ApiResult<()> {
-    if infra::publish_job(job.id, import_id, &job.object_key) {
+    if vision_infra::publish_job(job.id, import_id, &job.object_key) {
         return Ok(());
     }
-    let mut tx = pool.begin().await?;
-    repo::set_job(&mut tx, job.id, VisionJobStatus::Failed, Some(JOB_NEVER_QUEUED)).await?;
-    repo::sync_progress(&mut tx, import_id).await?;
-    tx.commit().await?;
+    let mut transaction = pool.begin().await?;
+    vision_repository::set_job(&mut transaction, job.id, VisionJobStatus::Failed, Some(JOB_NEVER_QUEUED)).await?;
+    vision_repository::sync_progress(&mut transaction, import_id).await?;
+    transaction.commit().await?;
     Err(unavailable())
 }
 
 pub async fn commit_screen(pool: &PgPool, import: &Import, job_id: Uuid) -> ApiResult<VisionJobResponse> {
-    let mut job = repo::find_job(pool, job_id)
+    let mut job = vision_repository::find_job(pool, job_id)
         .await?
         .filter(|j| j.import_id == import.id)
         .ok_or_else(|| not_found(VISION_JOB_NOT_FOUND))?;
@@ -392,13 +392,13 @@ pub async fn commit_screen(pool: &PgPool, import: &Import, job_id: Uuid) -> ApiR
         return Ok(job_response(&job));
     }
     verify_uploaded(&job).map_err(bad_request)?;
-    let mut tx = pool.begin().await?;
-    repo::set_job(&mut tx, job.id, VisionJobStatus::Pending, job.error.as_deref()).await?;
+    let mut transaction = pool.begin().await?;
+    vision_repository::set_job(&mut transaction, job.id, VisionJobStatus::Pending, job.error.as_deref()).await?;
     // Only ever upward from AWAITING_UPLOAD: a racing worker result owns the status after that.
     if import.status == VisionImportStatus::AwaitingUpload {
-        repo::set_import_status(&mut *tx, import.id, VisionImportStatus::Pending).await?;
+        vision_repository::set_import_status(&mut *transaction, import.id, VisionImportStatus::Pending).await?;
     }
-    tx.commit().await?;
+    transaction.commit().await?;
     job.status = VisionJobStatus::Pending;
     publish_one(pool, import.id, &job).await?;
     Ok(job_response(&job))
@@ -408,10 +408,10 @@ pub async fn commit_import(pool: &PgPool, import: Import) -> ApiResult<Import> {
     if matches!(import.status, VisionImportStatus::Confirmed | VisionImportStatus::Cancelled) {
         return Ok(import);
     }
-    let jobs = repo::jobs_by_creation(pool, import.id).await?;
+    let jobs = vision_repository::jobs_by_creation(pool, import.id).await?;
     let mut leftover: Vec<Job> = jobs.into_iter().filter(|j| j.status == VisionJobStatus::AwaitingUpload).collect();
 
-    let mut tx = pool.begin().await?;
+    let mut transaction = pool.begin().await?;
     for job in &mut leftover {
         match verify_uploaded(job) {
             Ok(()) => job.status = VisionJobStatus::Pending,
@@ -420,16 +420,16 @@ pub async fn commit_import(pool: &PgPool, import: Import) -> ApiResult<Import> {
                 job.error = Some(message);
             }
         }
-        repo::set_job(&mut tx, job.id, job.status, job.error.as_deref()).await?;
+        vision_repository::set_job(&mut transaction, job.id, job.status, job.error.as_deref()).await?;
     }
-    let mut import = repo::sync_progress(&mut tx, import.id).await?;
-    tx.commit().await?;
+    let mut import = vision_repository::sync_progress(&mut transaction, import.id).await?;
+    transaction.commit().await?;
 
     // One at a time, after the commit: a broker failure on the third leaves the first two running.
     for job in leftover.iter().filter(|j| j.status == VisionJobStatus::Pending) {
         publish_one(pool, import.id, job).await?;
     }
-    if let Some(fresh) = repo::find_import(pool, import.id).await? {
+    if let Some(fresh) = vision_repository::find_import(pool, import.id).await? {
         import = fresh;
     }
     Ok(import)
@@ -438,7 +438,7 @@ pub async fn commit_import(pool: &PgPool, import: Import) -> ApiResult<Import> {
 // ─── Reads ────────────────────────────────────────────────────
 
 pub async fn detail(pool: &PgPool, import: &Import) -> ApiResult<VisionImportDetailResponse> {
-    let jobs = repo::jobs_by_storage(pool, import.id).await?;
+    let jobs = vision_repository::jobs_by_storage(pool, import.id).await?;
     Ok(VisionImportDetailResponse { import: import_response(import), jobs: jobs.iter().map(job_response).collect() })
 }
 
@@ -457,7 +457,7 @@ pub async fn current_response(pool: &PgPool, user_id: Uuid, game_account_id: Uui
     let Some(import) = current(pool, game_account_id).await? else {
         return Ok(None);
     };
-    let predictions = repo::prediction_count(pool, import.id).await?;
+    let predictions = vision_repository::prediction_count(pool, import.id).await?;
     Ok(Some(CurrentVisionImportResponse {
         id: import.id,
         status: import.status,
@@ -513,9 +513,9 @@ pub struct VisionPredictionsResponse {
 
 
 pub async fn predictions(pool: &PgPool, import: &Import) -> ApiResult<VisionPredictionsResponse> {
-    let jobs = repo::job_keys(pool, import.id).await?;
+    let jobs = vision_repository::job_keys(pool, import.id).await?;
     let ids: Vec<Uuid> = jobs.iter().map(|j| j.id).collect();
-    let mut rows = repo::predictions_of_jobs(pool, &ids).await?;
+    let mut rows = vision_repository::predictions_of_jobs(pool, &ids).await?;
     let index_of = |job: Uuid| ids.iter().position(|id| *id == job).unwrap_or(usize::MAX);
     rows.sort_by_key(|p| (index_of(p.job_id), p.id));
     let predictions = rows
@@ -538,7 +538,7 @@ pub async fn predictions(pool: &PgPool, import: &Import) -> ApiResult<VisionPred
     let screens = jobs
         .iter()
         .filter(|j| j.status == VisionJobStatus::Done)
-        .map(|j| (j.id, infra::presigned_get_url(BUCKET_VISION, &j.object_key, SCREEN_URL_TTL_SECONDS)))
+        .map(|j| (j.id, vision_infra::presigned_get_url(BUCKET_VISION, &j.object_key, SCREEN_URL_TTL_SECONDS)))
         .collect();
     Ok(VisionPredictionsResponse { import_id: import.id, predictions, screens })
 }
@@ -560,7 +560,7 @@ fn confirmed_fields(row: &ConfirmedRow) -> [String; 4] {
 
 /// `VisionCorrectionService.record`: one row per changed field; a prediction outside the import is skipped.
 async fn record_corrections(conn: &mut PgConnection, import_id: Uuid, rows: &[ConfirmedRow]) -> sqlx::Result<()> {
-    let predictions = repo::predictions_of_import(&mut *conn, import_id).await?;
+    let predictions = vision_repository::predictions_of_import(&mut *conn, import_id).await?;
     for row in rows {
         let Some(prediction) = row.prediction_id.and_then(|id| predictions.iter().find(|p| p.id == id)) else {
             continue;
@@ -569,7 +569,7 @@ async fn record_corrections(conn: &mut PgConnection, import_id: Uuid, rows: &[Co
             if predicted.as_deref() == Some(confirmed.as_str()) {
                 continue;
             }
-            repo::insert_correction(&mut *conn, import_id, prediction.id, field, predicted, confirmed).await?;
+            vision_repository::insert_correction(&mut *conn, import_id, prediction.id, field, predicted, confirmed).await?;
         }
     }
     Ok(())
@@ -582,11 +582,11 @@ async fn archive(pool: &PgPool, import_id: Uuid, rows: &[ConfirmedRow]) -> ApiRe
     for (index, row) in rows.iter().enumerate() {
         // ponytail: unlike the corrections, a prediction of another import is accepted here, as in Python.
         let prediction: Option<PredictionRow> = match row.prediction_id {
-            Some(id) => repo::find_prediction(pool, id).await?,
+            Some(id) => vision_repository::find_prediction(pool, id).await?,
             None => None,
         };
         let job = match &prediction {
-            Some(p) => repo::find_job(pool, p.job_id).await?,
+            Some(prediction) => vision_repository::find_job(pool, prediction.job_id).await?,
             None => None,
         };
         let mut screen = String::new();
@@ -595,7 +595,7 @@ async fn archive(pool: &PgPool, import_id: Uuid, rows: &[ConfirmedRow]) -> ApiRe
                 screen.clone_from(key);
             } else {
                 screen = format!("{prefix}{}.png", job.id);
-                infra::copy_object(&job.object_key, &screen)
+                vision_infra::copy_object(&job.object_key, &screen)
                     .ok_or_else(|| anyhow::anyhow!("dataset copy of a missing object {}", job.object_key))?;
                 copied.push((job.id, screen.clone()));
             }
@@ -620,7 +620,7 @@ async fn archive(pool: &PgPool, import_id: Uuid, rows: &[ConfirmedRow]) -> ApiRe
             },
             "screen_key": screen,
         });
-        infra::put_bytes(&format!("{prefix}{index}.json"), payload.to_string().into_bytes(), "application/json");
+        vision_infra::put_bytes(&format!("{prefix}{index}.json"), payload.to_string().into_bytes(), "application/json");
     }
     Ok(i64::try_from(rows.len()).unwrap_or(i64::MAX))
 }
@@ -630,39 +630,39 @@ pub async fn confirm(pool: &PgPool, import: &Import, body: &ConfirmRequest) -> A
     if import.status == VisionImportStatus::Confirmed {
         return Ok(0);
     }
-    let mut tx = pool.begin().await?;
-    record_corrections(&mut tx, import.id, &body.rows).await?;
+    let mut transaction = pool.begin().await?;
+    record_corrections(&mut transaction, import.id, &body.rows).await?;
     // The review-screen opt-in is authoritative over the upload's.
     let archived = if body.share_dataset { archive(pool, import.id, &body.rows).await? } else { 0 };
-    repo::confirm(&mut *tx, import.id, body.share_dataset).await?;
-    tx.commit().await?;
+    vision_repository::confirm(&mut *transaction, import.id, body.share_dataset).await?;
+    transaction.commit().await?;
     Ok(archived)
 }
 
 /// Cancel keeps the row (the hourly quota counts its jobs) and purges the objects.
 pub async fn cancel(pool: &PgPool, import: &Import) -> ApiResult<()> {
-    repo::set_import_status(pool, import.id, VisionImportStatus::Cancelled).await?;
-    infra::delete_prefix(&import_prefix(import.id));
+    vision_repository::set_import_status(pool, import.id, VisionImportStatus::Cancelled).await?;
+    vision_infra::delete_prefix(&import_prefix(import.id));
     Ok(())
 }
 
 pub async fn retry_job(pool: &PgPool, user_id: Uuid, job_id: Uuid) -> ApiResult<()> {
-    let job = repo::find_job(pool, job_id).await?.ok_or_else(|| not_found(VISION_JOB_NOT_FOUND))?;
+    let job = vision_repository::find_job(pool, job_id).await?.ok_or_else(|| not_found(VISION_JOB_NOT_FOUND))?;
     let import = own_import(pool, job.import_id, user_id).await?;
     if job.status != VisionJobStatus::Failed {
         return Err(conflict(JOB_NOT_RETRYABLE));
     }
-    let mut tx = pool.begin().await?;
-    repo::set_job(&mut tx, job.id, VisionJobStatus::Pending, None).await?;
-    repo::sync_progress(&mut tx, import.id).await?;
-    tx.commit().await?;
-    if infra::publish_job(job.id, import.id, &job.object_key) {
+    let mut transaction = pool.begin().await?;
+    vision_repository::set_job(&mut transaction, job.id, VisionJobStatus::Pending, None).await?;
+    vision_repository::sync_progress(&mut transaction, import.id).await?;
+    transaction.commit().await?;
+    if vision_infra::publish_job(job.id, import.id, &job.object_key) {
         return Ok(());
     }
     // Back to FAILED: a PENDING job nobody queued could never be retried again.
-    let mut tx = pool.begin().await?;
-    repo::set_job(&mut tx, job.id, VisionJobStatus::Failed, Some(JOB_NEVER_QUEUED)).await?;
-    repo::sync_progress(&mut tx, import.id).await?;
-    tx.commit().await?;
+    let mut transaction = pool.begin().await?;
+    vision_repository::set_job(&mut transaction, job.id, VisionJobStatus::Failed, Some(JOB_NEVER_QUEUED)).await?;
+    vision_repository::sync_progress(&mut transaction, import.id).await?;
+    transaction.commit().await?;
     Err(unavailable())
 }

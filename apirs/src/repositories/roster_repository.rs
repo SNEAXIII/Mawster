@@ -44,7 +44,7 @@ pub struct RosterFields {
 
 /// One entry per champion and star level: update the given one, else insert.
 pub async fn merge(
-    tx: &mut PgConnection,
+    transaction: &mut PgConnection,
     existing: Option<Uuid>,
     game_account_id: Uuid,
     champion_id: Uuid,
@@ -61,7 +61,7 @@ pub async fn merge(
             fields.attack_preference,
             fields.ascension
         )
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut *transaction)
         .await;
     }
     sqlx::query_as!(
@@ -76,7 +76,7 @@ pub async fn merge(
         fields.attack_preference,
         fields.ascension
     )
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut *transaction)
     .await
 }
 

@@ -81,8 +81,8 @@ pub enum AuditResult {
 }
 
 /// `AwareDatetime`: an offset is required.
-fn aware_option<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<DateTime<Utc>>, D::Error> {
-    let raw: Option<String> = Option::deserialize(d)?;
+fn aware_option<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<DateTime<Utc>>, D::Error> {
+    let raw: Option<String> = Option::deserialize(deserializer)?;
     raw.map(|r| {
         DateTime::parse_from_rfc3339(&r)
             .map(|v| v.with_timezone(&Utc))
@@ -98,8 +98,8 @@ pub struct PurgeQuery {
     pub scope: PurgeScope,
 }
 
-fn aware<'de, D: serde::Deserializer<'de>>(d: D) -> Result<DateTime<Utc>, D::Error> {
-    aware_option(d)?.ok_or_else(|| serde::de::Error::custom("Field required"))
+fn aware<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<DateTime<Utc>, D::Error> {
+    aware_option(deserializer)?.ok_or_else(|| serde::de::Error::custom("Field required"))
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, utoipa::ToSchema)]

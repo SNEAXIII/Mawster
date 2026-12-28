@@ -16,7 +16,7 @@ use crate::extractors::current_user_extractor::CurrentUser;
 use crate::models::champion_user_model::ChampionUser;
 use crate::services::access_service;
 use crate::services::game_account_service::{self, GAME_ACCOUNT_NOT_FOUND};
-use crate::services::roster_service::{self as service, CHAMPION_USER_NOT_FOUND, NOT_YOUR_CHAMPION};
+use crate::services::roster_service::{self, CHAMPION_USER_NOT_FOUND, NOT_YOUR_CHAMPION};
 use crate::shared::error::{ApiResult, forbidden, not_found};
 use crate::shared::extract::{self, Path};
 use crate::state::AppState;
@@ -40,7 +40,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 
 /// 404 when missing, 403 unless it sits on one of the caller's live accounts.
 async fn own_entry(state: &AppState, id: Uuid, user_id: Uuid) -> ApiResult<ChampionUser> {
-    let entry = service::find(&state.pool, id)
+    let entry = roster_service::find(&state.pool, id)
         .await?
         .ok_or_else(|| not_found(CHAMPION_USER_NOT_FOUND))?;
     let account = game_account_service::find(&state.pool, entry.game_account_id, false).await?;
@@ -80,7 +80,7 @@ async fn create(
     extract::Json(body): extract::Json<ChampionUserCreateRequest>,
 ) -> ApiResult<(StatusCode, Json<ChampionUserResponse>)> {
     own_account_for_add(&state, body.game_account_id, user.id).await?;
-    let entry = service::create(
+    let entry = roster_service::create(
         &state.pool,
         body.game_account_id,
         body.champion_id,
@@ -113,7 +113,7 @@ async fn bulk(
     extract::Json(body): extract::Json<ChampionUserBulkRequest>,
 ) -> ApiResult<(StatusCode, Json<Vec<ChampionUserDetailResponse>>)> {
     own_account_for_add(&state, body.game_account_id, user.id).await?;
-    let entries = service::bulk_add(&state.pool, body.game_account_id, &body.champions).await?;
+    let entries = roster_service::bulk_add(&state.pool, body.game_account_id, &body.champions).await?;
     Ok((StatusCode::CREATED, Json(entries)))
 }
 
@@ -131,7 +131,6 @@ async fn viewable_account(state: &AppState, id: Uuid, user_id: Uuid, refusal: &s
 #[utoipa::path(
     get,
     path = "/champion-users/by-account/{game_account_id}",
-    params(("game_account_id" = Uuid, Path)),
     responses(
         (status = 200, description = "Roster entries", body = Vec<ChampionUserDetailResponse>),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -145,13 +144,13 @@ async fn by_account(
     Path(game_account_id): Path<Uuid>,
 ) -> ApiResult<Json<Vec<ChampionUserDetailResponse>>> {
     viewable_account(&state, game_account_id, user.id, "You can only view your own roster or rosters of alliance members").await?;
-    Ok(Json(service::roster_of(&state.pool, game_account_id).await?))
+    Ok(Json(roster_service::roster_of(&state.pool, game_account_id).await?))
 }
 
 #[utoipa::path(
     patch,
     path = "/champion-users/{champion_user_id}/attack-preference",
-    params(("champion_user_id" = Uuid, Path, description = "Roster entry id")),
+    params(("champion_user_id", description = "Roster entry id")),
     request_body = AttackPreferenceUpdateRequest,
     responses(
         (status = 200, description = "Updated entry", body = ChampionUserResponse),
@@ -168,14 +167,14 @@ async fn set_attack_preference(
     extract::Json(body): extract::Json<AttackPreferenceUpdateRequest>,
 ) -> ApiResult<Json<ChampionUserResponse>> {
     own_entry(&state, id, user.id).await?;
-    let entry = service::set_attack_preference(&state.pool, id, body.attack_preference).await?;
+    let entry = roster_service::set_attack_preference(&state.pool, id, body.attack_preference).await?;
     Ok(Json((&entry).into()))
 }
 
 #[utoipa::path(
     get,
     path = "/champion-users/{champion_user_id}",
-    params(("champion_user_id" = Uuid, Path, description = "Roster entry id")),
+    params(("champion_user_id", description = "Roster entry id")),
     responses(
         (status = 200, description = "Roster entry", body = ChampionUserResponse),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -195,7 +194,7 @@ async fn get_one(
 #[utoipa::path(
     put,
     path = "/champion-users/{champion_user_id}",
-    params(("champion_user_id" = Uuid, Path, description = "Roster entry id")),
+    params(("champion_user_id", description = "Roster entry id")),
     request_body = ChampionUserCreateRequest,
     responses(
         (status = 200, description = "Updated entry", body = ChampionUserResponse),
@@ -213,14 +212,14 @@ async fn update(
     extract::Json(body): extract::Json<ChampionUserCreateRequest>,
 ) -> ApiResult<Json<ChampionUserResponse>> {
     own_entry(&state, id, user.id).await?;
-    let entry = service::update(&state.pool, id, &body.rarity, body.signature).await?;
+    let entry = roster_service::update(&state.pool, id, &body.rarity, body.signature).await?;
     Ok(Json((&entry).into()))
 }
 
 #[utoipa::path(
     delete,
     path = "/champion-users/{champion_user_id}",
-    params(("champion_user_id" = Uuid, Path, description = "Roster entry id")),
+    params(("champion_user_id", description = "Roster entry id")),
     responses(
         (status = 204, description = "Entry removed"),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -234,7 +233,7 @@ async fn delete_one(
     Path(id): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
     own_entry(&state, id, user.id).await?;
-    service::delete(&state.pool, id).await?;
+    roster_service::delete(&state.pool, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -242,7 +241,7 @@ async fn delete_one(
 #[utoipa::path(
     patch,
     path = "/champion-users/{champion_user_id}/upgrade",
-    params(("champion_user_id" = Uuid, Path, description = "Roster entry id")),
+    params(("champion_user_id", description = "Roster entry id")),
     responses(
         (status = 200, description = "Upgraded entry", body = ChampionUserResponse),
         (status = 400, description = "Already at maximum rank", body = ErrorResponse),
@@ -257,14 +256,14 @@ async fn upgrade(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ChampionUserResponse>> {
     let entry = own_entry(&state, id, user.id).await?;
-    Ok(Json((&service::upgrade(&state.pool, &entry).await?).into()))
+    Ok(Json((&roster_service::upgrade(&state.pool, &entry).await?).into()))
 }
 
 /// One ascension level up.
 #[utoipa::path(
     patch,
     path = "/champion-users/{champion_user_id}/ascend",
-    params(("champion_user_id" = Uuid, Path, description = "Roster entry id")),
+    params(("champion_user_id", description = "Roster entry id")),
     responses(
         (status = 200, description = "Ascended entry", body = ChampionUserResponse),
         (status = 400, description = "Not ascendable, or already at maximum", body = ErrorResponse),
@@ -279,7 +278,7 @@ async fn ascend(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ChampionUserResponse>> {
     let entry = own_entry(&state, id, user.id).await?;
-    Ok(Json((&service::ascend(&state.pool, &entry).await?).into()))
+    Ok(Json((&roster_service::ascend(&state.pool, &entry).await?).into()))
 }
 
 /// Ask for a rank up: on one's own entry, or as an officer of the owner's alliance.
@@ -302,14 +301,13 @@ async fn create_upgrade(
     State(state): State<AppState>,
     extract::Json(body): extract::Json<UpgradeRequestCreate>,
 ) -> ApiResult<(StatusCode, Json<UpgradeRequestResponse>)> {
-    let id = service::request_upgrade(&state.pool, user.id, body.champion_user_id, &body.requested_rarity).await?;
-    Ok((StatusCode::CREATED, Json(service::upgrade_request_by_id(&state.pool, id).await?)))
+    let id = roster_service::request_upgrade(&state.pool, user.id, body.champion_user_id, &body.requested_rarity).await?;
+    Ok((StatusCode::CREATED, Json(roster_service::upgrade_request_by_id(&state.pool, id).await?)))
 }
 
 #[utoipa::path(
     get,
     path = "/champion-users/upgrade-requests/by-account/{game_account_id}",
-    params(("game_account_id" = Uuid, Path)),
     responses(
         (status = 200, description = "Pending upgrade requests", body = Vec<UpgradeRequestResponse>),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -323,14 +321,13 @@ async fn upgrades_by_account(
     Path(game_account_id): Path<Uuid>,
 ) -> ApiResult<Json<Vec<UpgradeRequestResponse>>> {
     viewable_account(&state, game_account_id, user.id, "Not authorized to view these upgrade requests").await?;
-    Ok(Json(service::pending_upgrades(&state.pool, game_account_id).await?))
+    Ok(Json(roster_service::pending_upgrades(&state.pool, game_account_id).await?))
 }
 
 /// Officers of the owner's alliance only.
 #[utoipa::path(
     delete,
     path = "/champion-users/upgrade-requests/{request_id}",
-    params(("request_id" = Uuid, Path)),
     responses(
         (status = 204, description = "Request cancelled"),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -343,6 +340,6 @@ async fn cancel_upgrade(
     State(state): State<AppState>,
     Path(request_id): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
-    service::cancel_upgrade_request(&state.pool, user.id, request_id).await?;
+    roster_service::cancel_upgrade_request(&state.pool, user.id, request_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

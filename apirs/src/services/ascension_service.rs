@@ -3,14 +3,16 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::repositories::ascension_repository as repo;
+use crate::repositories::ascension_repository;
 use crate::services::champion_service;
 use crate::shared::error::{ApiResult, conflict, not_found};
 
 pub use crate::dto::ascension_dto::AscensionRequestResponse;
 
+const REQUEST_NOT_FOUND: &str = "Ascension request not found";
+
 pub async fn requested_champion_ids(pool: &PgPool) -> ApiResult<Vec<Uuid>> {
-    Ok(repo::requested_champion_ids(pool).await?)
+    Ok(ascension_repository::requested_champion_ids(pool).await?)
 }
 
 pub async fn create(pool: &PgPool, champion_id: Uuid, requester: Uuid) -> ApiResult<()> {
@@ -19,27 +21,29 @@ pub async fn create(pool: &PgPool, champion_id: Uuid, requester: Uuid) -> ApiRes
         return Err(conflict("Champion is already ascendable"));
     }
     // ponytail: no mute check yet (Python's own ponytail), nor any ping to the admins.
-    Ok(repo::insert(pool, champion_id, requester).await?)
+    Ok(ascension_repository::insert(pool, champion_id, requester).await?)
 }
 
 pub async fn pending(pool: &PgPool) -> ApiResult<Vec<AscensionRequestResponse>> {
-    Ok(repo::pending(pool).await?)
+    Ok(ascension_repository::pending(pool).await?)
 }
 
-async fn champion_of(pool: &PgPool, request_id: Uuid) -> ApiResult<Uuid> {
-    repo::champion_of(pool, request_id).await?.ok_or_else(|| not_found("Ascension request not found"))
+async fn get_requested_champion_id(pool: &PgPool, request_id: Uuid) -> ApiResult<Uuid> {
+    ascension_repository::find_requested_champion_id(pool, request_id).await?.ok_or_else(|| not_found(REQUEST_NOT_FOUND))
 }
 
 pub async fn accept(pool: &PgPool, request_id: Uuid) -> ApiResult<()> {
-    let champion_id = champion_of(pool, request_id).await?;
-    let mut tx = pool.begin().await?;
-    crate::repositories::champion_repository::set_ascendable(&mut *tx, champion_id).await?;
-    champion_service::remove_resolved_ascension_requests(&mut *tx).await?;
-    tx.commit().await?;
+    let champion_id = get_requested_champion_id(pool, request_id).await?;
+    let mut transaction = pool.begin().await?;
+    crate::repositories::champion_repository::set_ascendable(&mut *transaction, champion_id).await?;
+    champion_service::remove_resolved_ascension_requests(&mut *transaction).await?;
+    transaction.commit().await?;
     Ok(())
 }
 
 pub async fn refuse(pool: &PgPool, request_id: Uuid) -> ApiResult<()> {
-    champion_of(pool, request_id).await?;
-    Ok(repo::delete(pool, request_id).await?)
+    if !ascension_repository::delete(pool, request_id).await? {
+        return Err(not_found(REQUEST_NOT_FOUND));
+    }
+    Ok(())
 }

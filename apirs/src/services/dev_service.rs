@@ -15,7 +15,7 @@ use crate::dto::champion_dto::ChampionLoadRequest;
 use crate::enums::game::{AttackPreference, SeasonFormat, SeasonStatus};
 use crate::enums::role::Role;
 use crate::models::user_model::User;
-use crate::repositories::{dev_repository as repo, user_repository};
+use crate::repositories::{dev_repository, user_repository};
 use crate::services::war_service::WarEndRequest;
 use crate::services::{
     alliance_service, champion_service, game_account_service, login_generator, roster_service, season_service, user_service,
@@ -166,10 +166,10 @@ pub struct BulkFillWarAttackersRequest {
 
 /// `_empty_all_tables`: DELETE rather than TRUNCATE, FK triggers off for the transaction.
 pub async fn empty_all_tables(pool: &PgPool) -> ApiResult<()> {
-    let tables = repo::public_tables(pool).await?;
-    let mut tx = pool.begin().await?;
-    repo::delete_all_rows(&mut tx, &tables).await?;
-    tx.commit().await?;
+    let tables = dev_repository::public_tables(pool).await?;
+    let mut transaction = pool.begin().await?;
+    dev_repository::delete_all_rows(&mut transaction, &tables).await?;
+    transaction.commit().await?;
     Ok(())
 }
 
@@ -185,7 +185,7 @@ pub struct DevActionResponse {
 
 pub async fn force_join(pool: &PgPool, game_account_id: Uuid, alliance_id: Uuid) -> ApiResult<DevActionResponse> {
     // ponytail: no check that the alliance exists — an unknown id is an FK violation (500), as in Python.
-    let pseudo = repo::force_alliance(pool, game_account_id, alliance_id).await?;
+    let pseudo = dev_repository::force_alliance(pool, game_account_id, alliance_id).await?;
     let pseudo = pseudo.ok_or_else(|| not_found("Game account not found"))?;
     Ok(DevActionResponse {
         message: format!("Game account {pseudo} forced to join alliance {alliance_id}"),
@@ -229,7 +229,7 @@ async fn discord_user(pool: &PgPool, token: &str) -> ApiResult<User> {
         let login = login_generator::unique_login(pool, &login_generator::random_base()).await?;
         user_repository::insert_with_provider(pool, &login, Some(&discord_id), None, None, Some(1)).await?
     };
-    repo::log_login(pool, user.id).await?;
+    dev_repository::log_login(pool, user.id).await?;
     Ok(user_repository::touch_last_login(pool, user.id).await?)
 }
 
@@ -255,7 +255,7 @@ async fn load_batch_champions(pool: &PgPool, specs: &[SetupUserSpec]) -> ApiResu
     if names.is_empty() {
         return Ok(BTreeMap::new());
     }
-    let rows = repo::champion_ids_by_name(pool, &names).await?;
+    let rows = dev_repository::champion_ids_by_name(pool, &names).await?;
     Ok(rows.into_iter().map(|c| (c.name, c.id.to_string())).collect())
 }
 
@@ -320,7 +320,7 @@ pub async fn batch_setup(pool: &PgPool, jwt: &crate::auth::jwt::JwtCodec, specs:
         {
             let acc = account.ok_or_else(missing_account)?;
             let target = Uuid::parse_str(target).map_err(anyhow::Error::from)?;
-            repo::force_alliance(pool, acc, target).await?;
+            dev_repository::force_alliance(pool, acc, target).await?;
             alliance_id = Some(target);
         }
 
@@ -358,7 +358,7 @@ pub async fn batch_setup(pool: &PgPool, jwt: &crate::auth::jwt::JwtCodec, specs:
                     .transpose()
                     .map_err(anyhow::Error::from)?;
                 let war = Uuid::now_v7();
-                repo::insert_seeded_war(pool, war, alliance, season_id, acc, records.tier).await?;
+                dev_repository::insert_seeded_war(pool, war, alliance, season_id, acc, records.tier).await?;
                 insert_fight_records(pool, war, acc, records.count).await?;
             }
         }
@@ -391,11 +391,11 @@ async fn create_batch_war(pool: &PgPool, spec: &SetupWarSpec, alliance_id: Uuid,
 }
 
 async fn first_champions(pool: &PgPool, limit: i64) -> sqlx::Result<Vec<Uuid>> {
-    repo::first_champions(pool, limit).await
+    dev_repository::first_champions(pool, limit).await
 }
 
-async fn insert_attacker(tx: &mut sqlx::PgConnection, game_account_id: Uuid, champion_id: Uuid) -> sqlx::Result<Uuid> {
-    repo::insert_attacker(tx, game_account_id, champion_id).await
+async fn insert_attacker(transaction: &mut sqlx::PgConnection, game_account_id: Uuid, champion_id: Uuid) -> sqlx::Result<Uuid> {
+    dev_repository::insert_attacker(transaction, game_account_id, champion_id).await
 }
 
 
@@ -405,15 +405,15 @@ async fn insert_fight_records(pool: &PgPool, war_id: Uuid, game_account_id: Uuid
     let [first, second] = champions[..] else {
         return Err(not_found("Need at least 2 champions"));
     };
-    let mut tx = pool.begin().await?;
-    let attackers = [insert_attacker(&mut tx, game_account_id, first).await?, insert_attacker(&mut tx, game_account_id, second).await?];
+    let mut transaction = pool.begin().await?;
+    let attackers = [insert_attacker(&mut transaction, game_account_id, first).await?, insert_attacker(&mut transaction, game_account_id, second).await?];
     for index in 0..count.min(MAX_FIGHTS_PER_WAR) {
         let (attacker, defender) = if index % 2 == 0 { (attackers[0], second) } else { (attackers[1], first) };
         let placement = Uuid::now_v7();
-        repo::insert_fought_placement(&mut *tx, placement, war_id, index, defender, attacker).await?;
-        repo::insert_fight_record(&mut *tx, placement).await?;
+        dev_repository::insert_fought_placement(&mut *transaction, placement, war_id, index, defender, attacker).await?;
+        dev_repository::insert_fight_record(&mut *transaction, placement).await?;
     }
-    tx.commit().await?;
+    transaction.commit().await?;
     Ok(())
 }
 
@@ -426,16 +426,16 @@ pub struct BulkFillResponse {
 pub async fn bulk_fill_war_attackers(pool: &PgPool, body: &BulkFillWarAttackersRequest) -> ApiResult<BulkFillResponse> {
     let champion = first_champions(pool, 1).await?.into_iter().next().ok_or_else(|| not_found("No champion found"))?;
     let rows = body.count.min(MAX_BULK_ROWS);
-    let mut tx = pool.begin().await?;
+    let mut transaction = pool.begin().await?;
     for node in 1..=rows {
         let node = i32::try_from(node).unwrap_or(i32::MAX);
-        let attacker = insert_attacker(&mut tx, body.game_account_id, champion).await?;
-        let updated = repo::set_node_attacker(&mut *tx, body.war_id, body.battlegroup, node, attacker).await?;
+        let attacker = insert_attacker(&mut transaction, body.game_account_id, champion).await?;
+        let updated = dev_repository::set_node_attacker(&mut *transaction, body.war_id, body.battlegroup, node, attacker).await?;
         if !updated {
-            repo::insert_attacked_placement(&mut *tx, body.war_id, body.battlegroup, node, champion, attacker).await?;
+            dev_repository::insert_attacked_placement(&mut *transaction, body.war_id, body.battlegroup, node, champion, attacker).await?;
         }
     }
-    tx.commit().await?;
+    transaction.commit().await?;
     Ok(BulkFillResponse { assigned: rows })
 }
 
@@ -449,7 +449,7 @@ pub struct DevMasteryResponse {
 
 pub async fn create_mastery(pool: &PgPool, name: &str, max_value: i32, order: i32) -> sqlx::Result<DevMasteryResponse> {
     let id = Uuid::now_v7();
-    repo::insert_mastery(pool, id, name, max_value, order).await?;
+    dev_repository::insert_mastery(pool, id, name, max_value, order).await?;
     Ok(DevMasteryResponse { id, name: name.to_owned(), max_value, order })
 }
 
@@ -457,12 +457,12 @@ pub use crate::dto::dev_dto::DevUserResponse;
 
 /// `GET /dev/users`, heap order like Python's bare `select(User)`.
 pub async fn list_users(pool: &PgPool) -> sqlx::Result<Vec<DevUserResponse>> {
-    repo::users(pool).await
+    dev_repository::users(pool).await
 }
 
 /// Owner of the first account with this pseudo, deleted ones included (Python's bare `select`).
 pub async fn owner_of_pseudo(pool: &PgPool, pseudo: &str) -> sqlx::Result<Option<Uuid>> {
-    repo::owner_of_pseudo(pool, pseudo).await
+    dev_repository::owner_of_pseudo(pool, pseudo).await
 }
 
 // ─── Sign-in shortcuts ────────────────────────────────────────

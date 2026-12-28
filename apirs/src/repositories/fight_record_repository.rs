@@ -19,8 +19,8 @@ pub async fn accessible_alliance_ids(executor: impl PgExecutor<'_>, user_id: Uui
     .await
 }
 
-fn push_season(sql: &mut QueryBuilder<Postgres>, table: &str, q: &FightRecordsQuery) {
-    match q.season_selector {
+fn push_season(sql: &mut QueryBuilder<Postgres>, table: &str, query: &FightRecordsQuery) {
+    match query.season_selector {
         Some(SeasonSelector::AllSeasons) => {
             sql.push(format_args!(" AND {table}.season_id IS NOT NULL"));
         }
@@ -31,12 +31,12 @@ fn push_season(sql: &mut QueryBuilder<Postgres>, table: &str, q: &FightRecordsQu
             sql.push(format_args!(" AND {table}.season_id IN (SELECT id FROM season WHERE status = 'ACTIVE')"));
         }
         _ => {
-            if let Some(id) = q.season_id {
+            if let Some(id) = query.season_id {
                 sql.push(format_args!(" AND {table}.season_id = ")).push_bind(id);
             }
         }
     }
-    if let Some(format) = q.season_format {
+    if let Some(format) = query.season_format {
         sql.push(format_args!(" AND {table}.season_id IN (SELECT id FROM season WHERE format = ")).push_bind(format).push(")");
     }
 }
@@ -84,9 +84,9 @@ pub struct FightRecordRow {
     pub game_account_pseudo: Option<String>,
 }
 
-fn push_union(sql: &mut QueryBuilder<Postgres>, ids: &[Uuid], q: &FightRecordsQuery) -> bool {
-    let regular = matches!(q.source, Source::NonImported | Source::All);
-    let imported = matches!(q.source, Source::Imported | Source::All) && q.game_account_pseudo.is_none() && q.tier.is_none();
+fn push_union(sql: &mut QueryBuilder<Postgres>, ids: &[Uuid], query: &FightRecordsQuery) -> bool {
+    let regular = matches!(query.source, Source::NonImported | Source::All);
+    let imported = matches!(query.source, Source::Imported | Source::All) && query.game_account_pseudo.is_none() && query.tier.is_none();
     if !regular && !imported {
         return false;
     }
@@ -108,31 +108,31 @@ fn push_union(sql: &mut QueryBuilder<Postgres>, ids: &[Uuid], q: &FightRecordsQu
         )
         .push_bind(ids.to_vec())
         .push(")");
-        if let Some(id) = q.champion_id {
+        if let Some(id) = query.champion_id {
             sql.push(" AND cu.champion_id = ").push_bind(id);
         }
-        if let Some(id) = q.defender_champion_id {
+        if let Some(id) = query.defender_champion_id {
             sql.push(" AND p.champion_id = ").push_bind(id);
         }
-        if let Some(n) = q.node_number {
-            sql.push(" AND p.node_number = ").push_bind(n);
+        if let Some(node_number) = query.node_number {
+            sql.push(" AND p.node_number = ").push_bind(node_number);
         }
-        if let Some(t) = q.tier {
-            sql.push(" AND w.tier = ").push_bind(t);
+        if let Some(tier) = query.tier {
+            sql.push(" AND w.tier = ").push_bind(tier);
         }
-        if let Some(bg) = q.battlegroup {
+        if let Some(bg) = query.battlegroup {
             sql.push(" AND p.battlegroup = ").push_bind(bg);
         }
-        if let Some(pe) = q.planning_error_only {
+        if let Some(pe) = query.planning_error_only {
             sql.push(" AND p.is_planning_error = ").push_bind(pe);
         }
-        if let Some(pseudo) = &q.game_account_pseudo {
+        if let Some(pseudo) = &query.game_account_pseudo {
             sql.push(" AND g.game_pseudo ILIKE ").push_bind(format!("%{pseudo}%"));
         }
-        if let Some(id) = q.alliance_id {
+        if let Some(id) = query.alliance_id {
             sql.push(" AND w.alliance_id = ").push_bind(id);
         }
-        push_season(sql, "w", q);
+        push_season(sql, "w", query);
     }
     if regular && imported {
         sql.push(" UNION ALL ");
@@ -154,37 +154,37 @@ fn push_union(sql: &mut QueryBuilder<Postgres>, ids: &[Uuid], q: &FightRecordsQu
         )
         .push_bind(ids.to_vec())
         .push(")");
-        if let Some(id) = q.champion_id {
+        if let Some(id) = query.champion_id {
             sql.push(" AND i.champion_id = ").push_bind(id);
         }
-        if let Some(id) = q.defender_champion_id {
+        if let Some(id) = query.defender_champion_id {
             sql.push(" AND i.defender_champion_id = ").push_bind(id);
         }
-        if let Some(n) = q.node_number {
-            sql.push(" AND i.node_number = ").push_bind(n);
+        if let Some(node_number) = query.node_number {
+            sql.push(" AND i.node_number = ").push_bind(node_number);
         }
-        if let Some(id) = q.alliance_id {
+        if let Some(id) = query.alliance_id {
             sql.push(" AND i.alliance_id = ").push_bind(id);
         }
-        push_season(sql, "i", q);
+        push_season(sql, "i", query);
     }
     true
 }
 
 /// `None` when the query can match nothing (an imported-only search with player filters).
-pub async fn count(executor: impl PgExecutor<'_>, ids: &[Uuid], q: &FightRecordsQuery) -> sqlx::Result<Option<i64>> {
+pub async fn count(executor: impl PgExecutor<'_>, ids: &[Uuid], query: &FightRecordsQuery) -> sqlx::Result<Option<i64>> {
     let mut count = QueryBuilder::<Postgres>::new("SELECT count(*) FROM (");
-    if !push_union(&mut count, ids, q) {
+    if !push_union(&mut count, ids, query) {
         return Ok(None);
     }
     count.push(") base");
     Ok(Some(count.build_query_scalar().fetch_one(executor).await?))
 }
 
-pub async fn page(executor: impl PgExecutor<'_>, ids: &[Uuid], q: &FightRecordsQuery) -> sqlx::Result<Vec<FightRecordRow>> {
+pub async fn page(executor: impl PgExecutor<'_>, ids: &[Uuid], query: &FightRecordsQuery) -> sqlx::Result<Vec<FightRecordRow>> {
     let mut sql = QueryBuilder::<Postgres>::new("SELECT * FROM (");
-    push_union(&mut sql, ids, q);
-    let column = match q.sort_by {
+    push_union(&mut sql, ids, query);
+    let column = match query.sort_by {
         SortField::KoCount => "(ko_count + assist_ko_count)",
         SortField::Tier => "tier",
         SortField::NodeNumber => "node_number",
@@ -195,8 +195,8 @@ pub async fn page(executor: impl PgExecutor<'_>, ids: &[Uuid], q: &FightRecordsQ
         SortField::DefenderChampionName => "defender_champion_name",
         SortField::AllianceName => "alliance_name",
     };
-    let dir = if q.sort_order == SortOrder::Desc { "DESC" } else { "ASC" };
-    sql.push(format_args!(") base ORDER BY {column} {dir} OFFSET ")).push_bind((q.page - 1) * q.size).push(" LIMIT ").push_bind(q.size);
+    let dir = if query.sort_order == SortOrder::Desc { "DESC" } else { "ASC" };
+    sql.push(format_args!(") base ORDER BY {column} {dir} OFFSET ")).push_bind((query.page - 1) * query.size).push(" LIMIT ").push_bind(query.size);
     sql.build_query_as().fetch_all(executor).await
 }
 

@@ -57,7 +57,7 @@ The 8 failures are the untestable / deliberate cases listed in `PARITY.md` (monk
   `controllers/mod.rs::ported()`. Controllers stay thin: no SQL, no business rule.
 - Layers: controller → service (rules, transactions, 4xx) → `repositories/<domain>_repository.rs`
   (every SQL statement, nothing else). Repository functions take `impl PgExecutor<'_>` (or
-  `&mut PgConnection` for multi-statement work) so a service can pass `pool` or `&mut *tx`.
+  `&mut PgConnection` for multi-statement work) so a service can pass `pool` or `&mut *transaction`.
   Rows a repository reads live in `models/`, query and wire types in `dto/`: no repository imports
   a service. Services keep their public signatures and delegate.
 - Each handler has a `#[utoipa::path]`; `routes!(handler)` mounts it from that path. Audited admin
@@ -72,7 +72,7 @@ The 8 failures are the untestable / deliberate cases listed in `PARITY.md` (monk
 - Runtime SQL is left only where the statement is assembled at runtime: `QueryBuilder` filters,
   a chosen sort column or scope, the statistics CTEs, the dev table wipe.
 - Transactions: only a public service function (one use case) opens one. Everything it calls while
-  the transaction is open takes `&mut PgConnection` (`&mut *tx`), never the pool: a pool call runs
+  the transaction is open takes `&mut PgConnection` (`&mut *transaction`), never the pool: a pool call runs
   on another connection, outside the transaction (not atomic, blind to its writes, two connections
   held per request). External effects (S3, RabbitMQ) go after `commit`.
 - Extractors from `shared::extract`: `Path`, `Query` (serde_html_form, `py_bool`), `Json`,
@@ -82,8 +82,8 @@ The 8 failures are the untestable / deliberate cases listed in `PARITY.md` (monk
 - Auth extractor first in each handler (FastAPI resolves it before path/body validation).
   `AdminUser` / `SuperAdminUser` fill the audit slot; wrap admin routes with
   `champion_controller::audit::<Dto<T>|NoBody>`.
-- Alliance ranks: `access_service::{require_rank, require_rank_account, require_visitor,
-  require_member, is_visitor, refuse_rank}` (403 for members/visitors, 404 for outsiders).
+- Alliance ranks: `access_service::{guard_rank, guard_rank_account, guard_visitor,
+  guard_member, is_visitor, rank_refusal}` (403 for members/visitors, 404 for outsiders).
 - Enums: `enums::game` (`db_enum!`: DB label = Python name, wire = Python value).
 - Python lists without ORDER BY are read in heap order (`ORDER BY ctid`).
 
@@ -128,6 +128,42 @@ Discussed, not started. Reasoning in `FICHES.md` (fiches 15-18).
    waiting and keeps the locks: a stuck transaction makes writers queue, each holding one of the
    35 connections, until unrelated requests fail too. Proposed on every pool connection in
    `shared/db.rs`: `lock_timeout` 3 s, `statement_timeout` 9 s, idle-in-transaction 30 s.
+8. **Redundant `params(...)` in `#[utoipa::path]`**: done where `Path<(...)>` is spelled out (106
+   routes): utoipa reads the types from the handler, `params` keeps only descriptions and queries.
+   Left: the 24 routes on `BgPath`, `NodePath` or `NotePath` (the macro cannot see through an alias)
+   need an `IntoParams` struct. The generated OpenAPI must not change, parameter order aside.
+9. **Path tuples are matched by position** (to do): in `Path((alliance_id, _war_id, bg, id))`,
+   swapping two `Uuid` still compiles and reads the wrong segment, `id` does not say which one it is
+   (`prefight_id`), and unused segments must be bound (`_war_id`). A struct matches by name: move
+   the multi-segment routes to the `IntoParams` structs of point 8. Until then, name each variable
+   after its URL segment.
+10. **No one-letter names** (done, rule for new code): `State(state)`, `CurrentUser(user)`,
+    `Body(body)`, `Query(query)`. Only short closures (`|e| ...`) keep them.
+    Nor `tx` for a database transaction, it reads like a channel's sender: `transaction`.
+11. **Function names must say what they do** (done, rule for new code): `guard_` for "is the caller
+    allowed?" (403/404), `assert_` for "is the action valid?" (409/422), `find_` returns an `Option`,
+    `get_` the value or a 404.
+12. **Do not rename modules on import** (done, rule for new code): no `self as attack`, `as service`
+    or `as repo`; call `war_attack_service::remove_prefight(...)` by its real name.
+13. **Alliance access as extractors** (decided): the right a route needs shows in its signature, like
+    `AdminUser`. One type per level (`AllianceVisitor`, `AllianceMember`, `AllianceStrategist`...) in
+    `extractors/`, wrapping `CurrentUser` and returning the user; never take both, the user would be
+    loaded twice. It comes first, before `WarDep` and the body: 401, 403, 404, then 422.
+    - No access is a 403, whether the right comes from the app role or from the alliance. Rank checks
+      that answer outsiders 404 today move to 403 once phase 1 is over.
+    - Python loads the war and validates the body first: flag the new order with `ponytail:`.
+    - Checks that depend on the loaded war (`guard_can_edit_map`) stay out of the extractor.
+    - Pilot: `suggested-attackers` with `AllianceVisitor`.
+14. **No rate limit outside `auth/`** (to do, limits not chosen): a logged-in user can spam a heavy
+    route and hold the 35 pool connections. Add a global limit per user, not only per IP, stricter
+    on heavy routes (statistics, `suggested-attackers`).
+15. **Typed URL parameters** (decided): the path structs of points 8 and 9 hold types that are valid
+    by construction, not bare `i32`: `Battlegroup` (1 to 3) and `NodeNumber` (1 to 50), checked while
+    deserializing (`#[serde(try_from = "i32")]`). They replace the `battlegroup()` / `node_number()`
+    calls in handlers, and services take them instead of `i32`.
+    - The map size still depends on the season format: `assert_node_on_map` stays in the service.
+    - Keep the 422 and its `errors: {battlegroup: ...}` key: `Path` reports every failure under `path`.
+    - Ids (`AllianceId`, `WarId`...) could follow; not decided, it reaches every query.
 
 ## Harness changes on this branch (api/tests)
 

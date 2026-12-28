@@ -11,7 +11,7 @@ use validator::Validate;
 
 use crate::dto::user_dto::UserProfile;
 use crate::services::dev_service::{
-    self as service, BatchSetupResponse, BulkFillResponse, BulkFillWarAttackersRequest, DevActionResponse,
+    self, BatchSetupResponse, BulkFillResponse, BulkFillWarAttackersRequest, DevActionResponse,
     DevLoginResponse, DevMasteryResponse, DevUserResponse, EnvInfoResponse, MarkerEvent, PromoteRequest,
     SetupUserSpec,
 };
@@ -98,8 +98,8 @@ struct LogMarkerRequest {
         (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
-async fn session(State(s): State<AppState>, Json(body): Json<TokenBody>) -> ApiResult<AxumJson<UserProfile>> {
-    Ok(AxumJson(UserProfile::from(service::session_user(&s.pool, &s.jwt_codec, &body.token).await?)))
+async fn session(State(state): State<AppState>, Json(body): Json<TokenBody>) -> ApiResult<AxumJson<UserProfile>> {
+    Ok(AxumJson(UserProfile::from(dev_service::session_user(&state.pool, &state.jwt_codec, &body.token).await?)))
 }
 
 /// Every user, for the dev-login picker.
@@ -109,8 +109,8 @@ async fn session(State(s): State<AppState>, Json(body): Json<TokenBody>) -> ApiR
     security(()),
     responses((status = 200, description = "Users", body = Vec<DevUserResponse>)),
 )]
-async fn users(State(s): State<AppState>) -> ApiResult<AxumJson<Vec<DevUserResponse>>> {
-    Ok(AxumJson(service::list_users(&s.pool).await?))
+async fn users(State(state): State<AppState>) -> ApiResult<AxumJson<Vec<DevUserResponse>>> {
+    Ok(AxumJson(dev_service::list_users(&state.pool).await?))
 }
 
 /// Tokens for any user, without OAuth.
@@ -125,10 +125,10 @@ async fn users(State(s): State<AppState>) -> ApiResult<AxumJson<Vec<DevUserRespo
         (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
-async fn login(State(s): State<AppState>, Json(body): Json<DevLoginRequest>) -> ApiResult<AxumJson<DevLoginResponse>> {
-    let user = user_service::load_active(&s.pool, body.user_id).await?;
+async fn login(State(state): State<AppState>, Json(body): Json<DevLoginRequest>) -> ApiResult<AxumJson<DevLoginResponse>> {
+    let user = user_service::load_active(&state.pool, body.user_id).await?;
     tracing::warn!(user = user.login, "DEV LOGIN");
-    Ok(AxumJson(service::tokens(&s.jwt_codec, &user)?))
+    Ok(AxumJson(dev_service::tokens(&state.jwt_codec, &user)?))
 }
 
 #[utoipa::path(
@@ -142,9 +142,9 @@ async fn login(State(s): State<AppState>, Json(body): Json<DevLoginRequest>) -> 
         (status = 404, description = "No game account or user with that name", body = ErrorResponse),
     ),
 )]
-async fn token(State(s): State<AppState>, Form(form): Form<TokenForm>) -> ApiResult<AxumJson<DevLoginResponse>> {
-    let user = service::user_for_username(&s.pool, &form.username).await?;
-    Ok(AxumJson(service::tokens(&s.jwt_codec, &user)?))
+async fn token(State(state): State<AppState>, Form(form): Form<TokenForm>) -> ApiResult<AxumJson<DevLoginResponse>> {
+    let user = dev_service::user_for_username(&state.pool, &form.username).await?;
+    Ok(AxumJson(dev_service::tokens(&state.jwt_codec, &user)?))
 }
 
 #[utoipa::path(
@@ -160,11 +160,11 @@ async fn token(State(s): State<AppState>, Form(form): Form<TokenForm>) -> ApiRes
     ),
 )]
 async fn login_by_pseudo(
-    State(s): State<AppState>,
+    State(state): State<AppState>,
     Json(body): Json<DevLoginByPseudoRequest>,
 ) -> ApiResult<AxumJson<DevLoginResponse>> {
-    let user = service::user_for_pseudo(&s.pool, &body.game_pseudo).await?;
-    Ok(AxumJson(service::tokens(&s.jwt_codec, &user)?))
+    let user = dev_service::user_for_pseudo(&state.pool, &body.game_pseudo).await?;
+    Ok(AxumJson(dev_service::tokens(&state.jwt_codec, &user)?))
 }
 
 /// Empty every table.
@@ -174,8 +174,8 @@ async fn login_by_pseudo(
     security(()),
     responses((status = 200, description = "Tables emptied", body = MessageResponse)),
 )]
-async fn truncate(State(s): State<AppState>) -> ApiResult<AxumJson<MessageResponse>> {
-    service::empty_all_tables(&s.pool).await?;
+async fn truncate(State(state): State<AppState>) -> ApiResult<AxumJson<MessageResponse>> {
+    dev_service::empty_all_tables(&state.pool).await?;
     Ok(AxumJson(MessageResponse::new("All tables truncated")))
 }
 
@@ -193,8 +193,8 @@ struct FixturesResponse {
     security(()),
     responses((status = 200, description = "Tables emptied, `results` always empty", body = FixturesResponse)),
 )]
-async fn fixtures(State(s): State<AppState>) -> ApiResult<AxumJson<FixturesResponse>> {
-    service::empty_all_tables(&s.pool).await?;
+async fn fixtures(State(state): State<AppState>) -> ApiResult<AxumJson<FixturesResponse>> {
+    dev_service::empty_all_tables(&state.pool).await?;
     Ok(AxumJson(FixturesResponse { message: "Fixtures loaded".into(), results: serde_json::Map::new() }))
 }
 
@@ -210,8 +210,8 @@ async fn fixtures(State(s): State<AppState>) -> ApiResult<AxumJson<FixturesRespo
         (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
-async fn force_join(State(s): State<AppState>, Json(body): Json<DevJoinAllianceRequest>) -> ApiResult<AxumJson<DevActionResponse>> {
-    Ok(AxumJson(service::force_join(&s.pool, body.game_account_id, body.alliance_id).await?))
+async fn force_join(State(state): State<AppState>, Json(body): Json<DevJoinAllianceRequest>) -> ApiResult<AxumJson<DevActionResponse>> {
+    Ok(AxumJson(dev_service::force_join(&state.pool, body.game_account_id, body.alliance_id).await?))
 }
 
 #[utoipa::path(
@@ -225,8 +225,8 @@ async fn force_join(State(s): State<AppState>, Json(body): Json<DevJoinAllianceR
         (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
-async fn promote(State(s): State<AppState>, Json(body): Json<PromoteRequest>) -> ApiResult<AxumJson<DevActionResponse>> {
-    Ok(AxumJson(service::promote(&s.pool, &body).await?))
+async fn promote(State(state): State<AppState>, Json(body): Json<PromoteRequest>) -> ApiResult<AxumJson<DevActionResponse>> {
+    Ok(AxumJson(dev_service::promote(&state.pool, &body).await?))
 }
 
 /// Users, accounts, alliances, champions, seasons, rosters and wars in one call.
@@ -243,10 +243,10 @@ async fn promote(State(s): State<AppState>, Json(body): Json<PromoteRequest>) ->
     ),
 )]
 async fn batch_setup(
-    State(s): State<AppState>,
+    State(state): State<AppState>,
     Json(ValidList(specs)): Json<ValidList<SetupUserSpec>>,
 ) -> ApiResult<AxumJson<BatchSetupResponse>> {
-    Ok(AxumJson(service::batch_setup(&s.pool, &s.jwt_codec, &specs).await?))
+    Ok(AxumJson(dev_service::batch_setup(&state.pool, &state.jwt_codec, &specs).await?))
 }
 
 #[utoipa::path(
@@ -255,8 +255,8 @@ async fn batch_setup(
     security(()),
     responses((status = 200, description = "Port and database", body = EnvInfoResponse)),
 )]
-async fn env_info(State(s): State<AppState>) -> ApiResult<AxumJson<EnvInfoResponse>> {
-    Ok(AxumJson(service::env_info(&s.config)?))
+async fn env_info(State(state): State<AppState>) -> ApiResult<AxumJson<EnvInfoResponse>> {
+    Ok(AxumJson(dev_service::env_info(&state.config)?))
 }
 
 #[utoipa::path(
@@ -270,10 +270,10 @@ async fn env_info(State(s): State<AppState>) -> ApiResult<AxumJson<EnvInfoRespon
     ),
 )]
 async fn create_mastery(
-    State(s): State<AppState>,
+    State(state): State<AppState>,
     Json(body): Json<DevCreateMasteryRequest>,
 ) -> ApiResult<(StatusCode, AxumJson<DevMasteryResponse>)> {
-    let mastery = service::create_mastery(&s.pool, &body.name, body.max_value, body.order).await?;
+    let mastery = dev_service::create_mastery(&state.pool, &body.name, body.max_value, body.order).await?;
     Ok((StatusCode::CREATED, AxumJson(mastery)))
 }
 
@@ -290,10 +290,10 @@ async fn create_mastery(
     ),
 )]
 async fn bulk_fill(
-    State(s): State<AppState>,
+    State(state): State<AppState>,
     Json(body): Json<BulkFillWarAttackersRequest>,
 ) -> ApiResult<AxumJson<BulkFillResponse>> {
-    Ok(AxumJson(service::bulk_fill_war_attackers(&s.pool, &body).await?))
+    Ok(AxumJson(dev_service::bulk_fill_war_attackers(&state.pool, &body).await?))
 }
 
 /// A test start or end line in the server log.
@@ -308,6 +308,6 @@ async fn bulk_fill(
     ),
 )]
 async fn log_marker(Json(body): Json<LogMarkerRequest>) -> AxumJson<OkResponse> {
-    service::log_marker(&body.event, &body.title, body.passed);
+    dev_service::log_marker(&body.event, &body.title, body.passed);
     AxumJson(OkResponse::new())
 }

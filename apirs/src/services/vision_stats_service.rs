@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::enums::game::{VisionImportStatus, VisionJobStatus};
 use crate::enums::role::Role;
-use crate::repositories::vision_stats_repository as repo;
+use crate::repositories::vision_stats_repository;
 use crate::services::admin_service::window_start;
 use crate::shared::error::ApiResult;
 
@@ -42,13 +42,13 @@ const fn pages(total: i64, size: i64) -> i64 {
 
 /// Highest confidence among the worst 1 % of every card ever read, over the whole base.
 async fn low_confidence_threshold(pool: &PgPool) -> sqlx::Result<Option<f64>> {
-    let total = repo::prediction_count(pool).await?;
+    let total = vision_stats_repository::prediction_count(pool).await?;
     if total == 0 {
         return Ok(None);
     }
     #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
     let worst = (total as f64 * LOW_CONFIDENCE_SHARE).ceil() as i64;
-    let value = repo::nth_lowest_confidence(pool, worst - 1).await?;
+    let value = vision_stats_repository::nth_lowest_confidence(pool, worst - 1).await?;
     Ok(Some(round_to(value, 4)))
 }
 
@@ -101,7 +101,7 @@ pub struct VisionStatsResponse {
 
 pub async fn stats(pool: &PgPool, days: i64) -> ApiResult<VisionStatsResponse> {
     let start = window_start(days);
-    let imports = repo::imports_by_status(pool, start).await?;
+    let imports = vision_stats_repository::imports_by_status(pool, start).await?;
     let per_status: HashMap<VisionImportStatus, i64> = imports.iter().map(|r| (r.status, r.imports)).collect();
     let imports_total: i64 = per_status.values().sum();
     let screens_total: i64 = imports.iter().map(|r| r.screens).sum();
@@ -109,13 +109,13 @@ pub async fn stats(pool: &PgPool, days: i64) -> ApiResult<VisionStatsResponse> {
     let (confirmed, cancelled, failed) =
         (count(VisionImportStatus::Confirmed), count(VisionImportStatus::Cancelled), count(VisionImportStatus::Failed));
 
-    let jobs = repo::jobs_by_status(pool, start).await?;
+    let jobs = vision_stats_repository::jobs_by_status(pool, start).await?;
 
     let threshold = low_confidence_threshold(pool).await?;
-    let summary = repo::prediction_summary(pool, start, threshold).await?;
-    let avg_import_min = repo::avg_import_min_confidence(pool, start).await?;
-    let importers = repo::distinct_importers(pool, start).await?;
-    let all_time = repo::import_count(pool).await?;
+    let summary = vision_stats_repository::prediction_summary(pool, start, threshold).await?;
+    let avg_import_min = vision_stats_repository::avg_import_min_confidence(pool, start).await?;
+    let importers = vision_stats_repository::distinct_importers(pool, start).await?;
+    let all_time = vision_stats_repository::import_count(pool).await?;
 
     #[allow(clippy::cast_precision_loss)]
     let avg_screens = if imports_total == 0 { 0.0 } else { round_to(screens_total as f64 / imports_total as f64, 2) };
@@ -150,7 +150,7 @@ pub async fn stats(pool: &PgPool, days: i64) -> ApiResult<VisionStatsResponse> {
 }
 
 async fn daily(pool: &PgPool, days: i64, start: Option<DateTime<Utc>>) -> sqlx::Result<Vec<VisionStatsDailyPoint>> {
-    let rows = repo::daily(pool, start).await?;
+    let rows = vision_stats_repository::daily(pool, start).await?;
     let point = |day: NaiveDate, imports: i64, screens: i64, confirmed: i64| VisionStatsDailyPoint { day, imports, screens, confirmed };
     if days <= 0 {
         // All time: no zero-filling, a gap of months between two imports is information.
@@ -162,14 +162,14 @@ async fn daily(pool: &PgPool, days: i64, start: Option<DateTime<Utc>>) -> sqlx::
         .rev()
         .map(|offset| {
             let day = today - Duration::days(offset);
-            let (i, s, c) = by_day.get(&day).copied().unwrap_or_default();
-            point(day, i, s, c)
+            let (imports, screens, confirmed) = by_day.get(&day).copied().unwrap_or_default();
+            point(day, imports, screens, confirmed)
         })
         .collect())
 }
 
 async fn top_errors(pool: &PgPool, start: Option<DateTime<Utc>>) -> sqlx::Result<Vec<VisionJobErrorStat>> {
-    let rows = repo::top_errors(pool, start).await?;
+    let rows = vision_stats_repository::top_errors(pool, start).await?;
     Ok(rows.into_iter().map(|(error, count)| VisionJobErrorStat { error, count }).collect())
 }
 
@@ -202,10 +202,10 @@ pub struct PaginatedVisionUserStats {
     pub pages: i64,
 }
 
-pub async fn user_stats(pool: &PgPool, q: &UsersQuery) -> ApiResult<PaginatedVisionUserStats> {
-    let start = window_start(q.days);
-    let total = repo::importer_count(pool, start).await?;
-    let rows = repo::importers(pool, start, q).await?;
+pub async fn user_stats(pool: &PgPool, query: &UsersQuery) -> ApiResult<PaginatedVisionUserStats> {
+    let start = window_start(query.days);
+    let total = vision_stats_repository::importer_count(pool, start).await?;
+    let rows = vision_stats_repository::importers(pool, start, query).await?;
 
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
     let mut pseudos: HashMap<Uuid, Vec<String>> = HashMap::new();
@@ -213,11 +213,11 @@ pub async fn user_stats(pool: &PgPool, q: &UsersQuery) -> ApiResult<PaginatedVis
         HashMap::new()
     } else {
         // Resolved apart: joining every account into the aggregate would fan out its sums.
-        let accounts = repo::pseudos_of_users(pool, &ids).await?;
+        let accounts = vision_stats_repository::pseudos_of_users(pool, &ids).await?;
         for account in accounts {
             pseudos.entry(account.user_id).or_default().push(account.game_pseudo);
         }
-        repo::predictions_per_user(pool, &ids, start)
+        vision_stats_repository::predictions_per_user(pool, &ids, start)
             .await?
             .into_iter()
             .map(|u| (u.user_id, u.predictions))
@@ -242,7 +242,7 @@ pub async fn user_stats(pool: &PgPool, q: &UsersQuery) -> ApiResult<PaginatedVis
             last_import_at: r.last_import_at,
         })
         .collect();
-    Ok(PaginatedVisionUserStats { items, total, page: q.page, size: q.size, pages: pages(total, q.size) })
+    Ok(PaginatedVisionUserStats { items, total, page: query.page, size: query.size, pages: pages(total, query.size) })
 }
 
 use crate::repositories::vision_stats_repository::Rollup;
@@ -278,19 +278,19 @@ pub struct PaginatedVisionImports {
     pub pages: i64,
 }
 
-pub async fn recent_imports(pool: &PgPool, q: &ImportsQuery) -> ApiResult<PaginatedVisionImports> {
-    let start = window_start(q.days);
-    let total = repo::import_total(pool, start, q).await?;
-    let rows = repo::imports_page(pool, start, q).await?;
+pub async fn recent_imports(pool: &PgPool, query: &ImportsQuery) -> ApiResult<PaginatedVisionImports> {
+    let start = window_start(query.days);
+    let total = vision_stats_repository::import_total(pool, start, query).await?;
+    let rows = vision_stats_repository::imports_page(pool, start, query).await?;
 
     let threshold = low_confidence_threshold(pool).await?;
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
-    let jobs: HashMap<Uuid, (i64, i64)> = repo::job_rollups(pool, &ids)
+    let jobs: HashMap<Uuid, (i64, i64)> = vision_stats_repository::job_rollups(pool, &ids)
     .await?
     .into_iter()
     .map(|j| (j.import_id, (j.failed, j.missing)))
     .collect();
-    let predictions: HashMap<Uuid, Rollup> = repo::prediction_rollups(pool, &ids, threshold)
+    let predictions: HashMap<Uuid, Rollup> = vision_stats_repository::prediction_rollups(pool, &ids, threshold)
     .await?
     .into_iter()
     .map(|p| (p.import_id, p))
@@ -321,5 +321,5 @@ pub async fn recent_imports(pool: &PgPool, q: &ImportsQuery) -> ApiResult<Pagina
             }
         })
         .collect();
-    Ok(PaginatedVisionImports { items, total, page: q.page, size: q.size, pages: pages(total, q.size) })
+    Ok(PaginatedVisionImports { items, total, page: query.page, size: query.size, pages: pages(total, query.size) })
 }

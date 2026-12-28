@@ -9,7 +9,7 @@ use validator::Validate;
 
 use crate::enums::game::LoginEventKind;
 use crate::enums::role::Role;
-use crate::repositories::admin_repository as repo;
+use crate::repositories::admin_repository;
 use crate::repositories::admin_repository::LoginEvent;
 use crate::shared::error::{ApiError, ApiResult, bad_request};
 
@@ -31,16 +31,16 @@ pub struct UserAdminViewAllUsers {
     pub current_page: i64,
 }
 
-pub async fn users(pool: &PgPool, q: &UsersQuery) -> ApiResult<UserAdminViewAllUsers> {
-    let total = repo::count_users(pool, q).await?;
-    let users = repo::users_page(pool, q).await?;
-    Ok(UserAdminViewAllUsers { users, total_users: total, total_pages: (total + q.size - 1) / q.size, current_page: q.page })
+pub async fn users(pool: &PgPool, query: &UsersQuery) -> ApiResult<UserAdminViewAllUsers> {
+    let total = admin_repository::count_users(pool, query).await?;
+    let users = admin_repository::users_page(pool, query).await?;
+    Ok(UserAdminViewAllUsers { users, total_users: total, total_pages: (total + query.size - 1) / query.size, current_page: query.page })
 }
 
 use crate::repositories::admin_repository::UserTarget as Target;
 
 async fn target(pool: &PgPool, id: Uuid, require_disabled: Option<bool>, forbid_admin: bool) -> ApiResult<Target> {
-    let user = repo::target(pool, id)
+    let user = admin_repository::target(pool, id)
         .await?
         .ok_or_else(|| bad_request("Le compte cible n'existe pas"))?;
     if user.deleted_at.is_some() {
@@ -63,25 +63,25 @@ async fn target(pool: &PgPool, id: Uuid, require_disabled: Option<bool>, forbid_
 
 pub async fn disable(pool: &PgPool, id: Uuid) -> ApiResult<()> {
     target(pool, id, Some(false), true).await?;
-    repo::disable(pool, id).await?;
+    admin_repository::disable(pool, id).await?;
     Ok(())
 }
 
 pub async fn enable(pool: &PgPool, id: Uuid) -> ApiResult<()> {
     target(pool, id, Some(true), false).await?;
-    repo::enable(pool, id).await?;
+    admin_repository::enable(pool, id).await?;
     Ok(())
 }
 
 pub async fn delete(pool: &PgPool, id: Uuid) -> ApiResult<()> {
-    let deleted = repo::deleted_at(pool, id).await?;
+    let deleted = admin_repository::deleted_at(pool, id).await?;
     match deleted {
         None => return Err(bad_request("Le compte cible n'existe pas")),
         Some(Some(_)) => return Err(bad_request("Le compte cible est déjà supprimé")),
         Some(None) => {}
     }
     target(pool, id, None, true).await?;
-    repo::soft_delete(pool, id).await?;
+    admin_repository::soft_delete(pool, id).await?;
     Ok(())
 }
 
@@ -91,7 +91,7 @@ pub async fn promote(pool: &PgPool, id: Uuid) -> ApiResult<()> {
     if user.role == Role::Admin {
         return Err(bad_request("Le compte cible est déjà administrateur"));
     }
-    repo::make_admin(pool, id).await?;
+    admin_repository::make_admin(pool, id).await?;
     Ok(())
 }
 
@@ -100,7 +100,7 @@ pub async fn demote(pool: &PgPool, id: Uuid) -> ApiResult<()> {
     if user.role != Role::Admin {
         return Err(bad_request("Le compte cible n'est pas administrateur"));
     }
-    repo::make_user(pool, id).await?;
+    admin_repository::make_user(pool, id).await?;
     Ok(())
 }
 
@@ -113,7 +113,7 @@ pub struct ForceSnapshotResponse {
 }
 
 pub async fn force_snapshot(pool: &PgPool) -> ApiResult<ForceSnapshotResponse> {
-    let wars = repo::ended_wars(pool).await?;
+    let wars = admin_repository::ended_wars(pool).await?;
     let (mut snapshotted, mut skipped) = (0_i64, 0_i64);
     for war in wars {
         if war.snapshotted_at.is_some() {
@@ -128,7 +128,7 @@ pub async fn force_snapshot(pool: &PgPool) -> ApiResult<ForceSnapshotResponse> {
 
 
 pub async fn snapshot_stats(pool: &PgPool) -> ApiResult<Vec<AllianceSnapshotStatResponse>> {
-    Ok(repo::snapshot_stats(pool).await?)
+    Ok(admin_repository::snapshot_stats(pool).await?)
 }
 
 // ─── Login stats ───────────────────────────────────────────────
@@ -205,20 +205,20 @@ fn bucket(events: &[&LoginEvent]) -> LoginBucket {
 }
 
 /// Buckets in the asked time zone; the zone is validated (and applied) by Postgres' IANA db.
-pub async fn login_stats(pool: &PgPool, q: &LoginStatsQuery) -> ApiResult<LoginStatsResponse> {
+pub async fn login_stats(pool: &PgPool, query: &LoginStatsQuery) -> ApiResult<LoginStatsResponse> {
     use chrono::{Datelike, Timelike};
-    if !repo::zone_is_known(pool, &q.tz).await {
-        return Err(ApiError::Detail(http::StatusCode::UNPROCESSABLE_ENTITY, json!(format!("Unknown time zone: {}", q.tz))));
+    if !admin_repository::zone_is_known(pool, &query.tz).await {
+        return Err(ApiError::Detail(http::StatusCode::UNPROCESSABLE_ENTITY, json!(format!("Unknown time zone: {}", query.tz))));
     }
-    let start = window_start(q.days);
-    let rows = repo::login_events(pool, &q.tz, start, q.kind).await?;
+    let start = window_start(query.days);
+    let rows = admin_repository::login_events(pool, &query.tz, start, query.kind).await?;
     let first: Option<chrono::NaiveDateTime> = match start {
-        Some(s) => Some(repo::local_time(pool, s, &q.tz).await?),
+        Some(start) => Some(admin_repository::local_time(pool, start, &query.tz).await?),
         None => rows.iter().map(|r| r.local).min(),
     };
     let mut months = Vec::new();
     if let Some(first) = first {
-        let now = repo::local_now(pool, &q.tz).await?;
+        let now = admin_repository::local_now(pool, &query.tz).await?;
         let last = rows.iter().map(|r| r.local).chain([now]).max().unwrap_or(now);
         let (mut y, mut m) = (first.year(), first.month());
         while (y, m) <= (last.year(), last.month()) {
@@ -298,8 +298,8 @@ pub struct PaginatedAuditEntries {
     pub pages: i64,
 }
 
-pub async fn audit_entries(pool: &PgPool, q: &AuditQuery) -> ApiResult<PaginatedAuditEntries> {
-    let mut routes: Option<Vec<String>> = q.router.as_ref().map(|name| {
+pub async fn audit_entries(pool: &PgPool, query: &AuditQuery) -> ApiResult<PaginatedAuditEntries> {
+    let mut routes: Option<Vec<String>> = query.router.as_ref().map(|name| {
         let mut set: Vec<String> = AUDITED
             .iter()
             .filter(|(tag, _)| tag == name)
@@ -309,15 +309,15 @@ pub async fn audit_entries(pool: &PgPool, q: &AuditQuery) -> ApiResult<Paginated
         set.dedup();
         set
     });
-    if let Some(route) = &q.route {
+    if let Some(route) = &query.route {
         routes = Some(match routes {
             None => vec![route.clone()],
-            Some(r) if r.contains(route) => vec![route.clone()],
+            Some(routes) if routes.contains(route) => vec![route.clone()],
             Some(_) => Vec::new(),
         });
     }
-    let total = repo::count_audit(pool, routes.as_deref(), q).await?;
-    let rows = repo::audit_page(pool, routes.as_deref(), q).await?;
+    let total = admin_repository::count_audit(pool, routes.as_deref(), query).await?;
+    let rows = admin_repository::audit_page(pool, routes.as_deref(), query).await?;
     let items = rows
         .into_iter()
         .map(|r| AuditEntryResponse {
@@ -339,8 +339,8 @@ pub async fn audit_entries(pool: &PgPool, q: &AuditQuery) -> ApiResult<Paginated
             details: r.details.map(|d| d.0),
         })
         .collect();
-    let pages = ((total + q.size - 1) / q.size).max(1);
-    Ok(PaginatedAuditEntries { items, total, page: q.page, size: q.size, pages })
+    let pages = ((total + query.size - 1) / query.size).max(1);
+    Ok(PaginatedAuditEntries { items, total, page: query.page, size: query.size, pages })
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -375,7 +375,7 @@ pub async fn audit_filters(pool: &PgPool) -> ApiResult<AuditFiltersResponse> {
             endpoints: eps.iter().map(|(m, r)| AuditEndpointFilter { method: (*m).to_owned(), route: (*r).to_owned() }).collect(),
         })
         .collect();
-    let accounts = repo::audited_accounts(pool).await?;
+    let accounts = admin_repository::audited_accounts(pool).await?;
     Ok(AuditFiltersResponse {
         routers,
         accounts: accounts.into_iter().map(|a| AuditAccountFilter { id: a.id, login: a.login }).collect(),
@@ -387,7 +387,7 @@ pub struct PurgeResponse {
     pub deleted: u64,
 }
 
-pub async fn purge(pool: &PgPool, q: &PurgeQuery) -> ApiResult<PurgeResponse> {
-    let deleted = repo::purge(pool, q.before, q.scope).await?;
+pub async fn purge(pool: &PgPool, query: &PurgeQuery) -> ApiResult<PurgeResponse> {
+    let deleted = admin_repository::purge(pool, query.before, query.scope).await?;
     Ok(PurgeResponse { deleted })
 }

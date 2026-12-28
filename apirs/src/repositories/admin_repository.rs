@@ -9,9 +9,9 @@ use crate::dto::admin_dto::{AllianceSnapshotStatResponse, AuditQuery, AuditResul
 use crate::enums::game::LoginEventKind;
 use crate::enums::role::Role;
 
-fn push_user_filters(sql: &mut QueryBuilder<Postgres>, q: &UsersQuery) {
+fn push_user_filters(sql: &mut QueryBuilder<Postgres>, query: &UsersQuery) {
     sql.push(" WHERE true");
-    match q.status.as_deref() {
+    match query.status.as_deref() {
         Some("deleted") => {
             sql.push(" AND deleted_at IS NOT NULL");
         }
@@ -23,25 +23,25 @@ fn push_user_filters(sql: &mut QueryBuilder<Postgres>, q: &UsersQuery) {
         }
         _ => {}
     }
-    if let Some(role) = q.role {
+    if let Some(role) = query.role {
         sql.push(" AND role = ").push_bind(role);
     }
-    if let Some(search) = q.search.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+    if let Some(search) = query.search.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
         sql.push(" AND login ILIKE ").push_bind(format!("%{search}%"));
     }
 }
 
-pub async fn count_users(executor: impl PgExecutor<'_>, q: &UsersQuery) -> sqlx::Result<i64> {
+pub async fn count_users(executor: impl PgExecutor<'_>, query: &UsersQuery) -> sqlx::Result<i64> {
     let mut count = QueryBuilder::<Postgres>::new("SELECT count(id) FROM \"user\"");
-    push_user_filters(&mut count, q);
+    push_user_filters(&mut count, query);
     count.build_query_scalar().fetch_one(executor).await
 }
 
-pub async fn users_page(executor: impl PgExecutor<'_>, q: &UsersQuery) -> sqlx::Result<Vec<UserAdminViewSingleUser>> {
+pub async fn users_page(executor: impl PgExecutor<'_>, query: &UsersQuery) -> sqlx::Result<Vec<UserAdminViewSingleUser>> {
     let mut sql = QueryBuilder::<Postgres>::new("SELECT login, role, id, created_at, last_login_date, disabled_at, deleted_at FROM \"user\"");
-    push_user_filters(&mut sql, q);
+    push_user_filters(&mut sql, query);
     // ponytail: no ORDER BY in Python: pages are in heap order, unstable across updates.
-    sql.push(" ORDER BY ctid OFFSET ").push_bind((q.page - 1) * q.size).push(" LIMIT ").push_bind(q.size);
+    sql.push(" ORDER BY ctid OFFSET ").push_bind((query.page - 1) * query.size).push(" LIMIT ").push_bind(query.size);
     sql.build_query_as().fetch_all(executor).await
 }
 
@@ -152,15 +152,15 @@ pub async fn local_now(executor: impl PgExecutor<'_>, tz: &str) -> sqlx::Result<
 }
 
 /// `routes`: the audited routes a router filter expands to, `None` for every route.
-fn push_audit_filters(sql: &mut QueryBuilder<Postgres>, routes: Option<&[String]>, q: &AuditQuery) {
+fn push_audit_filters(sql: &mut QueryBuilder<Postgres>, routes: Option<&[String]>, query: &AuditQuery) {
     sql.push(" WHERE true");
-    if let Some(r) = routes {
-        sql.push(" AND e.route = ANY(").push_bind(r.to_vec()).push(")");
+    if let Some(routes) = routes {
+        sql.push(" AND e.route = ANY(").push_bind(routes.to_vec()).push(")");
     }
-    if let Some(m) = &q.method {
-        sql.push(" AND e.method = ").push_bind(m.clone());
+    if let Some(method) = &query.method {
+        sql.push(" AND e.method = ").push_bind(method.clone());
     }
-    match q.result {
+    match query.result {
         Some(AuditResult::Success) => {
             sql.push(" AND e.status_code < 400");
         }
@@ -172,20 +172,20 @@ fn push_audit_filters(sql: &mut QueryBuilder<Postgres>, routes: Option<&[String]
         }
         None => {}
     }
-    if let Some(u) = q.user_id {
-        sql.push(" AND e.user_id = ").push_bind(u);
+    if let Some(user_id) = query.user_id {
+        sql.push(" AND e.user_id = ").push_bind(user_id);
     }
-    if let Some(d) = q.date_from {
-        sql.push(" AND e.created_at >= ").push_bind(d);
+    if let Some(date_from) = query.date_from {
+        sql.push(" AND e.created_at >= ").push_bind(date_from);
     }
-    if let Some(d) = q.date_to {
-        sql.push(" AND e.created_at <= ").push_bind(d);
+    if let Some(date_to) = query.date_to {
+        sql.push(" AND e.created_at <= ").push_bind(date_to);
     }
 }
 
-pub async fn count_audit(executor: impl PgExecutor<'_>, routes: Option<&[String]>, q: &AuditQuery) -> sqlx::Result<i64> {
+pub async fn count_audit(executor: impl PgExecutor<'_>, routes: Option<&[String]>, query: &AuditQuery) -> sqlx::Result<i64> {
     let mut count = QueryBuilder::<Postgres>::new("SELECT count(*) FROM admin_audit_entry e");
-    push_audit_filters(&mut count, routes, q);
+    push_audit_filters(&mut count, routes, query);
     count.build_query_scalar().fetch_one(executor).await
 }
 
@@ -202,13 +202,13 @@ pub struct AuditRow {
     pub details: Option<sqlx::types::Json<Value>>,
 }
 
-pub async fn audit_page(executor: impl PgExecutor<'_>, routes: Option<&[String]>, q: &AuditQuery) -> sqlx::Result<Vec<AuditRow>> {
+pub async fn audit_page(executor: impl PgExecutor<'_>, routes: Option<&[String]>, query: &AuditQuery) -> sqlx::Result<Vec<AuditRow>> {
     let mut sql = QueryBuilder::<Postgres>::new(
         "SELECT e.id, e.created_at, e.user_id, u.login AS user_login, e.role, e.method, e.route, e.status_code, e.details::jsonb AS details \
          FROM admin_audit_entry e LEFT JOIN \"user\" u ON u.id = e.user_id",
     );
-    push_audit_filters(&mut sql, routes, q);
-    sql.push(" ORDER BY e.created_at DESC, e.id DESC OFFSET ").push_bind((q.page - 1) * q.size).push(" LIMIT ").push_bind(q.size);
+    push_audit_filters(&mut sql, routes, query);
+    sql.push(" ORDER BY e.created_at DESC, e.id DESC OFFSET ").push_bind((query.page - 1) * query.size).push(" LIMIT ").push_bind(query.size);
     sql.build_query_as().fetch_all(executor).await
 }
 

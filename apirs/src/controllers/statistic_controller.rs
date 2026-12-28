@@ -8,10 +8,10 @@ use uuid::Uuid;
 
 use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::player_stats_service::{
-    self as player, PlayerSeasonOption, PlayerStatsQuery, PlayerStatsResponse, PlayerUsageQuery,
+    self, PlayerSeasonOption, PlayerStatsQuery, PlayerStatsResponse, PlayerUsageQuery,
 };
 use crate::services::statistic_service::{
-    self as service, ChampionUsage, ChampionUsageQuery, PlayerSeasonStatsResponse, SeasonQuery, SeasonStatsQuery,
+    self, ChampionUsage, ChampionUsageQuery, PlayerSeasonStatsResponse, SeasonQuery, SeasonStatsQuery,
     SeasonWarStatsResponse,
 };
 use crate::shared::error::ApiResult;
@@ -36,7 +36,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 #[utoipa::path(
     get,
     path = "/statistics/current_season/{alliance_id}",
-    params(("alliance_id" = Uuid, Path), SeasonStatsQuery),
+    params(SeasonStatsQuery),
     responses(
         (status = 200, description = "One row per player; empty without a season", body = Vec<PlayerSeasonStatsResponse>),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -45,19 +45,19 @@ pub fn router() -> OpenApiRouter<AppState> {
     ),
 )]
 async fn current_season(
-    CurrentUser(u): CurrentUser,
-    State(s): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
     Path(alliance_id): Path<Uuid>,
-    Query(q): Query<SeasonStatsQuery>,
+    Query(query): Query<SeasonStatsQuery>,
 ) -> ApiResult<Json<Vec<PlayerSeasonStatsResponse>>> {
-    Ok(Json(service::season_statistics(&s.pool, u.id, alliance_id, &q).await?))
+    Ok(Json(statistic_service::season_statistics(&state.pool, user.id, alliance_id, &query).await?))
 }
 
 /// Deaths per war and battlegroup over a season.
 #[utoipa::path(
     get,
     path = "/statistics/season-wars/{alliance_id}",
-    params(("alliance_id" = Uuid, Path), SeasonQuery),
+    params(SeasonQuery),
     responses(
         (status = 200, description = "Wars in order; empty without a season", body = Vec<SeasonWarStatsResponse>),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -67,19 +67,19 @@ async fn current_season(
     ),
 )]
 async fn season_wars(
-    CurrentUser(u): CurrentUser,
-    State(s): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
     Path(alliance_id): Path<Uuid>,
-    Query(q): Query<SeasonQuery>,
+    Query(query): Query<SeasonQuery>,
 ) -> ApiResult<Json<Vec<SeasonWarStatsResponse>>> {
-    Ok(Json(service::season_wars(&s.pool, u.id, alliance_id, q.season_id).await?))
+    Ok(Json(statistic_service::season_wars(&state.pool, user.id, alliance_id, query.season_id).await?))
 }
 
 /// Fights and KOs per champion used (or faced, `perspective=defender`).
 #[utoipa::path(
     get,
     path = "/statistics/champion-usage/{alliance_id}",
-    params(("alliance_id" = Uuid, Path), ChampionUsageQuery),
+    params(ChampionUsageQuery),
     responses(
         (status = 200, description = "Champions, most used first", body = Vec<ChampionUsage>),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -89,19 +89,19 @@ async fn season_wars(
     ),
 )]
 async fn champion_usage(
-    CurrentUser(u): CurrentUser,
-    State(s): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
     Path(alliance_id): Path<Uuid>,
-    Query(q): Query<ChampionUsageQuery>,
+    Query(query): Query<ChampionUsageQuery>,
 ) -> ApiResult<Json<Vec<ChampionUsage>>> {
-    Ok(Json(service::champion_usage(&s.pool, u.id, alliance_id, &q).await?))
+    Ok(Json(statistic_service::champion_usage(&state.pool, user.id, alliance_id, &query).await?))
 }
 
 /// One of the caller's accounts, across alliances.
 #[utoipa::path(
     get,
     path = "/statistics/player/{game_account_id}",
-    params(("game_account_id" = Uuid, Path), PlayerStatsQuery),
+    params(PlayerStatsQuery),
     responses(
         (status = 200, description = "Card, ratio evolution and alliances", body = PlayerStatsResponse),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -110,18 +110,18 @@ async fn champion_usage(
     ),
 )]
 async fn player_stats(
-    CurrentUser(u): CurrentUser,
-    State(s): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
     Path(game_account_id): Path<Uuid>,
-    Query(q): Query<PlayerStatsQuery>,
+    Query(query): Query<PlayerStatsQuery>,
 ) -> ApiResult<Json<PlayerStatsResponse>> {
-    Ok(Json(player::stats(&s.pool, u.id, game_account_id, q.season_id).await?))
+    Ok(Json(player_stats_service::stats(&state.pool, user.id, game_account_id, query.season_id).await?))
 }
 
 #[utoipa::path(
     get,
     path = "/statistics/player/{game_account_id}/champion-usage",
-    params(("game_account_id" = Uuid, Path), PlayerUsageQuery),
+    params(PlayerUsageQuery),
     responses(
         (status = 200, description = "Champions, most used first", body = Vec<ChampionUsage>),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -130,19 +130,18 @@ async fn player_stats(
     ),
 )]
 async fn player_usage(
-    CurrentUser(u): CurrentUser,
-    State(s): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
     Path(game_account_id): Path<Uuid>,
-    Query(q): Query<PlayerUsageQuery>,
+    Query(query): Query<PlayerUsageQuery>,
 ) -> ApiResult<Json<Vec<ChampionUsage>>> {
-    Ok(Json(player::champion_usage(&s.pool, u.id, game_account_id, &q).await?))
+    Ok(Json(player_stats_service::champion_usage(&state.pool, user.id, game_account_id, &query).await?))
 }
 
 /// Seasons the account fought in, for the season picker.
 #[utoipa::path(
     get,
     path = "/statistics/player/{game_account_id}/seasons",
-    params(("game_account_id" = Uuid, Path)),
     responses(
         (status = 200, description = "Seasons, newest first", body = Vec<PlayerSeasonOption>),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -150,9 +149,9 @@ async fn player_usage(
     ),
 )]
 async fn player_seasons(
-    CurrentUser(u): CurrentUser,
-    State(s): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
     Path(game_account_id): Path<Uuid>,
 ) -> ApiResult<Json<Vec<PlayerSeasonOption>>> {
-    Ok(Json(player::seasons(&s.pool, u.id, game_account_id).await?))
+    Ok(Json(player_stats_service::seasons(&state.pool, user.id, game_account_id).await?))
 }

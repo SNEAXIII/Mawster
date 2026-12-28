@@ -108,14 +108,14 @@ pub async fn insert(executor: impl PgExecutor<'_>, id: Uuid, alliance_id: Uuid, 
     Ok(())
 }
 
-pub async fn insert_bans(tx: &mut PgConnection, war_id: Uuid, bans: &[Uuid]) -> sqlx::Result<()> {
+pub async fn insert_bans(transaction: &mut PgConnection, war_id: Uuid, bans: &[Uuid]) -> sqlx::Result<()> {
     for champion_id in bans {
         sqlx::query!(
             "INSERT INTO war_ban (id, war_id, champion_id) VALUES ($1, $2, $3)",
             Uuid::now_v7(),
             war_id,
             champion_id
-        ).execute(&mut *tx).await?;
+        ).execute(&mut *transaction).await?;
     }
     Ok(())
 }
@@ -209,7 +209,7 @@ pub async fn mark_snapshotted(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::
 }
 
 /// Freeze the placement's fight as a knowledge-base record and attach the node's note to it.
-pub async fn create_record(tx: &mut PgConnection, placement_id: Uuid) -> sqlx::Result<()> {
+pub async fn create_record(transaction: &mut PgConnection, placement_id: Uuid) -> sqlx::Result<()> {
     let record_id = Uuid::now_v7();
     sqlx::query!(
         "INSERT INTO war_fight_record (id, created_at, war_defense_placement_id, rank, ascension) \
@@ -218,7 +218,7 @@ pub async fn create_record(tx: &mut PgConnection, placement_id: Uuid) -> sqlx::R
         record_id,
         placement_id
     )
-    .execute(&mut *tx)
+    .execute(&mut *transaction)
     .await?;
     sqlx::query!(
         "UPDATE war_fight_note n SET war_fight_record_id = $1 FROM war_defense_placement p \
@@ -227,19 +227,19 @@ pub async fn create_record(tx: &mut PgConnection, placement_id: Uuid) -> sqlx::R
         record_id,
         placement_id
     )
-    .execute(&mut *tx)
+    .execute(&mut *transaction)
     .await?;
     Ok(())
 }
 
 /// The placement's record, its note detached first.
-pub async fn drop_node_record(tx: &mut PgConnection, placement_id: Uuid) -> sqlx::Result<()> {
+pub async fn drop_node_record(transaction: &mut PgConnection, placement_id: Uuid) -> sqlx::Result<()> {
     let record: Option<Uuid> = sqlx::query_scalar!("SELECT id FROM war_fight_record WHERE war_defense_placement_id = $1", placement_id)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut *transaction)
         .await?;
     if let Some(record) = record {
-        sqlx::query!("UPDATE war_fight_note SET war_fight_record_id = NULL WHERE war_fight_record_id = $1", record).execute(&mut *tx).await?;
-        sqlx::query!("DELETE FROM war_fight_record WHERE id = $1", record).execute(&mut *tx).await?;
+        sqlx::query!("UPDATE war_fight_note SET war_fight_record_id = NULL WHERE war_fight_record_id = $1", record).execute(&mut *transaction).await?;
+        sqlx::query!("DELETE FROM war_fight_record WHERE id = $1", record).execute(&mut *transaction).await?;
     }
     Ok(())
 }
@@ -395,7 +395,7 @@ pub async fn unmark_ready(executor: impl PgExecutor<'_>, war_id: Uuid, battlegro
 
 /// Prefights aimed at the node and, when the attacker holds no other node, its synergy rows.
 pub async fn cleanup_attacker_associations(
-    tx: &mut PgConnection,
+    transaction: &mut PgConnection,
     war_id: Uuid,
     battlegroup: i32,
     node: Option<i32>,
@@ -407,7 +407,7 @@ pub async fn cleanup_attacker_associations(
             war_id,
             battlegroup,
             cu
-        ).fetch_one(&mut *tx).await?;
+        ).fetch_one(&mut *transaction).await?;
         if !still {
             sqlx::query!(
                 "DELETE FROM war_synergy_attacker WHERE war_id = $1 AND battlegroup = $2 \
@@ -415,7 +415,7 @@ pub async fn cleanup_attacker_associations(
                 war_id,
                 battlegroup,
                 cu
-            ).execute(&mut *tx).await?;
+            ).execute(&mut *transaction).await?;
         }
     }
     if let Some(node) = node {
@@ -424,7 +424,7 @@ pub async fn cleanup_attacker_associations(
             war_id,
             battlegroup,
             node
-        ).execute(&mut *tx).await?;
+        ).execute(&mut *transaction).await?;
     }
     Ok(())
 }
@@ -475,22 +475,22 @@ pub async fn insert_defender(
 }
 
 /// Every defender of the battlegroup, with its synergies and prefights; how many defenders went.
-pub async fn clear_bg(tx: &mut PgConnection, war_id: Uuid, battlegroup: i32) -> sqlx::Result<u64> {
+pub async fn clear_bg(transaction: &mut PgConnection, war_id: Uuid, battlegroup: i32) -> sqlx::Result<u64> {
     let deleted = sqlx::query!(
         "DELETE FROM war_defense_placement WHERE war_id = $1 AND battlegroup = $2",
         war_id,
         battlegroup
-    ).execute(&mut *tx).await?.rows_affected();
+    ).execute(&mut *transaction).await?.rows_affected();
     sqlx::query!(
         "DELETE FROM war_synergy_attacker WHERE war_id = $1 AND battlegroup = $2",
         war_id,
         battlegroup
-    ).execute(&mut *tx).await?;
+    ).execute(&mut *transaction).await?;
     sqlx::query!(
         "DELETE FROM war_prefight_attacker WHERE war_id = $1 AND battlegroup = $2",
         war_id,
         battlegroup
-    ).execute(&mut *tx).await?;
+    ).execute(&mut *transaction).await?;
     Ok(deleted)
 }
 

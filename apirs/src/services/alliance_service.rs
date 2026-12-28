@@ -12,7 +12,7 @@ use crate::dto::alliance_dto::{
 };
 use crate::dto::game_account_dto::GameAccountResponse;
 use crate::models::game_account_model::GameAccount;
-use crate::repositories::alliance_repository as repo;
+use crate::repositories::alliance_repository;
 use crate::services::access_service::{self, ALLIANCE_NOT_FOUND, OWNER_OR_OFFICER_REQUIRED};
 use crate::services::game_account_service;
 use crate::shared::error::{ApiResult, bad_request, conflict, forbidden, not_found};
@@ -24,12 +24,12 @@ pub const GAME_ACCOUNT_NOT_MEMBER_OF_ALLIANCE: &str = "Game account is not a mem
 pub use crate::models::alliance_model::Alliance;
 
 pub async fn find_row(pool: &PgPool, id: Uuid, include_deleted: bool) -> sqlx::Result<Option<Alliance>> {
-    let row = repo::find(pool, id).await?;
+    let row = alliance_repository::find(pool, id).await?;
     Ok(row.filter(|a| include_deleted || a.deleted_at.is_none()))
 }
 
 /// The live alliance or 404.
-pub async fn require_live(pool: &PgPool, id: Uuid) -> ApiResult<Alliance> {
+pub async fn get_live(pool: &PgPool, id: Uuid) -> ApiResult<Alliance> {
     find_row(pool, id, false).await?.ok_or_else(|| not_found(ALLIANCE_NOT_FOUND))
 }
 
@@ -38,13 +38,13 @@ pub async fn load_many(pool: &PgPool, ids: &[Uuid]) -> sqlx::Result<Vec<Alliance
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let alliances = repo::live_many(pool, ids).await?;
+    let alliances = alliance_repository::live_many(pool, ids).await?;
     let ids: Vec<Uuid> = alliances.iter().map(|a| a.id).collect();
-    let members = repo::members_of(pool, &ids).await?;
-    let officers = repo::officers_of(pool, &ids).await?;
-    let strategists = repo::strategists_of(pool, &ids).await?;
+    let members = alliance_repository::members_of(pool, &ids).await?;
+    let officers = alliance_repository::officers_of(pool, &ids).await?;
+    let strategists = alliance_repository::strategists_of(pool, &ids).await?;
     let owner_ids: Vec<Uuid> = alliances.iter().map(|a| a.owner_id).collect();
-    let owners: HashMap<Uuid, String> = repo::pseudos(pool, &owner_ids).await?.into_iter().map(|p| (p.id, p.game_pseudo)).collect();
+    let owners: HashMap<Uuid, String> = alliance_repository::pseudos(pool, &owner_ids).await?.into_iter().map(|p| (p.id, p.game_pseudo)).collect();
 
     Ok(alliances
         .into_iter()
@@ -108,10 +108,10 @@ pub async fn create(pool: &PgPool, name: &str, tag: &str, owner_id: Uuid, user_i
     }
     assert_not_in_alliance(&owner)?;
     let id = Uuid::now_v7();
-    let mut tx = pool.begin().await?;
-    repo::insert(&mut *tx, id, name, tag, owner_id).await?;
-    repo::set_member_alliance(&mut *tx, owner_id, id).await?;
-    tx.commit().await?;
+    let mut transaction = pool.begin().await?;
+    alliance_repository::insert(&mut *transaction, id, name, tag, owner_id).await?;
+    alliance_repository::set_member_alliance(&mut *transaction, owner_id, id).await?;
+    transaction.commit().await?;
     load_or_404(pool, id).await
 }
 
@@ -123,25 +123,25 @@ pub fn assert_not_in_alliance(account: &GameAccount) -> ApiResult<()> {
 }
 
 pub async fn list_all(pool: &PgPool) -> ApiResult<Vec<AllianceListingResponse>> {
-    let ids = repo::live_ids(pool).await?;
+    let ids = alliance_repository::live_ids(pool).await?;
     Ok(load_many(pool, &ids).await?.into_iter().map(|a| a.public).collect())
 }
 
 
 
 pub async fn mine(pool: &PgPool, user_id: Uuid) -> ApiResult<Vec<AllianceResponse>> {
-    Ok(load_many(pool, &repo::member_alliance_ids(pool, user_id).await?).await?)
+    Ok(load_many(pool, &alliance_repository::member_alliance_ids(pool, user_id).await?).await?)
 }
 
 pub async fn my_visited(pool: &PgPool, user_id: Uuid) -> ApiResult<Vec<AllianceResponse>> {
-    Ok(load_many(pool, &repo::visited_alliance_ids(pool, user_id).await?).await?)
+    Ok(load_many(pool, &alliance_repository::visited_alliance_ids(pool, user_id).await?).await?)
 }
 
 /// Member alliances first, then visited ones, by name inside each group.
 pub async fn accessible(pool: &PgPool, user_id: Uuid) -> ApiResult<Vec<AllianceResponse>> {
-    let members = repo::member_alliance_ids(pool, user_id).await?;
+    let members = alliance_repository::member_alliance_ids(pool, user_id).await?;
     let mut ids = members.clone();
-    ids.extend(repo::visited_alliance_ids(pool, user_id).await?);
+    ids.extend(alliance_repository::visited_alliance_ids(pool, user_id).await?);
     let mut alliances = load_many(pool, &ids).await?;
     alliances.sort_by(|a, b| {
         (!members.contains(&a.public.id), &a.public.name).cmp(&(!members.contains(&b.public.id), &b.public.name))
@@ -159,10 +159,10 @@ pub async fn my_roles(pool: &PgPool, user_id: Uuid) -> ApiResult<AllianceMyRoles
     if alliance_ids.is_empty() {
         return Ok(AllianceMyRolesResponse { roles, roles_by_account, my_account_ids });
     }
-    let alliances = repo::live_owners(pool, &alliance_ids).await?;
+    let alliances = alliance_repository::live_owners(pool, &alliance_ids).await?;
     let officers: Vec<(Uuid, Uuid)> =
-        repo::officers_of(pool, &alliance_ids).await?.into_iter().map(|o| (o.alliance_id, o.officer.game_account_id)).collect();
-    let strategists = repo::strategists_of(pool, &alliance_ids).await?;
+        alliance_repository::officers_of(pool, &alliance_ids).await?.into_iter().map(|o| (o.alliance_id, o.officer.game_account_id)).collect();
+    let strategists = alliance_repository::strategists_of(pool, &alliance_ids).await?;
     let role = |alliance: Uuid, owner: Uuid, ids: &HashSet<Uuid>| {
         let is_owner = ids.contains(&owner);
         let is_officer = officers.iter().any(|(a, g)| *a == alliance && ids.contains(g));
@@ -187,17 +187,17 @@ pub async fn my_roles(pool: &PgPool, user_id: Uuid) -> ApiResult<AllianceMyRoles
 }
 
 pub async fn update_name_tag(pool: &PgPool, id: Uuid, name: &str, tag: &str) -> ApiResult<AllianceResponse> {
-    repo::set_name_tag(pool, id, name, tag).await?;
+    alliance_repository::set_name_tag(pool, id, name, tag).await?;
     load_or_404(pool, id).await
 }
 
 pub async fn update_elo(pool: &PgPool, id: Uuid, elo: i32) -> ApiResult<AllianceResponse> {
-    repo::set_elo(pool, id, elo).await?;
+    alliance_repository::set_elo(pool, id, elo).await?;
     load_or_404(pool, id).await
 }
 
 pub async fn update_tier(pool: &PgPool, id: Uuid, tier: i32) -> ApiResult<AllianceResponse> {
-    repo::set_tier(pool, id, tier).await?;
+    alliance_repository::set_tier(pool, id, tier).await?;
     load_or_404(pool, id).await
 }
 
@@ -206,19 +206,19 @@ pub async fn delete(pool: &PgPool, alliance: &Alliance, confirmation: &str) -> A
     if confirmation.trim() != alliance.name {
         return Err(bad_request("The confirmation name does not match the alliance name"));
     }
-    let others = repo::members_besides(pool, alliance.id, alliance.owner_id).await?;
+    let others = alliance_repository::members_besides(pool, alliance.id, alliance.owner_id).await?;
     if others > 0 {
         return Err(conflict("The alliance still has other members: remove them all before deleting it"));
     }
-    let mut tx = pool.begin().await?;
-    repo::soft_delete(&mut tx, alliance.id).await?;
-    tx.commit().await?;
+    let mut transaction = pool.begin().await?;
+    alliance_repository::soft_delete(&mut transaction, alliance.id).await?;
+    transaction.commit().await?;
     Ok(())
 }
 
 /// 409 once the alliance is full; locks the alliance row until the transaction ends.
-pub async fn assert_room_for_member(tx: &mut PgConnection, alliance_id: Uuid) -> ApiResult<()> {
-    let count = repo::lock_and_count_members(&mut *tx, alliance_id).await?;
+pub async fn assert_room_for_member(transaction: &mut PgConnection, alliance_id: Uuid) -> ApiResult<()> {
+    let count = alliance_repository::lock_and_count_members(&mut *transaction, alliance_id).await?;
     if count >= MAX_MEMBERS_PER_ALLIANCE {
         return Err(conflict(format!(
             "This alliance already has {MAX_MEMBERS_PER_ALLIANCE} members (maximum reached)"
@@ -228,14 +228,14 @@ pub async fn assert_room_for_member(tx: &mut PgConnection, alliance_id: Uuid) ->
 }
 
 /// Leaving is always allowed; the owner removes anyone; an officer removes plain members.
-pub async fn assert_can_remove_member(pool: &PgPool, alliance: &Alliance, user_id: Uuid, target: Uuid) -> ApiResult<()> {
+pub async fn guard_can_remove_member(pool: &PgPool, alliance: &Alliance, user_id: Uuid, target: Uuid) -> ApiResult<()> {
     let mine: HashSet<Uuid> = game_account_service::live_accounts(pool, user_id).await?.iter().map(|a| a.id).collect();
     if mine.contains(&target) || mine.contains(&alliance.owner_id) {
         return Ok(());
     }
-    let officers: HashSet<Uuid> = repo::officers(pool, alliance.id).await?.into_iter().collect();
+    let officers: HashSet<Uuid> = alliance_repository::officers(pool, alliance.id).await?.into_iter().collect();
     if mine.is_disjoint(&officers) {
-        return Err(access_service::refuse_rank(pool, alliance.id, user_id, OWNER_OR_OFFICER_REQUIRED).await);
+        return Err(access_service::rank_refusal(pool, alliance.id, user_id, OWNER_OR_OFFICER_REQUIRED).await);
     }
     if officers.contains(&target) {
         return Err(forbidden("An officer cannot remove another officer"));
@@ -244,8 +244,8 @@ pub async fn assert_can_remove_member(pool: &PgPool, alliance: &Alliance, user_i
 }
 
 /// Champions stay on the defense plans; only the player leaves them.
-pub async fn release_member(tx: &mut PgConnection, alliance_id: Uuid, game_account_id: Uuid) -> sqlx::Result<()> {
-    repo::release_member(tx, alliance_id, game_account_id).await
+pub async fn release_member(transaction: &mut PgConnection, alliance_id: Uuid, game_account_id: Uuid) -> sqlx::Result<()> {
+    alliance_repository::release_member(transaction, alliance_id, game_account_id).await
 }
 
 pub async fn member_of(pool: &PgPool, game_account_id: Uuid, alliance_id: Uuid) -> ApiResult<GameAccount> {
@@ -256,18 +256,18 @@ pub async fn member_of(pool: &PgPool, game_account_id: Uuid, alliance_id: Uuid) 
 }
 
 pub async fn remove_member(pool: &PgPool, alliance_id: Uuid, game_account_id: Uuid) -> ApiResult<AllianceResponse> {
-    let alliance = require_live(pool, alliance_id).await?;
+    let alliance = get_live(pool, alliance_id).await?;
     if alliance.owner_id == game_account_id {
         return Err(bad_request("Cannot remove the owner from the alliance"));
     }
     member_of(pool, game_account_id, alliance_id).await?;
-    let mut tx = pool.begin().await?;
-    repo::drop_ranks(&mut tx, alliance_id, game_account_id).await?;
-    release_member(&mut tx, alliance_id, game_account_id).await?;
+    let mut transaction = pool.begin().await?;
+    alliance_repository::drop_ranks(&mut transaction, alliance_id, game_account_id).await?;
+    release_member(&mut transaction, alliance_id, game_account_id).await?;
     // The rank-ups the alliance was waiting on: nobody could even cancel them any more.
-    repo::drop_pending_upgrades(&mut *tx, game_account_id).await?;
-    repo::leave(&mut *tx, game_account_id).await?;
-    tx.commit().await?;
+    alliance_repository::drop_pending_upgrades(&mut *transaction, game_account_id).await?;
+    alliance_repository::leave(&mut *transaction, game_account_id).await?;
+    transaction.commit().await?;
     load_or_404(pool, alliance_id).await
 }
 
@@ -281,18 +281,18 @@ pub async fn add_officer(pool: &PgPool, alliance_id: Uuid, game_account_id: Uuid
     if account.alliance_id != Some(alliance_id) {
         return Err(bad_request("Game account must be a member of the alliance to become an officer"));
     }
-    if repo::has_rank_row(pool, true, alliance_id, game_account_id).await? {
+    if alliance_repository::has_rank_row(pool, true, alliance_id, game_account_id).await? {
         return Err(conflict("Game account is already an officer of this alliance"));
     }
-    let mut tx = pool.begin().await?;
-    repo::delete_strategist(&mut *tx, alliance_id, game_account_id).await?;
-    repo::insert_officer(&mut *tx, alliance_id, game_account_id).await?;
-    tx.commit().await?;
+    let mut transaction = pool.begin().await?;
+    alliance_repository::delete_strategist(&mut *transaction, alliance_id, game_account_id).await?;
+    alliance_repository::insert_officer(&mut *transaction, alliance_id, game_account_id).await?;
+    transaction.commit().await?;
     load_or_404(pool, alliance_id).await
 }
 
 pub async fn remove_officer(pool: &PgPool, alliance_id: Uuid, game_account_id: Uuid) -> ApiResult<AllianceResponse> {
-    if !repo::delete_one_officer(pool, alliance_id, game_account_id).await? {
+    if !alliance_repository::delete_one_officer(pool, alliance_id, game_account_id).await? {
         return Err(not_found("This game account is not an officer of this alliance"));
     }
     load_or_404(pool, alliance_id).await
@@ -305,18 +305,18 @@ pub async fn add_strategist(pool: &PgPool, alliance_id: Uuid, game_account_id: U
     if account.alliance_id != Some(alliance_id) {
         return Err(bad_request("Game account must be a member of the alliance to become a strategist"));
     }
-    if repo::has_rank_row(pool, true, alliance_id, game_account_id).await? {
+    if alliance_repository::has_rank_row(pool, true, alliance_id, game_account_id).await? {
         return Err(conflict("An officer already outranks a strategist"));
     }
-    if repo::has_rank_row(pool, false, alliance_id, game_account_id).await? {
+    if alliance_repository::has_rank_row(pool, false, alliance_id, game_account_id).await? {
         return Err(conflict("Game account is already a strategist of this alliance"));
     }
-    repo::insert_strategist(pool, alliance_id, game_account_id).await?;
+    alliance_repository::insert_strategist(pool, alliance_id, game_account_id).await?;
     load_or_404(pool, alliance_id).await
 }
 
 pub async fn remove_strategist(pool: &PgPool, alliance_id: Uuid, game_account_id: Uuid) -> ApiResult<AllianceResponse> {
-    if !repo::delete_one_strategist(pool, alliance_id, game_account_id).await? {
+    if !alliance_repository::delete_one_strategist(pool, alliance_id, game_account_id).await? {
         return Err(not_found("This game account is not a strategist of this alliance"));
     }
     load_or_404(pool, alliance_id).await
@@ -325,13 +325,13 @@ pub async fn remove_strategist(pool: &PgPool, alliance_id: Uuid, game_account_id
 /// The target officer becomes the owner; the former owner becomes an officer.
 pub async fn transfer_ownership(pool: &PgPool, alliance_id: Uuid, new_owner: Uuid) -> ApiResult<AllianceResponse> {
     let alliance = find_row(pool, alliance_id, true).await?.ok_or_else(|| not_found(ALLIANCE_NOT_FOUND))?;
-    let officer_row = repo::officer_row(pool, alliance_id, new_owner).await?;
+    let officer_row = alliance_repository::officer_row(pool, alliance_id, new_owner).await?;
     let Some(officer_row) = officer_row else {
         return Err(forbidden("This game account is not an officer of this alliance"));
     };
-    let mut tx = pool.begin().await?;
-    repo::swap_owner(&mut tx, alliance_id, officer_row, alliance.owner_id, new_owner).await?;
-    tx.commit().await?;
+    let mut transaction = pool.begin().await?;
+    alliance_repository::swap_owner(&mut transaction, alliance_id, officer_row, alliance.owner_id, new_owner).await?;
+    transaction.commit().await?;
     load_or_404(pool, alliance_id).await
 }
 
@@ -341,30 +341,30 @@ pub async fn set_member_group(pool: &PgPool, alliance_id: Uuid, game_account_id:
         if !(1..=3).contains(&group) {
             return Err(bad_request("Group must be 1, 2, 3 or null"));
         }
-        let count = repo::group_size_besides(pool, alliance_id, group, game_account_id).await?;
+        let count = alliance_repository::group_size_besides(pool, alliance_id, group, game_account_id).await?;
         if count >= MAX_MEMBERS_PER_GROUP {
             return Err(conflict(format!("Group {group} already has {MAX_MEMBERS_PER_GROUP} members (maximum reached)")));
         }
     }
-    let mut tx = pool.begin().await?;
+    let mut transaction = pool.begin().await?;
     if group != account.alliance_group {
-        release_member(&mut tx, alliance_id, game_account_id).await?;
+        release_member(&mut transaction, alliance_id, game_account_id).await?;
     }
-    repo::set_group(&mut *tx, game_account_id, group).await?;
-    tx.commit().await?;
+    alliance_repository::set_group(&mut *transaction, game_account_id, group).await?;
+    transaction.commit().await?;
     load_or_404(pool, alliance_id).await
 }
 
 pub async fn eligible_owners(pool: &PgPool, user_id: Uuid) -> ApiResult<Vec<GameAccountResponse>> {
-    let accounts = repo::accounts_without_alliance(pool, user_id).await?;
+    let accounts = alliance_repository::accounts_without_alliance(pool, user_id).await?;
     Ok(accounts.into_iter().map(|a| GameAccountResponse::new(a, None)).collect())
 }
 
 /// Every live account outside an alliance and without a pending invitation (of any alliance).
 pub async fn eligible_members(pool: &PgPool) -> ApiResult<Vec<InvitableAccountResponse>> {
-    Ok(repo::invitable_members(pool).await?)
+    Ok(alliance_repository::invitable_members(pool).await?)
 }
 
 pub async fn eligible_visitors(pool: &PgPool, alliance_id: Uuid) -> ApiResult<Vec<InvitableAccountResponse>> {
-    Ok(repo::invitable_visitors(pool, alliance_id).await?)
+    Ok(alliance_repository::invitable_visitors(pool, alliance_id).await?)
 }

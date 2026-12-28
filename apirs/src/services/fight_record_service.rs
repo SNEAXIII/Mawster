@@ -11,7 +11,7 @@ use validator::Validate;
 
 
 use crate::enums::game::{SeasonFormat, SeasonStatus, WarBoost};
-use crate::repositories::{alliance_repository, fight_record_repository as repo, season_repository};
+use crate::repositories::{alliance_repository, fight_record_repository, season_repository};
 use crate::repositories::fight_record_repository::ImportKey;
 use crate::services::war_service::AUTO_BLOCK_THRESHOLD;
 use crate::shared::error::ApiResult;
@@ -20,7 +20,7 @@ pub use crate::dto::fight_record_dto::{FightRecordsQuery, SeasonSelector, SortFi
 
 /// Alliances the user belongs to (any account) or visits (any account).
 pub async fn accessible_alliance_ids(pool: &PgPool, user_id: Uuid) -> sqlx::Result<Vec<Uuid>> {
-    repo::accessible_alliance_ids(pool, user_id).await
+    fight_record_repository::accessible_alliance_ids(pool, user_id).await
 }
 
 /// A synergy or pre-fight champion as it stood in the fight.
@@ -108,78 +108,78 @@ struct RecordExtras {
     note_author: Option<String>,
 }
 
-fn record_response(r: repo::FightRecordRow, x: RecordExtras) -> WarFightRecordResponse {
+fn record_response(record: fight_record_repository::FightRecordRow, extras: RecordExtras) -> WarFightRecordResponse {
     WarFightRecordResponse {
-        champion_name: r.champion_name,
-        champion_class: r.champion_class,
-        image_url: r.image_url,
-        champion_id: r.champion_id,
-        id: r.id,
-        is_imported: r.is_imported,
-        war_id: r.war_id,
-        alliance_id: r.alliance_id,
-        season_id: r.season_id,
-        season_number: r.season_number,
-        season_format: r.season_format,
-        game_account_pseudo: r.game_account_pseudo,
-        battlegroup: r.battlegroup,
-        node_number: r.node_number,
-        tier: r.tier,
-        alliance_name: r.alliance_name,
-        alliance_tag: r.alliance_tag,
-        stars: r.stars,
-        rank: r.rank,
-        ascension: r.ascension,
-        is_saga_attacker: x.is_saga_attacker,
-        defender_champion_id: r.defender_champion_id,
-        defender_champion_name: r.defender_champion_name,
-        defender_champion_class: r.defender_champion_class,
-        defender_image_url: r.defender_image_url,
-        defender_stars: r.defender_stars,
-        defender_rank: r.defender_rank,
-        defender_ascension: r.defender_ascension,
-        defender_is_saga_defender: x.defender_is_saga_defender,
-        ko_count: r.ko_count,
-        assist_ko_count: r.assist_ko_count,
-        is_planning_error: r.is_planning_error,
-        assisted: r.assisted,
-        war_boost: r.war_boost,
-        has_defense_boost: r.has_defense_boost,
-        has_power_boost: r.has_power_boost,
-        has_specials_boost: r.has_specials_boost,
-        synergies: x.synergies,
-        prefights: x.prefights,
-        created_at: r.created_at,
-        note: x.note,
-        note_id: x.note_id,
-        note_blocked: x.note_blocked,
-        note_author: x.note_author,
+        champion_name: record.champion_name,
+        champion_class: record.champion_class,
+        image_url: record.image_url,
+        champion_id: record.champion_id,
+        id: record.id,
+        is_imported: record.is_imported,
+        war_id: record.war_id,
+        alliance_id: record.alliance_id,
+        season_id: record.season_id,
+        season_number: record.season_number,
+        season_format: record.season_format,
+        game_account_pseudo: record.game_account_pseudo,
+        battlegroup: record.battlegroup,
+        node_number: record.node_number,
+        tier: record.tier,
+        alliance_name: record.alliance_name,
+        alliance_tag: record.alliance_tag,
+        stars: record.stars,
+        rank: record.rank,
+        ascension: record.ascension,
+        is_saga_attacker: extras.is_saga_attacker,
+        defender_champion_id: record.defender_champion_id,
+        defender_champion_name: record.defender_champion_name,
+        defender_champion_class: record.defender_champion_class,
+        defender_image_url: record.defender_image_url,
+        defender_stars: record.defender_stars,
+        defender_rank: record.defender_rank,
+        defender_ascension: record.defender_ascension,
+        defender_is_saga_defender: extras.defender_is_saga_defender,
+        ko_count: record.ko_count,
+        assist_ko_count: record.assist_ko_count,
+        is_planning_error: record.is_planning_error,
+        assisted: record.assisted,
+        war_boost: record.war_boost,
+        has_defense_boost: record.has_defense_boost,
+        has_power_boost: record.has_power_boost,
+        has_specials_boost: record.has_specials_boost,
+        synergies: extras.synergies,
+        prefights: extras.prefights,
+        created_at: record.created_at,
+        note: extras.note,
+        note_id: extras.note_id,
+        note_blocked: extras.note_blocked,
+        note_author: extras.note_author,
     }
 }
 
-fn snapshot(t: &repo::TeamRow) -> ChampionUserSnapshotResponse {
+fn snapshot(team_row: &fight_record_repository::TeamRow) -> ChampionUserSnapshotResponse {
     ChampionUserSnapshotResponse {
-        champion_name: t.champion_name.clone(),
-        champion_class: t.champion_class.clone(),
-        image_url: t.image_url.clone(),
-        champion_id: t.champion_id,
-        stars: t.stars,
-        ascension: t.ascension,
-        is_unrecorded: t.unrecorded,
+        champion_name: team_row.champion_name.clone(),
+        champion_class: team_row.champion_class.clone(),
+        image_url: team_row.image_url.clone(),
+        champion_id: team_row.champion_id,
+        stars: team_row.stars,
+        ascension: team_row.ascension,
+        is_unrecorded: team_row.unrecorded,
     }
 }
 
 /// The knowledge base: fights of every alliance, for anyone who belongs to or visits one.
-pub async fn list(pool: &PgPool, user_id: Uuid, q: &FightRecordsQuery) -> ApiResult<PaginatedFightRecordsResponse> {
+pub async fn list(pool: &PgPool, user_id: Uuid, query: &FightRecordsQuery) -> ApiResult<PaginatedFightRecordsResponse> {
     let ids = accessible_alliance_ids(pool, user_id).await?;
     if ids.is_empty() {
         return Err(crate::shared::error::forbidden("User must belong to or visit an alliance"));
     }
-    let Some(total) = repo::count(pool, &ids, q).await? else {
-        return Ok(PaginatedFightRecordsResponse { items: vec![], total: 0, page: q.page, size: q.size, pages: 1 });
+    let Some(total) = fight_record_repository::count(pool, &ids, query).await? else {
+        return Ok(PaginatedFightRecordsResponse { items: vec![], total: 0, page: query.page, size: query.size, pages: 1 });
     };
-    let rows = repo::page(pool, &ids, q).await?;
-    let regular: Vec<&repo::FightRecordRow> = rows.iter().filter(|r| !r.is_imported).collect();
+    let rows = fight_record_repository::page(pool, &ids, query).await?;
+    let regular: Vec<&fight_record_repository::FightRecordRow> = rows.iter().filter(|r| !r.is_imported).collect();
 
     let mut saga: HashMap<Uuid, HashMap<Uuid, (bool, bool)>> = HashMap::new();
     for season in regular.iter().filter_map(|r| r.season_id) {
@@ -189,15 +189,15 @@ pub async fn list(pool: &PgPool, user_id: Uuid, q: &FightRecordsQuery) -> ApiRes
         }
     }
     let war_ids: Vec<Uuid> = regular.iter().filter_map(|r| r.war_id).collect();
-    let prefights = repo::team_prefights(pool, &war_ids).await?;
-    let synergies = repo::team_synergies(pool, &war_ids).await?;
+    let prefights = fight_record_repository::team_prefights(pool, &war_ids).await?;
+    let synergies = fight_record_repository::team_synergies(pool, &war_ids).await?;
     let record_ids: Vec<Uuid> = regular.iter().map(|r| r.id).collect();
-    let notes: HashMap<Uuid, repo::RecordNote> =
-        repo::record_notes(pool, &record_ids).await?.into_iter().map(|n| (n.record, n)).collect();
+    let notes: HashMap<Uuid, fight_record_repository::RecordNote> =
+        fight_record_repository::record_notes(pool, &record_ids).await?.into_iter().map(|n| (n.record, n)).collect();
 
-    let extras = |r: &repo::FightRecordRow| {
+    let extras = |r: &fight_record_repository::FightRecordRow| {
         let roles = r.season_id.and_then(|s| saga.get(&s));
-        let same_fight = |t: &&repo::TeamRow| Some(t.war_id) == r.war_id && Some(t.battlegroup) == r.battlegroup;
+        let same_fight = |t: &&fight_record_repository::TeamRow| Some(t.war_id) == r.war_id && Some(t.battlegroup) == r.battlegroup;
         let note = notes.get(&r.id);
         let note_blocked = note.is_some_and(|n| n.reports >= AUTO_BLOCK_THRESHOLD);
         RecordExtras {
@@ -214,12 +214,12 @@ pub async fn list(pool: &PgPool, user_id: Uuid, q: &FightRecordsQuery) -> ApiRes
     let items: Vec<WarFightRecordResponse> = rows
         .into_iter()
         .map(|r| {
-            let x = if r.is_imported { RecordExtras::default() } else { extras(&r) };
-            record_response(r, x)
+            let record_extras = if r.is_imported { RecordExtras::default() } else { extras(&r) };
+            record_response(r, record_extras)
         })
         .collect();
-    let pages = ((total + q.size - 1) / q.size).max(1);
-    Ok(PaginatedFightRecordsResponse { items, total, page: q.page, size: q.size, pages })
+    let pages = ((total + query.size - 1) / query.size).max(1);
+    Ok(PaginatedFightRecordsResponse { items, total, page: query.page, size: query.size, pages })
 }
 
 
@@ -261,8 +261,8 @@ pub struct FightRecordImportResponse {
 }
 
 pub async fn import(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rows: &[ImportRow]) -> ApiResult<FightRecordImportResponse> {
-    use crate::services::access_service::{Rank, require_rank_account};
-    let account = require_rank_account(pool, alliance_id, user_id, Rank::Officer).await?;
+    use crate::services::access_service::{Rank, guard_rank_account};
+    let account = guard_rank_account(pool, alliance_id, user_id, Rank::Officer).await?;
     let mut seasons = HashMap::new();
     for row in rows {
         if !seasons.contains_key(&row.season_name) {
@@ -275,10 +275,10 @@ pub async fn import(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rows: &[Imp
             return Err(crate::services::war_service::unprocessable(format!("KO count must be between 0 and {max} for the current format")));
         }
     }
-    let existing = repo::import_keys(pool, alliance_id).await?;
+    let existing = fight_record_repository::import_keys(pool, alliance_id).await?;
     let mut seen: std::collections::HashSet<ImportKey> = existing.into_iter().collect();
     let (mut imported, mut skipped) = (0, 0);
-    let mut tx = pool.begin().await?;
+    let mut transaction = pool.begin().await?;
     for row in rows {
         let key = ImportKey {
             champion_id: row.champion_id,
@@ -290,10 +290,10 @@ pub async fn import(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rows: &[Imp
             skipped += 1;
             continue;
         }
-        repo::insert_import(&mut *tx, alliance_id, key, row.ko_count, account.id).await?;
+        fight_record_repository::insert_import(&mut *transaction, alliance_id, key, row.ko_count, account.id).await?;
         imported += 1;
     }
-    tx.commit().await?;
+    transaction.commit().await?;
     Ok(FightRecordImportResponse { imported, skipped })
 }
 
@@ -334,12 +334,12 @@ pub async fn ranking_history(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, se
     let Some(season) = season else {
         return Ok(RankingHistoryResponse { season_number: None, season_status: None, points: vec![] });
     };
-    let wars = repo::ended_wars_of_season(pool, alliance_id, season.id).await?;
-    let later = repo::elo_after_season(pool, alliance_id, season.number).await?;
+    let wars = fight_record_repository::ended_wars_of_season(pool, alliance_id, season.id).await?;
+    let later = fight_record_repository::elo_after_season(pool, alliance_id, season.number).await?;
     let mut running = i64::from(elo) - later;
     let mut after = vec![0i64; wars.len()];
-    for (i, war) in wars.iter().enumerate().rev() {
-        after[i] = running;
+    for (index, war) in wars.iter().enumerate().rev() {
+        after[index] = running;
         running -= i64::from(war.elo_change.unwrap_or(0));
     }
     let points = wars

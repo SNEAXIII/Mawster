@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::fight_record_service::{
-    self as service, FightRecordImportRequest, FightRecordImportResponse, FightRecordsQuery,
+    self, FightRecordImportRequest, FightRecordImportResponse, FightRecordsQuery,
     PaginatedFightRecordsResponse, RankingHistoryResponse,
 };
 use crate::services::statistic_service::SeasonQuery;
@@ -41,18 +41,17 @@ pub fn router() -> OpenApiRouter<AppState> {
     ),
 )]
 async fn list(
-    CurrentUser(u): CurrentUser,
-    State(s): State<AppState>,
-    Query(q): Query<FightRecordsQuery>,
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Query(query): Query<FightRecordsQuery>,
 ) -> ApiResult<Json<PaginatedFightRecordsResponse>> {
-    Ok(Json(service::list(&s.pool, u.id, &q).await?))
+    Ok(Json(fight_record_service::list(&state.pool, user.id, &query).await?))
 }
 
 /// Import fights from outside the app; duplicates are skipped.
 #[utoipa::path(
     post,
     path = "/alliances/{alliance_id}/fight-records/import",
-    params(("alliance_id" = Uuid, Path)),
     request_body = FightRecordImportRequest,
     responses(
         (status = 201, description = "Import summary", body = FightRecordImportResponse),
@@ -63,19 +62,19 @@ async fn list(
     ),
 )]
 async fn import(
-    CurrentUser(u): CurrentUser,
-    State(s): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
     Path(alliance_id): Path<Uuid>,
-    Body(b): Body<FightRecordImportRequest>,
+    Body(body): Body<FightRecordImportRequest>,
 ) -> ApiResult<(StatusCode, Json<FightRecordImportResponse>)> {
-    Ok((StatusCode::CREATED, Json(service::import(&s.pool, alliance_id, u.id, &b.rows).await?)))
+    Ok((StatusCode::CREATED, Json(fight_record_service::import(&state.pool, alliance_id, user.id, &body.rows).await?)))
 }
 
 /// Elo after each ended war of a season (the displayed one by default).
 #[utoipa::path(
     get,
     path = "/alliances/{alliance_id}/ranking-history",
-    params(("alliance_id" = Uuid, Path), SeasonQuery),
+    params(SeasonQuery),
     responses(
         (status = 200, description = "Ranking history", body = RankingHistoryResponse),
         (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
@@ -84,10 +83,10 @@ async fn import(
     ),
 )]
 async fn ranking(
-    CurrentUser(u): CurrentUser,
-    State(s): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
     Path(alliance_id): Path<Uuid>,
-    Query(q): Query<SeasonQuery>,
+    Query(query): Query<SeasonQuery>,
 ) -> ApiResult<Json<RankingHistoryResponse>> {
-    Ok(Json(service::ranking_history(&s.pool, u.id, alliance_id, q.season_id).await?))
+    Ok(Json(fight_record_service::ranking_history(&state.pool, user.id, alliance_id, query.season_id).await?))
 }
