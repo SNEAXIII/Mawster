@@ -12,8 +12,9 @@ use uuid::Uuid;
 use validator::Validate;
 
 use crate::enums::game::{AttackPreference, VisionImportStatus, VisionJobStatus};
-use crate::services::game_account_service::{self, GAME_ACCOUNT_NOT_FOUND, NOT_YOUR_GAME_ACCOUNT};
+use crate::models::vision_model::PredictionRow;
 use crate::repositories::vision_repository;
+use crate::services::game_account_service::{self, GAME_ACCOUNT_NOT_FOUND, NOT_YOUR_GAME_ACCOUNT};
 use crate::services::vision_infra::{self, BUCKET_VISION, import_prefix, screen_key};
 use crate::shared::error::{ApiError, ApiResult, bad_request, conflict, forbidden, http_error, not_found};
 
@@ -467,8 +468,6 @@ pub async fn current_response(pool: &PgPool, user_id: Uuid, game_account_id: Uui
         predictions_count: predictions,
     }))
 }
-
-use crate::models::vision_model::PredictionRow;
 
 /// The card's box, in screenshot pixels as the detector gives them.
 #[derive(Debug, Serialize, utoipa::ToSchema)]

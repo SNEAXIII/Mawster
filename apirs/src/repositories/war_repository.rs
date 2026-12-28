@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
+use crate::dto::war_dto::WarPlacementCreateRequest;
 use crate::enums::game::FightStatus;
 use crate::models::champion_model::Champion;
 use crate::models::season_model::Season;
@@ -430,7 +431,7 @@ pub async fn cleanup_attacker_associations(
 }
 
 /// Same champion on the node: new rarity, ascension and author.
-pub async fn restate_defender(executor: impl PgExecutor<'_>, id: Uuid, body: &crate::dto::war_dto::WarPlacementCreateRequest, placed_by: Uuid) -> sqlx::Result<()> {
+pub async fn restate_defender(executor: impl PgExecutor<'_>, id: Uuid, body: &WarPlacementCreateRequest, placed_by: Uuid) -> sqlx::Result<()> {
             sqlx::query!(
                 "UPDATE war_defense_placement SET stars = $2, rank = $3, ascension = $4, placed_by_id = $5 WHERE id = $1",
                 id,
@@ -453,7 +454,7 @@ pub async fn insert_defender(
     executor: impl PgExecutor<'_>,
     id: Uuid,
     (war_id, battlegroup): (Uuid, i32),
-    body: &crate::dto::war_dto::WarPlacementCreateRequest,
+    body: &WarPlacementCreateRequest,
     placed_by: Uuid,
 ) -> sqlx::Result<()> {
     sqlx::query!(

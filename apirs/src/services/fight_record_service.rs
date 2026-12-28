@@ -11,10 +11,12 @@ use validator::Validate;
 
 
 use crate::enums::game::{SeasonFormat, SeasonStatus, WarBoost};
-use crate::repositories::{alliance_repository, fight_record_repository, season_repository};
-use crate::repositories::fight_record_repository::ImportKey;
-use crate::services::war_service::AUTO_BLOCK_THRESHOLD;
-use crate::shared::error::ApiResult;
+use crate::repositories::fight_record_repository::{self, ImportKey};
+use crate::repositories::{alliance_repository, season_repository};
+use crate::services::access_service::{ALLIANCE_NOT_FOUND, Rank, guard_rank_account, is_visitor};
+use crate::services::season_service::{self, Season};
+use crate::services::war_service::{self, AUTO_BLOCK_THRESHOLD};
+use crate::shared::error::{ApiResult, forbidden, not_found};
 
 pub use crate::dto::fight_record_dto::{FightRecordsQuery, SeasonSelector, SortField, Source};
 
@@ -173,7 +175,7 @@ fn snapshot(team_row: &fight_record_repository::TeamRow) -> ChampionUserSnapshot
 pub async fn list(pool: &PgPool, user_id: Uuid, query: &FightRecordsQuery) -> ApiResult<PaginatedFightRecordsResponse> {
     let ids = accessible_alliance_ids(pool, user_id).await?;
     if ids.is_empty() {
-        return Err(crate::shared::error::forbidden("User must belong to or visit an alliance"));
+        return Err(forbidden("User must belong to or visit an alliance"));
     }
     let Some(total) = fight_record_repository::count(pool, &ids, query).await? else {
         return Ok(PaginatedFightRecordsResponse { items: vec![], total: 0, page: query.page, size: query.size, pages: 1 });
@@ -184,7 +186,7 @@ pub async fn list(pool: &PgPool, user_id: Uuid, query: &FightRecordsQuery) -> Ap
     let mut saga: HashMap<Uuid, HashMap<Uuid, (bool, bool)>> = HashMap::new();
     for season in regular.iter().filter_map(|r| r.season_id) {
         if let Entry::Vacant(slot) = saga.entry(season) {
-            let roles = crate::services::season_service::saga_roles(pool, season).await?;
+            let roles = season_service::saga_roles(pool, season).await?;
             slot.insert(roles.into_iter().map(|r| (r.champion_id, (r.is_saga_attacker, r.is_saga_defender))).collect());
         }
     }
@@ -243,10 +245,10 @@ pub struct FightRecordImportRequest {
     pub rows: Vec<ImportRow>,
 }
 
-async fn resolve_season(pool: &PgPool, name: &str) -> ApiResult<crate::services::season_service::Season> {
+async fn resolve_season(pool: &PgPool, name: &str) -> ApiResult<Season> {
     let trimmed = name.trim();
     let cleaned = trimmed.strip_prefix(['S', 's']).unwrap_or(trimmed);
-    let unprocessable = |m: String| crate::services::war_service::unprocessable(m);
+    let unprocessable = |m: String| war_service::unprocessable(m);
     // Python's int() also takes surrounding blanks and a sign.
     let number: i32 = cleaned.trim().parse().map_err(|_| unprocessable(format!("Cannot parse season name: '{name}'")))?;
     season_repository::by_number(pool, number)
@@ -261,7 +263,6 @@ pub struct FightRecordImportResponse {
 }
 
 pub async fn import(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rows: &[ImportRow]) -> ApiResult<FightRecordImportResponse> {
-    use crate::services::access_service::{Rank, guard_rank_account};
     let account = guard_rank_account(pool, alliance_id, user_id, Rank::Officer).await?;
     let mut seasons = HashMap::new();
     for row in rows {
@@ -270,9 +271,9 @@ pub async fn import(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rows: &[Imp
         }
     }
     for row in rows {
-        let max = crate::services::season_service::for_format(seasons[&row.season_name].format).max_ko_count;
+        let max = season_service::for_format(seasons[&row.season_name].format).max_ko_count;
         if row.ko_count > max {
-            return Err(crate::services::war_service::unprocessable(format!("KO count must be between 0 and {max} for the current format")));
+            return Err(war_service::unprocessable(format!("KO count must be between 0 and {max} for the current format")));
         }
     }
     let existing = fight_record_repository::import_keys(pool, alliance_id).await?;
@@ -316,20 +317,18 @@ pub struct RankingHistoryResponse {
 }
 
 pub async fn ranking_history(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, season_id: Option<Uuid>) -> ApiResult<RankingHistoryResponse> {
-    use crate::services::access_service::{ALLIANCE_NOT_FOUND, is_visitor};
-    use crate::shared::error::not_found;
     let elo = alliance_repository::elo(pool, alliance_id).await?;
     let elo = elo.ok_or_else(|| not_found(ALLIANCE_NOT_FOUND))?;
     if !is_visitor(pool, user_id, alliance_id).await? {
         return Err(not_found(ALLIANCE_NOT_FOUND));
     }
-    let season: Option<crate::services::season_service::Season> = match season_id {
+    let season: Option<Season> = match season_id {
         Some(id) => Some(
             season_repository::find(pool, id)
                 .await?
                 .ok_or_else(|| not_found("Season not found"))?,
         ),
-        None => crate::services::war_service::display_season(pool).await?,
+        None => war_service::display_season(pool).await?,
     };
     let Some(season) = season else {
         return Ok(RankingHistoryResponse { season_number: None, season_status: None, points: vec![] });

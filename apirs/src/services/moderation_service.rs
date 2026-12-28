@@ -9,9 +9,10 @@ use validator::Validate;
 
 use crate::enums::game::{NoteReportStatus, WarStatus};
 use crate::repositories::moderation_repository;
+use crate::services::access_service;
 use crate::services::war_service::War;
 use crate::shared::error::{ApiResult, conflict, forbidden, not_found};
-use crate::shared::extract::{py_datetime, sanitize_text};
+use crate::shared::extract::{py_bool, py_datetime, sanitize_text};
 
 fn sanitized<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
     let raw = String::deserialize(deserializer)?;
@@ -70,7 +71,7 @@ pub struct WarnCreateRequest {
 
 #[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct MutesQuery {
-    #[serde(default = "yes", deserialize_with = "crate::shared::extract::py_bool::required")]
+    #[serde(default = "yes", deserialize_with = "py_bool::required")]
     pub active_only: bool,
 }
 
@@ -161,7 +162,7 @@ pub async fn delete_note(pool: &PgPool, war: &War, bg: i32, node: i32, user_id: 
 pub async fn report_note(pool: &PgPool, note_id: Uuid, user_id: Uuid, reason: Option<&str>) -> ApiResult<NoteReportResponse> {
     let note = moderation_repository::reported_note(pool, note_id).await?;
     let note = note.filter(|n| n.deleted_at.is_none()).ok_or_else(|| not_found("Note not found"))?;
-    crate::services::access_service::guard_visitor(pool, note.alliance_id, user_id).await?;
+    access_service::guard_visitor(pool, note.alliance_id, user_id).await?;
     let in_alliance = moderation_repository::account_in_alliance(pool, user_id, note.alliance_id).await?;
     let account = match in_alliance {
         Some(id) => id,

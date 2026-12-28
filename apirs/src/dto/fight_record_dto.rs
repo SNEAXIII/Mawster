@@ -6,6 +6,7 @@ use validator::Validate;
 
 use crate::dto::champion_dto::SortOrder;
 use crate::enums::game::SeasonFormat;
+use crate::shared::extract::py_bool;
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, Default, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -55,7 +56,7 @@ pub struct FightRecordsQuery {
     #[validate(range(min = 1, max = 3))]
     pub battlegroup: Option<i32>,
     pub game_account_pseudo: Option<String>,
-    #[serde(default, deserialize_with = "crate::shared::extract::py_bool::option")]
+    #[serde(default, deserialize_with = "py_bool::option")]
     pub planning_error_only: Option<bool>,
     #[serde(default = "one")]
     #[validate(range(min = 1))]

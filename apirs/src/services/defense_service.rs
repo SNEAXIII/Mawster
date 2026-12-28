@@ -8,14 +8,14 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::models::game_account_model::AccountPseudo;
 use validator::Validate;
 
 use crate::dto::alliance_dto::trimmed;
 use crate::enums::game::{AttackPreference, SeasonFormat, rarity};
+use crate::models::game_account_model::AccountPseudo;
 use crate::repositories::{alliance_repository, defense_repository};
-use crate::services::roster_service;
-use crate::services::season_service::for_format;
+use crate::services::season_service::{self, for_format};
+use crate::services::{game_account_service, roster_service};
 use crate::shared::error::{ApiError, ApiResult, bad_request, conflict, not_found};
 
 pub use crate::models::defense_model::{ChampionFields, Plan, PlanNode, Template, TemplateNode};
@@ -596,7 +596,7 @@ pub async fn set_plan_node(
         if champion_id.is_some_and(|c| c != entry.champion_id) {
             return Err(bad_request("This roster entry is not the champion placed on the node"));
         }
-        let account = crate::services::game_account_service::find(pool, entry.game_account_id, true).await?;
+        let account = game_account_service::find(pool, entry.game_account_id, true).await?;
         let Some(account) = account.filter(|a| a.alliance_id == Some(plan.alliance_id)) else {
             return Err(bad_request("Player is not in this alliance"));
         };
@@ -737,7 +737,7 @@ pub async fn members_with_counts(pool: &PgPool, alliance_id: Uuid, battlegroup: 
     let held = held(plan, None);
     let format = match plan {
         Some(plan) => plan.format,
-        None => crate::services::season_service::current_format(pool).await?,
+        None => season_service::current_format(pool).await?,
     };
     let owner = alliance_repository::owner(pool, alliance_id).await?;
     let officers: HashSet<Uuid> = alliance_repository::officers(pool, alliance_id).await?.into_iter().collect();

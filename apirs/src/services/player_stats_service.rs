@@ -9,6 +9,7 @@ use crate::enums::game::FightStatus;
 use crate::repositories::{game_account_repository, statistic_repository};
 use crate::services::statistic_service::{ChampionUsage, PERSPECTIVE_RE, attacker};
 use crate::shared::error::{ApiResult, not_found};
+use crate::shared::extract::py_bool;
 
 /// Only the owner sees an account's stats (deleted accounts included, as Python's `session.get`).
 async fn guard_can_view(pool: &PgPool, user_id: Uuid, game_account_id: Uuid) -> ApiResult<()> {
@@ -105,7 +106,7 @@ async fn win_streak(pool: &PgPool, game_account_id: Uuid) -> sqlx::Result<i64> {
 #[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct PlayerUsageQuery {
     pub season_id: Option<Uuid>,
-    #[serde(default, deserialize_with = "crate::shared::extract::py_bool::option")]
+    #[serde(default, deserialize_with = "py_bool::option")]
     pub deathless: Option<bool>,
     #[serde(default = "attacker")]
     #[validate(regex(path = *PERSPECTIVE_RE))]

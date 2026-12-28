@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::dto::alliance_dto::{AllianceInvitationResponse, AllianceRosterEntryResponse, AllianceVisitorResponse};
 use crate::enums::game::{InvitationStatus, InvitationType};
-use crate::repositories::alliance_social_repository;
+use crate::repositories::alliance_social_repository::{self, PendingInvitation};
 use crate::services::alliance_service::{assert_not_in_alliance, assert_room_for_member};
 use crate::services::{game_account_service, roster_service};
 use crate::shared::error::{ApiResult, bad_request, conflict, forbidden, not_found};
@@ -81,9 +81,7 @@ pub async fn create(
     Ok(invitation(pool, id).await?)
 }
 
-use crate::repositories::alliance_social_repository::PendingInvitation as Pending;
-
-async fn pending(pool: &PgPool, id: Uuid) -> ApiResult<Pending> {
+async fn pending(pool: &PgPool, id: Uuid) -> ApiResult<PendingInvitation> {
     let invitation = alliance_social_repository::find_invitation(pool, id)
         .await?
         .ok_or_else(|| not_found("Invitation not found"))?;
@@ -93,7 +91,7 @@ async fn pending(pool: &PgPool, id: Uuid) -> ApiResult<Pending> {
     Ok(invitation)
 }
 
-async fn pending_for_user(pool: &PgPool, id: Uuid, user_id: Uuid) -> ApiResult<Pending> {
+async fn pending_for_user(pool: &PgPool, id: Uuid, user_id: Uuid) -> ApiResult<PendingInvitation> {
     let invitation = pending(pool, id).await?;
     let mine = game_account_service::live_accounts(pool, user_id).await?;
     if !mine.iter().any(|a| a.id == invitation.game_account_id) {

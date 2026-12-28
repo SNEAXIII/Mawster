@@ -9,11 +9,9 @@ use serde::Serialize;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-
-
 use crate::enums::game::{VisionImportStatus, VisionJobStatus};
 use crate::enums::role::Role;
-use crate::repositories::vision_stats_repository;
+use crate::repositories::vision_stats_repository::{self, Rollup};
 use crate::services::admin_service::window_start;
 use crate::shared::error::ApiResult;
 
@@ -244,10 +242,6 @@ pub async fn user_stats(pool: &PgPool, query: &UsersQuery) -> ApiResult<Paginate
         .collect();
     Ok(PaginatedVisionUserStats { items, total, page: query.page, size: query.size, pages: pages(total, query.size) })
 }
-
-use crate::repositories::vision_stats_repository::Rollup;
-
-
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct VisionImportRow {

@@ -13,9 +13,10 @@ use validator::Validate;
 use crate::dto::champion_dto::ChampionResponse;
 use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat, WarBoost, WarStatus, rarity};
 use crate::models::champion_model::Champion;
+use crate::models::war_model::Fighter;
 use crate::repositories::{alliance_repository, season_repository, war_repository};
 use crate::services::access_service::{self, Rank};
-use crate::services::roster_service;
+use crate::services::{champion_service, roster_service};
 use crate::services::season_service::{self, Season, for_format};
 use crate::shared::error::{ApiError, ApiResult, conflict, not_found};
 
@@ -196,7 +197,7 @@ async fn assert_bans_valid(pool: &PgPool, bans: &[Uuid]) -> ApiResult<()> {
         return Err(unprocessable("Banned champion list contains duplicates"));
     }
     for id in bans {
-        if crate::services::champion_service::find(pool, *id).await?.is_none() {
+        if champion_service::find(pool, *id).await?.is_none() {
             return Err(not_found(format!("Champion {id} not found")));
         }
     }
@@ -345,9 +346,6 @@ pub async fn placement_by_node(pool: &PgPool, war_id: Uuid, battlegroup: i32, no
 pub async fn get_placement(pool: &PgPool, war_id: Uuid, battlegroup: i32, node: i32) -> ApiResult<Placement> {
     placement_by_node(pool, war_id, battlegroup, node).await?.ok_or_else(|| not_found(NO_DEFENDER_ON_NODE))
 }
-
-use crate::models::war_model::Fighter;
-
 
 /// `ClosedWarPolicy.is_attacker_locked`: an ended war's fight by a player who left the battlegroup.
 fn locked(war: &War, placement: &Placement, attacker: Option<&Fighter>) -> bool {
@@ -598,7 +596,7 @@ pub async fn cleanup_attacker_associations(
 }
 
 pub async fn place_defender(pool: &PgPool, war_id: Uuid, battlegroup: i32, body: &WarPlacementCreateRequest, placed_by: Uuid) -> ApiResult<WarPlacementResponse> {
-    if crate::services::champion_service::find(pool, body.champion_id).await?.is_none() {
+    if champion_service::find(pool, body.champion_id).await?.is_none() {
         return Err(not_found("Champion not found"));
     }
     let old = placement_by_node(pool, war_id, battlegroup, body.node_number).await?;

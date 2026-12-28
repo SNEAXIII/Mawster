@@ -22,7 +22,7 @@ use crate::services::war_service::{
     WarCreateRequest, WarDefenseSummaryResponse, WarEndRequest, WarOpponentDeathsRequest, WarPlacementCreateRequest,
     WarPlacementResponse, WarResponse,
 };
-use crate::shared::error::{ApiError, ApiResult};
+use crate::shared::error::{self, ApiError, ApiResult};
 use crate::shared::extract::{Json as Body, Path, Query, battlegroup};
 use crate::state::AppState;
 
@@ -35,7 +35,7 @@ impl FromRequestParts<AppState> for WarDep {
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
         let params = RawPathParams::from_request_parts(parts, state)
             .await
-            .map_err(|e| crate::shared::error::unprocessable(e.body_text()))?;
+            .map_err(|e| error::unprocessable(e.body_text()))?;
         let get = |name: &str| params.iter().find(|(k, _)| *k == name).and_then(|(_, v)| v.parse::<Uuid>().ok());
         let (Some(alliance_id), Some(war_id)) = (get("alliance_id"), get("war_id")) else {
             let mut errors = serde_json::Map::new();

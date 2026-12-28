@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::dto::moderation_dto::{MuteResponse, NoteReportResponse, ReportsQuery, WarnResponse};
 use crate::enums::game::NoteReportStatus;
+use crate::models::war_model::War;
 
 pub struct ActiveMute {
     pub reason: String,
@@ -66,7 +67,7 @@ pub async fn insert_note(
     executor: impl PgExecutor<'_>,
     id: Uuid,
     placement: Uuid,
-    war: &crate::models::war_model::War,
+    war: &War,
     (bg, node): (i32, i32),
     content: &str,
     account: Uuid,

@@ -11,6 +11,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 use validator::Validate;
 
+use crate::auth::jwt::JwtCodec;
+use crate::config::Config;
 use crate::dto::champion_dto::ChampionLoadRequest;
 use crate::enums::game::{AttackPreference, SeasonFormat, SeasonStatus};
 use crate::enums::role::Role;
@@ -293,7 +295,7 @@ pub struct BatchSetupResponse {
     pub seasons: BTreeMap<String, String>,
 }
 
-pub async fn batch_setup(pool: &PgPool, jwt: &crate::auth::jwt::JwtCodec, specs: &[SetupUserSpec]) -> ApiResult<BatchSetupResponse> {
+pub async fn batch_setup(pool: &PgPool, jwt: &JwtCodec, specs: &[SetupUserSpec]) -> ApiResult<BatchSetupResponse> {
     let champion_ids = load_batch_champions(pool, specs).await?;
     let season_ids = create_batch_seasons(pool, specs).await?;
     let mut results: BTreeMap<String, SetupUserResult> = BTreeMap::new();
@@ -475,7 +477,7 @@ pub struct DevLoginResponse {
     pub refresh_token: String,
 }
 
-pub fn tokens(jwt: &crate::auth::jwt::JwtCodec, user: &User) -> ApiResult<DevLoginResponse> {
+pub fn tokens(jwt: &JwtCodec, user: &User) -> ApiResult<DevLoginResponse> {
     Ok(DevLoginResponse {
         token_type: "bearer",
         access_token: jwt.access_token(user.id, user.role)?,
@@ -484,7 +486,7 @@ pub fn tokens(jwt: &crate::auth::jwt::JwtCodec, user: &User) -> ApiResult<DevLog
 }
 
 /// Python's `decode_jwt` takes either token type: it only needs the `user_id`.
-pub async fn session_user(pool: &PgPool, jwt: &crate::auth::jwt::JwtCodec, token: &str) -> ApiResult<User> {
+pub async fn session_user(pool: &PgPool, jwt: &JwtCodec, token: &str) -> ApiResult<User> {
     let user_id = match jwt.decode_access(token) {
         Ok(claims) => claims.sub,
         Err(_) => jwt.decode_refresh(token)?.sub,
@@ -522,7 +524,7 @@ pub struct EnvInfoResponse {
 }
 
 /// Where this API runs and which database it talks to (never the password).
-pub fn env_info(config: &crate::config::Config) -> ApiResult<EnvInfoResponse> {
+pub fn env_info(config: &Config) -> ApiResult<EnvInfoResponse> {
     let db: sqlx::postgres::PgConnectOptions = config.database_url.parse().map_err(anyhow::Error::from)?;
     Ok(EnvInfoResponse {
         mode: std::env::var("MODE").unwrap_or_else(|_| "dev".to_owned()),

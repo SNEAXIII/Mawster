@@ -3,7 +3,7 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::repositories::ascension_repository;
+use crate::repositories::{ascension_repository, champion_repository};
 use crate::services::champion_service;
 use crate::shared::error::{ApiResult, conflict, not_found};
 
@@ -35,7 +35,7 @@ async fn get_requested_champion_id(pool: &PgPool, request_id: Uuid) -> ApiResult
 pub async fn accept(pool: &PgPool, request_id: Uuid) -> ApiResult<()> {
     let champion_id = get_requested_champion_id(pool, request_id).await?;
     let mut transaction = pool.begin().await?;
-    crate::repositories::champion_repository::set_ascendable(&mut *transaction, champion_id).await?;
+    champion_repository::set_ascendable(&mut *transaction, champion_id).await?;
     champion_service::remove_resolved_ascension_requests(&mut *transaction).await?;
     transaction.commit().await?;
     Ok(())

@@ -10,6 +10,7 @@ use uuid::Uuid;
 use validator::Validate;
 
 use crate::enums::game::{AttackPreference, InvitationStatus, InvitationType};
+use crate::shared::extract::py_bool;
 
 /// Control chars and emoji; FE0F and 20E3 turn a text symbol into one, 200D joins sequences.
 pub static NAME_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -205,14 +206,14 @@ pub struct RosterFilters {
     pub ranks: Vec<String>,
     #[serde(default)]
     pub ascensions: Vec<i32>,
-    #[serde(default, deserialize_with = "crate::shared::extract::py_bool::default_false")]
+    #[serde(default, deserialize_with = "py_bool::default_false")]
     pub saga_attacker: bool,
-    #[serde(default, deserialize_with = "crate::shared::extract::py_bool::default_false")]
+    #[serde(default, deserialize_with = "py_bool::default_false")]
     pub saga_defender: bool,
-    #[serde(default, deserialize_with = "crate::shared::extract::py_bool::default_false")]
+    #[serde(default, deserialize_with = "py_bool::default_false")]
     pub preferred_attacker: bool,
     pub alliance_group: Option<i32>,
-    #[serde(default, deserialize_with = "crate::shared::extract::py_bool::default_false")]
+    #[serde(default, deserialize_with = "py_bool::default_false")]
     pub no_group: bool,
     #[validate(range(min = 0))]
     pub min_signature: Option<i32>,

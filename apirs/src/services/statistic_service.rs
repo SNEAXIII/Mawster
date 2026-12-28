@@ -7,6 +7,7 @@ use validator::Validate;
 
 use crate::repositories::{alliance_repository, statistic_repository};
 use crate::services::access_service::{ALLIANCE_NOT_FOUND, is_visitor};
+use crate::services::war_service;
 use crate::shared::error::{ApiResult, forbidden, not_found};
 
 /// `SeasonService.get_display_season`'s id unless one is given.
@@ -14,7 +15,7 @@ pub async fn resolve_season(pool: &PgPool, season_id: Option<Uuid>) -> sqlx::Res
     if season_id.is_some() {
         return Ok(season_id);
     }
-    Ok(crate::services::war_service::display_season(pool).await?.map(|s| s.id))
+    Ok(war_service::display_season(pool).await?.map(|s| s.id))
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]

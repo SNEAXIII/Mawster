@@ -9,7 +9,7 @@ use crate::dto::champion_user_dto::{ChampionUserBulkEntry, ChampionUserDetailRes
 use crate::enums::game::{AttackPreference, MAX_ASCENSION, RARITIES, parse_rarity, rarity};
 use crate::models::champion_model::Champion;
 use crate::models::champion_user_model::ChampionUser;
-use crate::repositories::roster_repository;
+use crate::repositories::roster_repository::{self, RosterFields};
 use crate::services::access_service::{self, Rank};
 use crate::services::champion_service;
 use crate::services::game_account_service::{self, GAME_ACCOUNT_NOT_FOUND};
@@ -50,9 +50,6 @@ pub async fn current_saga(pool: &PgPool) -> sqlx::Result<HashMap<Uuid, (bool, bo
     Ok(rows.into_iter().map(|r| (r.champion_id, (r.is_saga_attacker, r.is_saga_defender))).collect())
 }
 
-use crate::repositories::roster_repository::RosterFields as Fields;
-
-
 pub async fn create(
     pool: &PgPool,
     game_account_id: Uuid,
@@ -73,7 +70,7 @@ pub async fn create(
     let ascension = checked_ascension(ascension, &champion)?;
     let mut transaction = pool.begin().await?;
     let existing = roster_repository::entry_at_stars(&mut *transaction, game_account_id, champion_id, stars).await?;
-    let fields = Fields { rank, signature, attack_preference, ascension };
+    let fields = RosterFields { rank, signature, attack_preference, ascension };
     let entry = roster_repository::merge(&mut transaction, existing, game_account_id, champion_id, stars, &fields).await?;
     transaction.commit().await?;
     auto_complete(pool, &[entry.id]).await?;
@@ -111,7 +108,7 @@ pub async fn bulk_add(
         let champion = by_name
             .get(&entry.champion_name.to_lowercase())
             .ok_or_else(|| not_found(format!("Champion '{}' not found", entry.champion_name)))?;
-        let fields = Fields {
+        let fields = RosterFields {
             rank,
             signature: entry.signature,
             attack_preference: entry.attack_preference,

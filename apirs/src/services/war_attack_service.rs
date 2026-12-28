@@ -7,18 +7,19 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::models::game_account_model::AccountPseudo;
 use validator::{Validate, ValidationError};
 
 use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat};
-use crate::repositories::war_attack_repository;
-use crate::services::roster_service;
+use crate::models::game_account_model::AccountPseudo;
+use crate::repositories::war_attack_repository::{self, Entry, RosterCopy};
+use crate::services::{champion_service, game_account_service, roster_service};
 use crate::services::season_service::for_format;
 use crate::services::war_service::{
     self, Placement, War, WarPlacementResponse, assert_attacker_unlocked, cleanup_attacker_associations, placement_response,
     get_placement, sync_node, unprocessable,
 };
 use crate::shared::error::{ApiResult, bad_request, conflict, forbidden, not_found};
+use crate::shared::extract::py_bool;
 
 const CHAMPION_USER_NOT_FOUND: &str = "Champion user not found";
 const CHAMPION_NOT_IN_ALLIANCE_BG: &str = "This champion does not belong to a member of this alliance battlegroup";
@@ -87,14 +88,14 @@ fn prefight_provider(body: &WarPrefightCreateRequest) -> Result<(), ValidationEr
 pub struct AvailableAttackersQuery {
     pub attacker_id: Option<Uuid>,
     pub node_number: Option<i32>,
-    #[serde(default, deserialize_with = "crate::shared::extract::py_bool::default_false")]
+    #[serde(default, deserialize_with = "py_bool::default_false")]
     pub include_defense: bool,
     pub assist_node_number: Option<i32>,
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct AvailablePrefightQuery {
-    #[serde(default, deserialize_with = "crate::shared::extract::py_bool::default_false")]
+    #[serde(default, deserialize_with = "py_bool::default_false")]
     pub include_defense: bool,
     pub node_number: Option<i32>,
 }
@@ -197,9 +198,8 @@ async fn defender_ids(pool: &PgPool, alliance_id: Uuid, format: SeasonFormat, bg
     Ok(war_attack_repository::defender_ids(pool, alliance_id, format, bg).await?.into_iter().collect())
 }
 
-use crate::repositories::war_attack_repository::RosterCopy as Copy;
 
-async fn load_copy(pool: &PgPool, id: Uuid, missing: &str) -> ApiResult<Copy> {
+async fn load_copy(pool: &PgPool, id: Uuid, missing: &str) -> ApiResult<RosterCopy> {
     war_attack_repository::copy(pool, id)
     .await?
     .ok_or_else(|| not_found(missing.to_owned()))
@@ -219,7 +219,7 @@ fn assert_not_banned(war: &War, champion_id: Uuid) -> ApiResult<()> {
     Ok(())
 }
 
-async fn assert_can_attack(pool: &PgPool, war: &War, alliance_id: Uuid, bg: i32, copy: &Copy, exclude_node: Option<i32>) -> ApiResult<()> {
+async fn assert_can_attack(pool: &PgPool, war: &War, alliance_id: Uuid, bg: i32, copy: &RosterCopy, exclude_node: Option<i32>) -> ApiResult<()> {
     assert_not_banned(war, copy.champion_id)?;
     let format = war_service::war_format(pool, Some(war)).await?;
     if defender_ids(pool, alliance_id, format, bg).await?.contains(&copy.id) {
@@ -574,7 +574,6 @@ pub async fn remove_assist(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> A
 
 // ─── Synergies & prefights ─────────────────────────────────────
 
-use crate::repositories::war_attack_repository::Entry;
 
 
 
@@ -715,7 +714,7 @@ pub async fn add_synergy(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32
             return Err(conflict("Synergy provider cannot be the same champion as the target attacker"));
         }
         let champion = match body.champion_id {
-            Some(id) => crate::services::champion_service::find(pool, id).await?,
+            Some(id) => champion_service::find(pool, id).await?,
             None => None,
         }
         .ok_or_else(|| not_found("Champion not found"))?;
@@ -756,12 +755,12 @@ pub async fn add_prefight(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i3
         (copy.game_account_id, copy.alliance_id, copy.alliance_group, copy.champion_id, copy.has_prefight, Some(copy))
     } else {
         let champion = match body.champion_id {
-            Some(id) => crate::services::champion_service::find(pool, id).await?,
+            Some(id) => champion_service::find(pool, id).await?,
             None => None,
         }
         .ok_or_else(|| not_found("Champion not found"))?;
         let account = match body.game_account_id {
-            Some(id) => crate::services::game_account_service::find(pool, id, true).await?,
+            Some(id) => game_account_service::find(pool, id, true).await?,
             None => None,
         }
         .ok_or_else(|| not_found("Game account not found"))?;

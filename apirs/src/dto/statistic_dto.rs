@@ -5,6 +5,7 @@ use uuid::Uuid;
 use validator::Validate;
 
 use crate::enums::game::SeasonStatus;
+use crate::shared::extract::py_bool;
 
 #[derive(Debug, sqlx::FromRow, serde::Serialize, utoipa::ToSchema)]
 pub struct PlayerSeasonStatsResponse {
@@ -48,7 +49,7 @@ pub struct ChampionUsageQuery {
     pub game_account_id: Option<Uuid>,
     pub war_id: Option<Uuid>,
     pub alliance_group: Option<i32>,
-    #[serde(default, deserialize_with = "crate::shared::extract::py_bool::option")]
+    #[serde(default, deserialize_with = "py_bool::option")]
     pub deathless: Option<bool>,
     #[serde(default = "attacker")]
     #[validate(regex(path = *PERSPECTIVE_RE))]

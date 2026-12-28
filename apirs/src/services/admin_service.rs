@@ -1,6 +1,6 @@
 //! Admin users, war snapshots, login stats and the audit tab.
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Datelike, Duration, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -9,8 +9,8 @@ use validator::Validate;
 
 use crate::enums::game::LoginEventKind;
 use crate::enums::role::Role;
-use crate::repositories::admin_repository;
-use crate::repositories::admin_repository::LoginEvent;
+use crate::repositories::admin_repository::{self, LoginEvent, UserTarget};
+use crate::services::war_service;
 use crate::shared::error::{ApiError, ApiResult, bad_request};
 
 pub use crate::dto::admin_dto::{
@@ -37,9 +37,8 @@ pub async fn users(pool: &PgPool, query: &UsersQuery) -> ApiResult<UserAdminView
     Ok(UserAdminViewAllUsers { users, total_users: total, total_pages: (total + query.size - 1) / query.size, current_page: query.page })
 }
 
-use crate::repositories::admin_repository::UserTarget as Target;
 
-async fn target(pool: &PgPool, id: Uuid, require_disabled: Option<bool>, forbid_admin: bool) -> ApiResult<Target> {
+async fn target(pool: &PgPool, id: Uuid, require_disabled: Option<bool>, forbid_admin: bool) -> ApiResult<UserTarget> {
     let user = admin_repository::target(pool, id)
         .await?
         .ok_or_else(|| bad_request("Le compte cible n'existe pas"))?;
@@ -119,7 +118,7 @@ pub async fn force_snapshot(pool: &PgPool) -> ApiResult<ForceSnapshotResponse> {
         if war.snapshotted_at.is_some() {
             skipped += 1;
         } else {
-            crate::services::war_service::snapshot(pool, &crate::services::war_service::load(pool, war.id).await?).await?;
+            war_service::snapshot(pool, &war_service::load(pool, war.id).await?).await?;
             snapshotted += 1;
         }
     }
@@ -206,7 +205,6 @@ fn bucket(events: &[&LoginEvent]) -> LoginBucket {
 
 /// Buckets in the asked time zone; the zone is validated (and applied) by Postgres' IANA db.
 pub async fn login_stats(pool: &PgPool, query: &LoginStatsQuery) -> ApiResult<LoginStatsResponse> {
-    use chrono::{Datelike, Timelike};
     if !admin_repository::zone_is_known(pool, &query.tz).await {
         return Err(ApiError::Detail(http::StatusCode::UNPROCESSABLE_ENTITY, json!(format!("Unknown time zone: {}", query.tz))));
     }

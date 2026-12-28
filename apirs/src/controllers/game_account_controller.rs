@@ -13,7 +13,7 @@ use crate::dto::game_account_dto::{
 };
 use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::{access_service, game_account_service};
-use crate::shared::error::{ApiResult, forbidden};
+use crate::shared::error::{self, ApiResult, forbidden};
 use crate::shared::extract::{self, Path};
 use crate::shared::openapi::{ErrorResponse, ValidationErrorResponse, Tagged};
 use crate::state::AppState;
@@ -177,7 +177,7 @@ async fn get_masteries(
 ) -> ApiResult<Json<Vec<GameAccountMasteryResponse>>> {
     let account = game_account_service::find(&state.pool, id, false)
         .await?
-        .ok_or_else(|| crate::shared::error::not_found(game_account_service::GAME_ACCOUNT_NOT_FOUND))?;
+        .ok_or_else(|| error::not_found(game_account_service::GAME_ACCOUNT_NOT_FOUND))?;
     if account.user_id != user.id
         && !access_service::can_view_roster(&state.pool, user.id, &account).await?
     {
