@@ -51,7 +51,6 @@ type NotePath = Path<(Uuid, Uuid, i32, i32)>;
     request_body = WarFightNoteUpsertRequest,
     responses(
         (status = 200, description = "Note", body = WarFightNoteResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank, or muted", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or war, or no defender on this node", body = ErrorResponse),
         (status = 409, description = "War ended, or content unchanged", body = ErrorResponse),
@@ -70,7 +69,6 @@ async fn upsert_note(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(
     params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3"), ("node_number" = i32, Path)),
     responses(
         (status = 204, description = "Note deleted"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank, or muted", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or war, or no note on this node", body = ErrorResponse),
         (status = 409, description = "War ended", body = ErrorResponse),
@@ -91,11 +89,9 @@ async fn delete_note(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(
     request_body = NoteReportCreateRequest,
     responses(
         (status = 201, description = "Report", body = NoteReportResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller muted, without account, or not in the alliance", body = ErrorResponse),
         (status = 404, description = "Unknown note", body = ErrorResponse),
         (status = 409, description = "Already reported, or reviewed since its last edit", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn report(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(note_id): Path<Uuid>, Body(body): Body<NoteReportCreateRequest>) -> ApiResult<(StatusCode, Json<NoteReportResponse>)> {
@@ -108,7 +104,6 @@ async fn report(CurrentUser(user): CurrentUser, State(state): State<AppState>, P
     params(ReportsQuery),
     responses(
         (status = 200, description = "One page of reports", body = PaginatedNoteReports),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
@@ -124,10 +119,8 @@ async fn list_reports(_admin: AdminUser, State(state): State<AppState>, Query(qu
     request_body = ReportResolveRequest,
     responses(
         (status = 200, description = "Resolved", body = OkResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 404, description = "Unknown report", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn resolve(AdminUser(admin): AdminUser, State(state): State<AppState>, Path(id): Path<Uuid>, Body(body): Body<ReportResolveRequest>) -> ApiResult<Json<OkResponse>> {
@@ -141,7 +134,6 @@ async fn resolve(AdminUser(admin): AdminUser, State(state): State<AppState>, Pat
     path = "/admin/notes/{note_id}/revisions",
     responses(
         (status = 200, description = "Revisions", body = Vec<NoteRevisionResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 404, description = "Unknown or never reported note", body = ErrorResponse),
     ),
@@ -157,9 +149,7 @@ async fn revisions(_admin: AdminUser, State(state): State<AppState>, Path(id): P
     request_body = MuteCreateRequest,
     responses(
         (status = 200, description = "Mute", body = MuteResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn mute(AdminUser(admin): AdminUser, State(state): State<AppState>, Path(user_id): Path<Uuid>, Body(body): Body<MuteCreateRequest>) -> ApiResult<Json<MuteResponse>> {
@@ -172,7 +162,6 @@ async fn mute(AdminUser(admin): AdminUser, State(state): State<AppState>, Path(u
     path = "/admin/users/{user_id}/mute",
     responses(
         (status = 200, description = "Mute lifted", body = OkResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
@@ -188,9 +177,7 @@ async fn lift_mute(AdminUser(admin): AdminUser, State(state): State<AppState>, P
     request_body = WarnCreateRequest,
     responses(
         (status = 200, description = "Warning", body = WarnResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn warn(AdminUser(admin): AdminUser, State(state): State<AppState>, Path(user_id): Path<Uuid>, Body(body): Body<WarnCreateRequest>) -> ApiResult<Json<WarnResponse>> {
@@ -203,7 +190,6 @@ async fn warn(AdminUser(admin): AdminUser, State(state): State<AppState>, Path(u
     params(MutesQuery),
     responses(
         (status = 200, description = "Mutes", body = Vec<MuteResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
@@ -218,7 +204,6 @@ async fn mutes(_admin: AdminUser, State(state): State<AppState>, Query(query): Q
     params(WarnsQuery),
     responses(
         (status = 200, description = "Warnings", body = Vec<WarnResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
@@ -233,7 +218,6 @@ async fn warns(_admin: AdminUser, State(state): State<AppState>, Query(query): Q
     path = "/me/moderation",
     responses(
         (status = 200, description = "Moderation state", body = MyModerationResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
     ),
 )]
 async fn me(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> ApiResult<Json<MyModerationResponse>> {

@@ -21,7 +21,7 @@ use utoipa_swagger_ui::SwaggerUi;
 use crate::controllers;
 use crate::shared::audit::Audit;
 use crate::shared::metrics;
-use crate::shared::openapi::SecurityAddon;
+use crate::shared::openapi::{SecurityAddon, document_extractor_errors};
 use crate::state::AppState;
 
 /// What no route carries: title, tag descriptions, the bearer scheme. Routes add themselves.
@@ -45,11 +45,12 @@ pub fn build_app(state: AppState) -> Result<Router> {
     let cors = cors_layer(&state.config.cors_allowed_origin)?;
     let is_dev = state.config.environment.is_dev();
 
-    let (router, openapi) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+    let (router, mut openapi) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(routes!(get_root))
         .routes(routes!(get_health))
         .merge(controllers::router(is_dev, &Audit::new(state.pool.clone())))
         .split_for_parts();
+    document_extractor_errors(&mut openapi);
     let router = router
         .route("/metrics", axum::routing::get(metrics::render))
         .layer(axum::middleware::from_fn(metrics::track))

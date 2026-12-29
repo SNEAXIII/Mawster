@@ -58,7 +58,6 @@ async fn load_template(state: &AppState, alliance_id: Uuid, template_id: Uuid, u
     params(("battlegroup", description = "1 to 3")),
     responses(
         (status = 200, description = "Active plan, `plan` null when none", body = ActivePlanResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
         (status = 404, description = "Unknown alliance", body = ErrorResponse),
         (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
@@ -81,7 +80,6 @@ async fn active(CurrentUser(user): CurrentUser, State(state): State<AppState>, P
     params(("battlegroup", description = "1 to 3"), FormatQuery),
     responses(
         (status = 200, description = "Plans with quota", body = DefensePlanListResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
         (status = 422, description = "Battlegroup out of range or invalid query", body = ValidationErrorResponse),
@@ -102,7 +100,6 @@ async fn list_plans(CurrentUser(user): CurrentUser, State(state): State<AppState
     responses(
         (status = 201, description = "Plan", body = DefensePlanResponse),
         (status = 400, description = "Source of another format or battlegroup", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or source, or caller not in it", body = ErrorResponse),
         (status = 409, description = "Name taken or quota reached", body = ErrorResponse),
@@ -121,7 +118,6 @@ async fn create_plan(CurrentUser(user): CurrentUser, State(state): State<AppStat
     path = "/alliances/{alliance_id}/defense/plans/{plan_id}",
     responses(
         (status = 200, description = "Plan", body = DefensePlanResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or plan, or caller not in it", body = ErrorResponse),
     ),
@@ -137,11 +133,9 @@ async fn get_plan(CurrentUser(user): CurrentUser, State(state): State<AppState>,
     request_body = DefenseNameRequest,
     responses(
         (status = 200, description = "Plan", body = DefensePlanResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or plan, or caller not in it", body = ErrorResponse),
         (status = 409, description = "Name taken", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn rename_plan(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, plan_id)): Path<(Uuid, Uuid)>, Body(body): Body<DefenseNameRequest>) -> ApiResult<Json<DefensePlanResponse>> {
@@ -155,7 +149,6 @@ async fn rename_plan(CurrentUser(user): CurrentUser, State(state): State<AppStat
     path = "/alliances/{alliance_id}/defense/plans/{plan_id}",
     responses(
         (status = 204, description = "Plan deleted"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or plan, or caller not in it", body = ErrorResponse),
     ),
@@ -172,7 +165,6 @@ async fn delete_plan(CurrentUser(user): CurrentUser, State(state): State<AppStat
     path = "/alliances/{alliance_id}/defense/plans/{plan_id}/activate",
     responses(
         (status = 200, description = "Plan", body = DefensePlanResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or plan, or caller not in it", body = ErrorResponse),
         (status = 409, description = "Plan not validated", body = ErrorResponse),
@@ -191,11 +183,9 @@ async fn activate(CurrentUser(user): CurrentUser, State(state): State<AppState>,
     request_body = DefenseNameRequest,
     responses(
         (status = 201, description = "Template", body = DefenseTemplateResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or plan, or caller not in it", body = ErrorResponse),
         (status = 409, description = "Name taken or quota reached", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn save_as_template(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, plan_id)): Path<(Uuid, Uuid)>, Body(body): Body<DefenseNameRequest>) -> ApiResult<(StatusCode, Json<DefenseTemplateResponse>)> {
@@ -213,7 +203,6 @@ async fn save_as_template(CurrentUser(user): CurrentUser, State(state): State<Ap
     responses(
         (status = 200, description = "Plan", body = DefensePlanResponse),
         (status = 400, description = "Roster entry not matching, player not in the battlegroup, or defender cap reached", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, plan, champion or roster entry", body = ErrorResponse),
         (status = 409, description = "Champion already placed on another node", body = ErrorResponse),
@@ -239,7 +228,6 @@ async fn set_plan_node(
     params(("node_number", description = "Within the format's map")),
     responses(
         (status = 204, description = "Node cleared"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown plan, or no champion on this node", body = ErrorResponse),
         (status = 422, description = "Node number out of range", body = ValidationErrorResponse),
@@ -258,7 +246,6 @@ async fn remove_plan_node(CurrentUser(user): CurrentUser, State(state): State<Ap
     path = "/alliances/{alliance_id}/defense/plans/{plan_id}/nodes",
     responses(
         (status = 204, description = "Plan cleared"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or plan, or caller not in it", body = ErrorResponse),
     ),
@@ -276,7 +263,6 @@ async fn clear_plan(CurrentUser(user): CurrentUser, State(state): State<AppState
     params(NodeQuery),
     responses(
         (status = 200, description = "Available champions by name", body = Vec<AvailableChampionResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or plan, or caller not in it", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
@@ -293,7 +279,6 @@ async fn available(CurrentUser(user): CurrentUser, State(state): State<AppState>
     path = "/alliances/{alliance_id}/defense/plans/{plan_id}/members",
     responses(
         (status = 200, description = "Members", body = Vec<DefenseMemberResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or plan, or caller not in it", body = ErrorResponse),
     ),
@@ -310,7 +295,6 @@ async fn plan_members(CurrentUser(user): CurrentUser, State(state): State<AppSta
     params(("battlegroup", description = "1 to 3")),
     responses(
         (status = 200, description = "Members", body = Vec<DefenseMemberResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
         (status = 404, description = "Unknown alliance", body = ErrorResponse),
         (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
@@ -330,7 +314,6 @@ async fn bg_members(CurrentUser(user): CurrentUser, State(state): State<AppState
     params(FormatQuery),
     responses(
         (status = 200, description = "Templates with quota", body = DefenseTemplateListResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
@@ -349,11 +332,9 @@ async fn list_templates(CurrentUser(user): CurrentUser, State(state): State<AppS
     responses(
         (status = 201, description = "Template", body = DefenseTemplateResponse),
         (status = 400, description = "Source of another format", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or template, or caller not in it", body = ErrorResponse),
         (status = 409, description = "Name taken or quota reached", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn create_template(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<DefenseTemplateCreateRequest>) -> ApiResult<(StatusCode, Json<DefenseTemplateResponse>)> {
@@ -367,7 +348,6 @@ async fn create_template(CurrentUser(user): CurrentUser, State(state): State<App
     path = "/alliances/{alliance_id}/defense/templates/{template_id}",
     responses(
         (status = 200, description = "Template", body = DefenseTemplateResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or template, or caller not in it", body = ErrorResponse),
     ),
@@ -382,11 +362,9 @@ async fn get_template(CurrentUser(user): CurrentUser, State(state): State<AppSta
     request_body = DefenseNameRequest,
     responses(
         (status = 200, description = "Template", body = DefenseTemplateResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or template, or caller not in it", body = ErrorResponse),
         (status = 409, description = "Name taken", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn rename_template(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, template_id)): Path<(Uuid, Uuid)>, Body(body): Body<DefenseNameRequest>) -> ApiResult<Json<DefenseTemplateResponse>> {
@@ -399,7 +377,6 @@ async fn rename_template(CurrentUser(user): CurrentUser, State(state): State<App
     path = "/alliances/{alliance_id}/defense/templates/{template_id}",
     responses(
         (status = 204, description = "Template deleted"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or template, or caller not in it", body = ErrorResponse),
     ),
@@ -417,7 +394,6 @@ async fn delete_template(CurrentUser(user): CurrentUser, State(state): State<App
     request_body = DefenseTemplateNodeRequest,
     responses(
         (status = 200, description = "Template", body = DefenseTemplateResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown template or champion", body = ErrorResponse),
         (status = 409, description = "Champion already placed on another node", body = ErrorResponse),
@@ -441,7 +417,6 @@ async fn set_template_node(
     params(("node_number", description = "Within the format's map")),
     responses(
         (status = 204, description = "Node cleared"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown template, or no champion on this node", body = ErrorResponse),
         (status = 422, description = "Node number out of range", body = ValidationErrorResponse),

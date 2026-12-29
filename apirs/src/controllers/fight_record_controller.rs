@@ -35,7 +35,6 @@ pub fn router() -> OpenApiRouter<AppState> {
     params(FightRecordsQuery),
     responses(
         (status = 200, description = "One page of fights", body = PaginatedFightRecordsResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller in no alliance", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
@@ -55,7 +54,6 @@ async fn list(
     request_body = FightRecordImportRequest,
     responses(
         (status = 201, description = "Import summary", body = FightRecordImportResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
         (status = 422, description = "Invalid body, or KO count out of range", body = ValidationErrorResponse),
@@ -77,7 +75,6 @@ async fn import(
     params(SeasonQuery),
     responses(
         (status = 200, description = "Ranking history", body = RankingHistoryResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or season, or caller not in it", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),

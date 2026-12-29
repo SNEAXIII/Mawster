@@ -101,7 +101,6 @@ fn session_response(state: &AppState, user: User, status: StatusCode) -> ApiResu
     path = "/auth/session",
     responses(
         (status = 200, description = "Profile of the caller", body = UserProfile),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
     ),
 )]
 async fn get_session(CurrentUser(user): CurrentUser) -> Json<UserProfile> {

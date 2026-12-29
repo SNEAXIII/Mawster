@@ -1,6 +1,6 @@
 //! `/ascension-requests` (players) and `/admin/ascension-requests` (admins, audited).
 
-use crate::shared::openapi::{ErrorResponse, ValidationErrorResponse, Tagged};
+use crate::shared::openapi::{ErrorResponse, Tagged};
 use utoipa_axum::routes;
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use axum::Json;
@@ -42,7 +42,6 @@ pub fn router(audit_log: &Audit) -> OpenApiRouter<AppState> {
     path = "/ascension-requests/champion-ids",
     responses(
         (status = 200, description = "Champion ids", body = Vec<Uuid>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
     ),
 )]
 async fn champion_ids(_user: CurrentUser, State(state): State<AppState>) -> ApiResult<Json<Vec<Uuid>>> {
@@ -56,10 +55,8 @@ async fn champion_ids(_user: CurrentUser, State(state): State<AppState>) -> ApiR
     request_body = AscensionRequestCreate,
     responses(
         (status = 204, description = "Request recorded"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 404, description = "Unknown champion", body = ErrorResponse),
         (status = 409, description = "Champion is already ascendable", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn create(
@@ -76,7 +73,6 @@ async fn create(
     path = "/admin/ascension-requests",
     responses(
         (status = 200, description = "Pending requests", body = Vec<AscensionRequestResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
@@ -90,7 +86,6 @@ async fn pending(_admin: AdminUser, State(state): State<AppState>) -> ApiResult<
     path = "/admin/ascension-requests/{request_id}/accept",
     responses(
         (status = 204, description = "Accepted"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 404, description = "Unknown request", body = ErrorResponse),
     ),
@@ -106,7 +101,6 @@ async fn accept(_admin: AdminUser, State(state): State<AppState>, Path(request_i
     path = "/admin/ascension-requests/{request_id}",
     responses(
         (status = 204, description = "Refused"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 404, description = "Unknown request", body = ErrorResponse),
     ),

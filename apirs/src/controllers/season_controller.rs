@@ -1,6 +1,6 @@
 //! `/admin/seasons` (admins, audited) and `/seasons` (members).
 
-use crate::shared::openapi::{ErrorResponse, ValidationErrorResponse, Tagged};
+use crate::shared::openapi::{ErrorResponse, Tagged};
 use utoipa_axum::routes;
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use axum::Json;
@@ -39,10 +39,8 @@ pub fn router(audit_log: &Audit) -> OpenApiRouter<AppState> {
     request_body = SeasonCreateRequest,
     responses(
         (status = 201, description = "Season created", body = SeasonResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 409, description = "Number taken, or another season is current", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn create(_admin: AdminUser, State(state): State<AppState>, Body(body): Body<SeasonCreateRequest>) -> ApiResult<(StatusCode, Json<SeasonResponse>)> {
@@ -54,7 +52,6 @@ async fn create(_admin: AdminUser, State(state): State<AppState>, Body(body): Bo
     path = "/admin/seasons",
     responses(
         (status = 200, description = "Every season", body = Vec<SeasonResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
@@ -68,7 +65,6 @@ async fn list(_admin: AdminUser, State(state): State<AppState>) -> ApiResult<Jso
     path = "/admin/seasons/{season_id}/open",
     responses(
         (status = 200, description = "Season opened", body = SeasonResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 404, description = "Unknown season", body = ErrorResponse),
         (status = 409, description = "Another season is current", body = ErrorResponse),
@@ -84,7 +80,6 @@ async fn open(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<U
     path = "/admin/seasons/{season_id}/revert",
     responses(
         (status = 200, description = "Season reverted", body = SeasonResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 404, description = "Unknown season", body = ErrorResponse),
         (status = 409, description = "Season not closed, or another season is current", body = ErrorResponse),
@@ -99,7 +94,6 @@ async fn revert(_admin: AdminUser, State(state): State<AppState>, Path(id): Path
     path = "/admin/seasons/{season_id}/close",
     responses(
         (status = 200, description = "Season closed", body = SeasonResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 404, description = "Unknown season", body = ErrorResponse),
     ),
@@ -114,7 +108,6 @@ async fn close(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<
     path = "/admin/seasons/{season_id}/saga",
     responses(
         (status = 200, description = "Saga roles", body = Vec<SagaRoleResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
@@ -129,9 +122,7 @@ async fn saga(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<U
     request_body = SagaRoleUpsertRequest,
     responses(
         (status = 200, description = "Saga role", body = SagaRoleResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn upsert_saga(
@@ -149,7 +140,6 @@ async fn upsert_saga(
     path = "/seasons",
     responses(
         (status = 200, description = "Every season", body = Vec<SeasonResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller is in no alliance", body = ErrorResponse),
     ),
 )]
@@ -163,7 +153,6 @@ async fn list_public(CurrentUser(user): CurrentUser, State(state): State<AppStat
     path = "/seasons/current",
     responses(
         (status = 200, description = "The current season, or null", body = Option<SeasonResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
     ),
 )]
 async fn current(_user: CurrentUser, State(state): State<AppState>) -> ApiResult<Json<Option<SeasonResponse>>> {

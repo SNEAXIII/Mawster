@@ -18,7 +18,7 @@ use crate::services::dev_service::{
 use crate::services::user_service;
 use crate::shared::error::ApiResult;
 use crate::shared::extract::{Json, ValidList};
-use crate::shared::openapi::{ErrorResponse, MessageResponse, OkResponse, Tagged, ValidationErrorResponse};
+use crate::shared::openapi::{ErrorResponse, MessageResponse, OkResponse, Tagged};
 use crate::state::AppState;
 
 const TAG: &str = "Dev";
@@ -95,7 +95,6 @@ struct LogMarkerRequest {
     responses(
         (status = 200, description = "Profile", body = UserProfile),
         (status = 401, description = "Invalid token, or unknown or unavailable account", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn session(State(state): State<AppState>, Json(body): Json<TokenBody>) -> ApiResult<AxumJson<UserProfile>> {
@@ -122,7 +121,6 @@ async fn users(State(state): State<AppState>) -> ApiResult<AxumJson<Vec<DevUserR
     responses(
         (status = 200, description = "Tokens", body = DevLoginResponse),
         (status = 401, description = "Unknown or unavailable account", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn login(State(state): State<AppState>, Json(body): Json<DevLoginRequest>) -> ApiResult<AxumJson<DevLoginResponse>> {
@@ -156,7 +154,6 @@ async fn token(State(state): State<AppState>, Form(form): Form<TokenForm>) -> Ap
         (status = 200, description = "Tokens of the pseudo's owner", body = DevLoginResponse),
         (status = 401, description = "Unavailable account", body = ErrorResponse),
         (status = 404, description = "Unknown pseudo", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn login_by_pseudo(
@@ -207,7 +204,6 @@ async fn fixtures(State(state): State<AppState>) -> ApiResult<AxumJson<FixturesR
     responses(
         (status = 200, description = "Joined; an unknown alliance is a 500, as in Python", body = DevActionResponse),
         (status = 404, description = "Unknown account", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn force_join(State(state): State<AppState>, Json(body): Json<DevJoinAllianceRequest>) -> ApiResult<AxumJson<DevActionResponse>> {
@@ -222,7 +218,6 @@ async fn force_join(State(state): State<AppState>, Json(body): Json<DevJoinAllia
     responses(
         (status = 200, description = "Role set", body = DevActionResponse),
         (status = 404, description = "Unknown user", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn promote(State(state): State<AppState>, Json(body): Json<PromoteRequest>) -> ApiResult<AxumJson<DevActionResponse>> {
@@ -239,7 +234,6 @@ async fn promote(State(state): State<AppState>, Json(body): Json<PromoteRequest>
         (status = 200, description = "What was created", body = BatchSetupResponse),
         (status = 401, description = "Empty Discord token", body = ErrorResponse),
         (status = 409, description = "Account disabled or deleted", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn batch_setup(
@@ -266,7 +260,6 @@ async fn env_info(State(state): State<AppState>) -> ApiResult<AxumJson<EnvInfoRe
     request_body = DevCreateMasteryRequest,
     responses(
         (status = 201, description = "Mastery", body = DevMasteryResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn create_mastery(
@@ -286,7 +279,6 @@ async fn create_mastery(
     responses(
         (status = 200, description = "Nodes filled", body = BulkFillResponse),
         (status = 404, description = "No champion to use", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn bulk_fill(
@@ -304,7 +296,6 @@ async fn bulk_fill(
     request_body = LogMarkerRequest,
     responses(
         (status = 200, description = "Logged", body = OkResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn log_marker(Json(body): Json<LogMarkerRequest>) -> AxumJson<OkResponse> {

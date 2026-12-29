@@ -39,7 +39,6 @@ pub fn router() -> OpenApiRouter<AppState> {
     params(SeasonStatsQuery),
     responses(
         (status = 200, description = "One row per player; empty without a season", body = Vec<PlayerSeasonStatsResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not a member or visitor", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
@@ -60,7 +59,6 @@ async fn current_season(
     params(SeasonQuery),
     responses(
         (status = 200, description = "Wars in order; empty without a season", body = Vec<SeasonWarStatsResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
         (status = 404, description = "Unknown alliance", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
@@ -82,7 +80,6 @@ async fn season_wars(
     params(ChampionUsageQuery),
     responses(
         (status = 200, description = "Champions, most used first", body = Vec<ChampionUsage>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
         (status = 404, description = "Unknown alliance", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
@@ -104,7 +101,6 @@ async fn champion_usage(
     params(PlayerStatsQuery),
     responses(
         (status = 200, description = "Card, ratio evolution and alliances", body = PlayerStatsResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 404, description = "Unknown account, or not the caller's", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
@@ -124,7 +120,6 @@ async fn player_stats(
     params(PlayerUsageQuery),
     responses(
         (status = 200, description = "Champions, most used first", body = Vec<ChampionUsage>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 404, description = "Unknown account, or not the caller's", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
@@ -144,7 +139,6 @@ async fn player_usage(
     path = "/statistics/player/{game_account_id}/seasons",
     responses(
         (status = 200, description = "Seasons, newest first", body = Vec<PlayerSeasonOption>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 404, description = "Unknown account, or not the caller's", body = ErrorResponse),
     ),
 )]

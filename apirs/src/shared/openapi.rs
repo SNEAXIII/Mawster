@@ -1,7 +1,9 @@
 //! Pieces of the OpenAPI document that are not owned by any single domain.
 
 use serde::Serialize;
+use utoipa::openapi::path::Operation;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
+use utoipa::openapi::{ContentBuilder, OpenApi, Ref, RefOr, Response, ResponseBuilder};
 use utoipa::{Modify, ToSchema};
 
 /// Every error response has this shape, whatever the status code.
@@ -38,7 +40,7 @@ impl MessageResponse {
 pub struct SecurityAddon;
 
 impl Modify for SecurityAddon {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+    fn modify(&self, openapi: &mut OpenApi) {
         // `components` may still be empty when this runs.
         let components = openapi.components.get_or_insert_with(Default::default);
 
@@ -57,6 +59,40 @@ impl Modify for SecurityAddon {
     }
 }
 
+fn operations_mut(openapi: &mut OpenApi) -> impl Iterator<Item = &mut Operation> {
+    openapi.paths.paths.values_mut().flat_map(|item| {
+        [
+            &mut item.get, &mut item.put, &mut item.post, &mut item.delete,
+            &mut item.options, &mut item.head, &mut item.patch, &mut item.trace,
+        ]
+        .into_iter()
+        .flatten()
+    })
+}
+
+fn error_response(description: &str, schema: &str) -> RefOr<Response> {
+    let content = ContentBuilder::new().schema(Some(Ref::from_schema_name(schema))).build();
+    ResponseBuilder::new().description(description).content("application/json", content).build().into()
+}
+
+/// The errors a route gets from its extractors: 401 unless it is public (`security(())`), 422 when
+/// it takes a JSON body. A route that documents one itself keeps its own text.
+pub fn document_extractor_errors(openapi: &mut OpenApi) {
+    for operation in operations_mut(openapi) {
+        let responses = &mut operation.responses.responses;
+        if operation.security.is_none() {
+            responses
+                .entry("401".to_owned())
+                .or_insert_with(|| error_response("Missing, invalid or expired token", "ErrorResponse"));
+        }
+        if matches!(&operation.request_body, Some(RefOr::T(body)) if body.content.contains_key("application/json")) {
+            responses
+                .entry("422".to_owned())
+                .or_insert_with(|| error_response("Invalid body", "ValidationErrorResponse"));
+        }
+    }
+}
+
 /// One tag for every route of a controller, set once at the top of its file.
 pub trait Tagged {
     #[must_use]
@@ -65,14 +101,8 @@ pub trait Tagged {
 
 impl<S: Send + Sync + Clone + 'static> Tagged for utoipa_axum::router::OpenApiRouter<S> {
     fn tagged(mut self, tag: &str) -> Self {
-        for item in self.get_openapi_mut().paths.paths.values_mut() {
-            let operations = [
-                &mut item.get, &mut item.put, &mut item.post, &mut item.delete,
-                &mut item.options, &mut item.head, &mut item.patch, &mut item.trace,
-            ];
-            for operation in operations.into_iter().flatten() {
-                operation.tags = Some(vec![tag.to_owned()]);
-            }
+        for operation in operations_mut(self.get_openapi_mut()) {
+            operation.tags = Some(vec![tag.to_owned()]);
         }
         self
     }

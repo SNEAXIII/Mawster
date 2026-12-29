@@ -64,7 +64,6 @@ type Ok<T> = ApiResult<Json<T>>;
     path = "/alliances/my-invitations",
     responses(
         (status = 200, description = "Invitations", body = Vec<AllianceInvitationResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
     ),
 )]
 async fn my_invitations(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> Ok<Vec<AllianceInvitationResponse>> {
@@ -78,7 +77,6 @@ async fn my_invitations(CurrentUser(user): CurrentUser, State(state): State<AppS
     responses(
         (status = 200, description = "Accepted invitation", body = AllianceInvitationResponse),
         (status = 400, description = "Invitation no longer pending", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Invitation not for the caller's account", body = ErrorResponse),
         (status = 404, description = "Unknown invitation", body = ErrorResponse),
         (status = 409, description = "Account already in the alliance or visiting it, or alliance full", body = ErrorResponse),
@@ -94,7 +92,6 @@ async fn accept_invitation(CurrentUser(user): CurrentUser, State(state): State<A
     responses(
         (status = 200, description = "Declined invitation", body = AllianceInvitationResponse),
         (status = 400, description = "Invitation no longer pending", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Invitation not for the caller's account", body = ErrorResponse),
         (status = 404, description = "Unknown invitation", body = ErrorResponse),
     ),
@@ -110,11 +107,9 @@ async fn decline_invitation(CurrentUser(user): CurrentUser, State(state): State<
     request_body = AllianceInvitationCreateRequest,
     responses(
         (status = 201, description = "Invitation", body = AllianceInvitationResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
         (status = 409, description = "Already invited, in an alliance or visiting", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn invite(
@@ -135,7 +130,6 @@ async fn invite(
     path = "/alliances/{alliance_id}/invitations",
     responses(
         (status = 200, description = "Invitations", body = Vec<AllianceInvitationResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
     ),
@@ -151,7 +145,6 @@ async fn alliance_invitations(CurrentUser(user): CurrentUser, State(state): Stat
     responses(
         (status = 200, description = "Invitation cancelled", body = MessageResponse),
         (status = 400, description = "Invitation no longer pending", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank, or invitation of another alliance", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or invitation", body = ErrorResponse),
     ),
@@ -173,7 +166,6 @@ async fn cancel_invitation(
     path = "/alliances/eligible-owners",
     responses(
         (status = 200, description = "Accounts", body = Vec<GameAccountResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
     ),
 )]
 async fn eligible_owners(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> Ok<Vec<GameAccountResponse>> {
@@ -186,7 +178,6 @@ async fn eligible_owners(CurrentUser(user): CurrentUser, State(state): State<App
     path = "/alliances/{alliance_id}/eligible-members",
     responses(
         (status = 200, description = "Accounts", body = Vec<InvitableAccountResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
     ),
@@ -202,7 +193,6 @@ async fn eligible_members(CurrentUser(user): CurrentUser, State(state): State<Ap
     path = "/alliances/{alliance_id}/eligible-visitors",
     responses(
         (status = 200, description = "Accounts", body = Vec<InvitableAccountResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
     ),
@@ -219,11 +209,9 @@ async fn eligible_visitors(CurrentUser(user): CurrentUser, State(state): State<A
     request_body = AllianceCreateRequest,
     responses(
         (status = 201, description = "Alliance", body = AllianceResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Owner account not the caller's", body = ErrorResponse),
         (status = 404, description = "Unknown owner account", body = ErrorResponse),
         (status = 409, description = "Owner account already in an alliance", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn create(CurrentUser(user): CurrentUser, State(state): State<AppState>, Body(body): Body<AllianceCreateRequest>) -> ApiResult<(StatusCode, Json<AllianceResponse>)> {
@@ -237,7 +225,6 @@ async fn create(CurrentUser(user): CurrentUser, State(state): State<AppState>, B
     path = "/alliances",
     responses(
         (status = 200, description = "Alliances", body = Vec<AllianceListingResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
     ),
 )]
 async fn list_all(_user: CurrentUser, State(state): State<AppState>) -> Ok<Vec<AllianceListingResponse>> {
@@ -250,7 +237,6 @@ async fn list_all(_user: CurrentUser, State(state): State<AppState>) -> Ok<Vec<A
     path = "/alliances/mine",
     responses(
         (status = 200, description = "Alliances", body = Vec<AllianceResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
     ),
 )]
 async fn mine(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> Ok<Vec<AllianceResponse>> {
@@ -263,7 +249,6 @@ async fn mine(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> 
     path = "/alliances/my-visited",
     responses(
         (status = 200, description = "Alliances", body = Vec<AllianceResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
     ),
 )]
 async fn my_visited(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> Ok<Vec<AllianceResponse>> {
@@ -276,7 +261,6 @@ async fn my_visited(CurrentUser(user): CurrentUser, State(state): State<AppState
     path = "/alliances/my-roles",
     responses(
         (status = 200, description = "Roles", body = AllianceMyRolesResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
     ),
 )]
 async fn my_roles(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> Ok<AllianceMyRolesResponse> {
@@ -289,7 +273,6 @@ async fn my_roles(CurrentUser(user): CurrentUser, State(state): State<AppState>)
     path = "/alliances/accessible",
     responses(
         (status = 200, description = "Alliances", body = Vec<AllianceResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
     ),
 )]
 async fn accessible(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> Ok<Vec<AllianceResponse>> {
@@ -302,7 +285,6 @@ async fn accessible(CurrentUser(user): CurrentUser, State(state): State<AppState
     path = "/alliances/{alliance_id}",
     responses(
         (status = 200, description = "Alliance", body = AllianceResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 404, description = "Unknown alliance", body = ErrorResponse),
     ),
 )]
@@ -321,10 +303,8 @@ async fn get_one(CurrentUser(user): CurrentUser, State(state): State<AppState>, 
     request_body = AllianceUpdateRequest,
     responses(
         (status = 200, description = "Alliance", body = AllianceResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below owner rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn update(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<AllianceUpdateRequest>) -> Ok<AllianceResponse> {
@@ -345,10 +325,8 @@ async fn any_alliance(state: &AppState, alliance_id: Uuid) -> ApiResult<()> {
     request_body = AllianceUpdateEloRequest,
     responses(
         (status = 200, description = "Alliance", body = AllianceResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn update_elo(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<AllianceUpdateEloRequest>) -> Ok<AllianceResponse> {
@@ -363,10 +341,8 @@ async fn update_elo(CurrentUser(user): CurrentUser, State(state): State<AppState
     request_body = AllianceUpdateTierRequest,
     responses(
         (status = 200, description = "Alliance", body = AllianceResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn update_tier(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<AllianceUpdateTierRequest>) -> Ok<AllianceResponse> {
@@ -383,11 +359,9 @@ async fn update_tier(CurrentUser(user): CurrentUser, State(state): State<AppStat
     responses(
         (status = 204, description = "Alliance deleted"),
         (status = 400, description = "Confirmation name does not match", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below owner rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
         (status = 409, description = "Other members remain", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn delete_one(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<AllianceDeleteRequest>) -> ApiResult<StatusCode> {
@@ -404,7 +378,6 @@ async fn delete_one(CurrentUser(user): CurrentUser, State(state): State<AppState
     responses(
         (status = 200, description = "Alliance", body = AllianceResponse),
         (status = 400, description = "Cannot remove the owner", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not allowed to remove this member", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or not a member", body = ErrorResponse),
     ),
@@ -422,11 +395,9 @@ async fn remove_member(CurrentUser(user): CurrentUser, State(state): State<AppSt
     responses(
         (status = 201, description = "Alliance", body = AllianceResponse),
         (status = 400, description = "Account is not a member", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below owner rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
         (status = 409, description = "Already an officer", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn add_officer(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<GameAccountIdRequest>) -> ApiResult<(StatusCode, Json<AllianceResponse>)> {
@@ -441,10 +412,8 @@ async fn add_officer(CurrentUser(user): CurrentUser, State(state): State<AppStat
     request_body = GameAccountIdRequest,
     responses(
         (status = 200, description = "Alliance", body = AllianceResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below owner rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn remove_officer(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<GameAccountIdRequest>) -> Ok<AllianceResponse> {
@@ -460,11 +429,9 @@ async fn remove_officer(CurrentUser(user): CurrentUser, State(state): State<AppS
     responses(
         (status = 201, description = "Alliance", body = AllianceResponse),
         (status = 400, description = "Account is not a member", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
         (status = 409, description = "Already a strategist or an officer", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn add_strategist(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<GameAccountIdRequest>) -> ApiResult<(StatusCode, Json<AllianceResponse>)> {
@@ -479,10 +446,8 @@ async fn add_strategist(CurrentUser(user): CurrentUser, State(state): State<AppS
     request_body = GameAccountIdRequest,
     responses(
         (status = 200, description = "Alliance", body = AllianceResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn remove_strategist(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<GameAccountIdRequest>) -> Ok<AllianceResponse> {
@@ -498,10 +463,8 @@ async fn remove_strategist(CurrentUser(user): CurrentUser, State(state): State<A
     request_body = GameAccountIdRequest,
     responses(
         (status = 200, description = "Alliance", body = AllianceResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not the owner, or target not an officer", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn transfer_ownership(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<GameAccountIdRequest>) -> Ok<AllianceResponse> {
@@ -518,11 +481,9 @@ async fn transfer_ownership(CurrentUser(user): CurrentUser, State(state): State<
     responses(
         (status = 200, description = "Alliance", body = AllianceResponse),
         (status = 400, description = "Group out of range", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
         (status = 409, description = "Battlegroup full", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn set_group(
@@ -541,7 +502,6 @@ async fn set_group(
     path = "/alliances/{alliance_id}/visitors",
     responses(
         (status = 200, description = "Visitors", body = Vec<AllianceVisitorResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
         (status = 404, description = "Unknown alliance", body = ErrorResponse),
     ),
@@ -556,7 +516,6 @@ async fn visitors(CurrentUser(user): CurrentUser, State(state): State<AppState>,
     path = "/alliances/{alliance_id}/visitors/me",
     responses(
         (status = 204, description = "Left"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not visiting", body = ErrorResponse),
         (status = 404, description = "Not visiting this alliance", body = ErrorResponse),
     ),
@@ -574,7 +533,6 @@ async fn leave_as_visitor(CurrentUser(user): CurrentUser, State(state): State<Ap
     path = "/alliances/{alliance_id}/visitors/{game_account_id}",
     responses(
         (status = 204, description = "Visitor removed"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
     ),
@@ -593,7 +551,6 @@ async fn kick_visitor(CurrentUser(user): CurrentUser, State(state): State<AppSta
     params(RosterFilters),
     responses(
         (status = 200, description = "Roster entries", body = Vec<AllianceRosterEntryResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
         (status = 404, description = "Unknown alliance", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),

@@ -55,7 +55,6 @@ fn message(text: &str) -> Json<MessageResponse> {
     params(UsersQuery),
     responses(
         (status = 200, description = "One page of users", body = UserAdminViewAllUsers),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
@@ -70,7 +69,6 @@ async fn users(_admin: AdminUser, State(state): State<AppState>, Query(query): Q
     responses(
         (status = 200, description = "Disabled", body = MessageResponse),
         (status = 400, description = "Unknown, deleted or protected target, or already in that state", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
@@ -85,7 +83,6 @@ async fn disable(_admin: AdminUser, State(state): State<AppState>, Path(id): Pat
     responses(
         (status = 200, description = "Enabled", body = MessageResponse),
         (status = 400, description = "Unknown, deleted or protected target, or already in that state", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
@@ -101,7 +98,6 @@ async fn enable(_admin: AdminUser, State(state): State<AppState>, Path(id): Path
     responses(
         (status = 200, description = "Deleted", body = MessageResponse),
         (status = 400, description = "Unknown, deleted or protected target, or already in that state", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
@@ -117,7 +113,6 @@ async fn delete_user(_admin: AdminUser, State(state): State<AppState>, Path(id):
     responses(
         (status = 200, description = "Promoted", body = MessageResponse),
         (status = 400, description = "Unknown, deleted or protected target, or already in that state", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not a super admin", body = ErrorResponse),
     ),
 )]
@@ -132,7 +127,6 @@ async fn promote(_admin: SuperAdminUser, State(state): State<AppState>, Path(id)
     responses(
         (status = 200, description = "Demoted", body = MessageResponse),
         (status = 400, description = "Unknown, deleted or super admin target, or not an admin", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not a super admin", body = ErrorResponse),
     ),
 )]
@@ -147,7 +141,6 @@ async fn demote(_admin: SuperAdminUser, State(state): State<AppState>, Path(id):
     path = "/admin/wars/force-snapshot",
     responses(
         (status = 200, description = "Counts", body = ForceSnapshotResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
@@ -161,7 +154,6 @@ async fn force_snapshot(_admin: AdminUser, State(state): State<AppState>) -> Api
     path = "/admin/wars/snapshot-stats",
     responses(
         (status = 200, description = "Per alliance", body = Vec<AllianceSnapshotStatResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
@@ -176,7 +168,6 @@ async fn snapshot_stats(_admin: AdminUser, State(state): State<AppState>) -> Api
     params(LoginStatsQuery),
     responses(
         (status = 200, description = "Login buckets", body = LoginStatsResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 422, description = "Invalid query or unknown time zone", body = ValidationErrorResponse),
     ),
@@ -191,7 +182,6 @@ async fn login_stats(_admin: AdminUser, State(state): State<AppState>, Query(que
     params(AuditQuery),
     responses(
         (status = 200, description = "One page of entries", body = PaginatedAuditEntries),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not a super admin", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
@@ -206,7 +196,6 @@ async fn audit_entries(_admin: SuperAdminUser, State(state): State<AppState>, Qu
     path = "/admin/audit-entries/filters",
     responses(
         (status = 200, description = "Filter values", body = AuditFiltersResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not a super admin", body = ErrorResponse),
     ),
 )]
@@ -221,7 +210,6 @@ async fn audit_filters(_admin: SuperAdminUser, State(state): State<AppState>) ->
     params(PurgeQuery),
     responses(
         (status = 200, description = "Count deleted", body = PurgeResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not a super admin", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
@@ -237,7 +225,6 @@ async fn purge(_admin: SuperAdminUser, State(state): State<AppState>, Query(quer
     params(StatsQuery),
     responses(
         (status = 200, description = "Vision stats", body = VisionStatsResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
@@ -252,7 +239,6 @@ async fn vision_stats(_admin: AdminUser, State(state): State<AppState>, Query(qu
     params(VisionUsersQuery),
     responses(
         (status = 200, description = "One page of users", body = PaginatedVisionUserStats),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
@@ -267,7 +253,6 @@ async fn vision_users(_admin: AdminUser, State(state): State<AppState>, Query(qu
     params(ImportsQuery),
     responses(
         (status = 200, description = "One page of imports", body = PaginatedVisionImports),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),

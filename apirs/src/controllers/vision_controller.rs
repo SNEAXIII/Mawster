@@ -125,7 +125,6 @@ async fn read_form(mut form: Multipart) -> ApiResult<(Uuid, Vec<UploadedFile>, b
     responses(
         (status = 201, description = "Import queued", body = VisionImportResponse),
         (status = 400, description = "No, too many, too large or unsupported screenshots", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not the caller's account", body = ErrorResponse),
         (status = 404, description = "Unknown account", body = ErrorResponse),
         (status = 409, description = "Another import awaits the caller on this account", body = ErrorResponse),
@@ -149,11 +148,9 @@ async fn create(CurrentUser(user): CurrentUser, State(state): State<AppState>, f
     responses(
         (status = 201, description = "Upload targets", body = VisionInitResponse),
         (status = 400, description = "No, too many, too large or unsupported screenshots", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not the caller's account", body = ErrorResponse),
         (status = 404, description = "Unknown account", body = ErrorResponse),
         (status = 409, description = "Another import awaits the caller on this account", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
         (status = 429, description = "Hourly screenshot quota exceeded", body = ErrorResponse),
         (status = 503, description = "Vision disabled", body = ErrorResponse),
     ),
@@ -174,7 +171,6 @@ async fn init(
     responses(
         (status = 200, description = "The job", body = VisionJobResponse),
         (status = 400, description = "Never uploaded, too large, or not the declared image type", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not the caller's import", body = ErrorResponse),
         (status = 404, description = "Unknown import or job", body = ErrorResponse),
         (status = 503, description = "Vision disabled, or the broker refused the job", body = ErrorResponse),
@@ -196,7 +192,6 @@ async fn commit_screen(
     path = "/vision/imports/{import_id}/commit",
     responses(
         (status = 200, description = "The import", body = VisionImportResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not the caller's import", body = ErrorResponse),
         (status = 404, description = "Unknown import", body = ErrorResponse),
         (status = 503, description = "Vision disabled, or the broker refused the jobs", body = ErrorResponse),
@@ -220,7 +215,6 @@ async fn commit(
     responses(
         (status = 200, description = "The open import", body = CurrentVisionImportResponse),
         (status = 204, description = "No open import"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not the caller's account", body = ErrorResponse),
         (status = 404, description = "Unknown account", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
@@ -238,7 +232,6 @@ async fn current(CurrentUser(user): CurrentUser, State(state): State<AppState>, 
     path = "/vision/imports/{import_id}",
     responses(
         (status = 200, description = "The import and its jobs", body = VisionImportDetailResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not the caller's import", body = ErrorResponse),
         (status = 404, description = "Unknown import", body = ErrorResponse),
         (status = 503, description = "Vision disabled", body = ErrorResponse),
@@ -260,7 +253,6 @@ async fn detail(
     path = "/vision/imports/{import_id}/predictions",
     responses(
         (status = 200, description = "Predictions", body = VisionPredictionsResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not the caller's import", body = ErrorResponse),
         (status = 404, description = "Unknown import", body = ErrorResponse),
         (status = 503, description = "Vision disabled", body = ErrorResponse),
@@ -283,10 +275,8 @@ async fn predictions(
     request_body = ConfirmRequest,
     responses(
         (status = 200, description = "Samples archived for the dataset", body = ConfirmResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not the caller's import", body = ErrorResponse),
         (status = 404, description = "Unknown import", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
         (status = 503, description = "Vision disabled", body = ErrorResponse),
     ),
 )]
@@ -313,7 +303,6 @@ struct ConfirmResponse {
     path = "/vision/imports/{import_id}",
     responses(
         (status = 204, description = "Import cancelled"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not the caller's import", body = ErrorResponse),
         (status = 404, description = "Unknown import", body = ErrorResponse),
         (status = 503, description = "Vision disabled", body = ErrorResponse),
@@ -332,7 +321,6 @@ async fn cancel(CurrentUser(user): CurrentUser, State(state): State<AppState>, P
     path = "/vision/jobs/{job_id}/retry",
     responses(
         (status = 202, description = "Queued again; the body is `null`"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not the caller's import", body = ErrorResponse),
         (status = 404, description = "Unknown job", body = ErrorResponse),
         (status = 409, description = "Job not failed", body = ErrorResponse),

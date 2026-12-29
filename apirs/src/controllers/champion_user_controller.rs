@@ -1,6 +1,6 @@
 //! `/champion-users/*`: rosters and upgrade requests.
 
-use crate::shared::openapi::{ErrorResponse, ValidationErrorResponse, Tagged};
+use crate::shared::openapi::{ErrorResponse, Tagged};
 use utoipa_axum::routes;
 use utoipa_axum::router::OpenApiRouter;
 use axum::Json;
@@ -68,10 +68,8 @@ async fn own_account_for_add(state: &AppState, id: Uuid, user_id: Uuid) -> ApiRe
     responses(
         (status = 201, description = "Roster entry", body = ChampionUserResponse),
         (status = 400, description = "Invalid rarity, signature or ascension", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not the caller's account", body = ErrorResponse),
         (status = 404, description = "Unknown account or champion", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn create(
@@ -101,10 +99,8 @@ async fn create(
     responses(
         (status = 201, description = "The entries written", body = Vec<ChampionUserDetailResponse>),
         (status = 400, description = "Invalid rarity, signature or ascension", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not the caller's account", body = ErrorResponse),
         (status = 404, description = "Unknown account or champion", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn bulk(
@@ -133,7 +129,6 @@ async fn viewable_account(state: &AppState, id: Uuid, user_id: Uuid, refusal: &s
     path = "/champion-users/by-account/{game_account_id}",
     responses(
         (status = 200, description = "Roster entries", body = Vec<ChampionUserDetailResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Roster not visible to the caller", body = ErrorResponse),
         (status = 404, description = "Unknown account", body = ErrorResponse),
     ),
@@ -154,10 +149,8 @@ async fn by_account(
     request_body = AttackPreferenceUpdateRequest,
     responses(
         (status = 200, description = "Updated entry", body = ChampionUserResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Entry not on one of the caller's accounts", body = ErrorResponse),
         (status = 404, description = "Unknown roster entry", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn set_attack_preference(
@@ -177,7 +170,6 @@ async fn set_attack_preference(
     params(("champion_user_id", description = "Roster entry id")),
     responses(
         (status = 200, description = "Roster entry", body = ChampionUserResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Entry not on one of the caller's accounts", body = ErrorResponse),
         (status = 404, description = "Unknown roster entry", body = ErrorResponse),
     ),
@@ -199,10 +191,8 @@ async fn get_one(
     responses(
         (status = 200, description = "Updated entry", body = ChampionUserResponse),
         (status = 400, description = "Invalid rarity or signature", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Entry not on one of the caller's accounts", body = ErrorResponse),
         (status = 404, description = "Unknown roster entry", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn update(
@@ -222,7 +212,6 @@ async fn update(
     params(("champion_user_id", description = "Roster entry id")),
     responses(
         (status = 204, description = "Entry removed"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Entry not on one of the caller's accounts", body = ErrorResponse),
         (status = 404, description = "Unknown roster entry", body = ErrorResponse),
     ),
@@ -245,7 +234,6 @@ async fn delete_one(
     responses(
         (status = 200, description = "Upgraded entry", body = ChampionUserResponse),
         (status = 400, description = "Already at maximum rank", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Entry not on one of the caller's accounts", body = ErrorResponse),
         (status = 404, description = "Unknown roster entry", body = ErrorResponse),
     ),
@@ -267,7 +255,6 @@ async fn upgrade(
     responses(
         (status = 200, description = "Ascended entry", body = ChampionUserResponse),
         (status = 400, description = "Not ascendable, or already at maximum", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Entry not on one of the caller's accounts", body = ErrorResponse),
         (status = 404, description = "Unknown roster entry", body = ErrorResponse),
     ),
@@ -289,11 +276,9 @@ async fn ascend(
     responses(
         (status = 201, description = "Upgrade request", body = UpgradeRequestResponse),
         (status = 400, description = "Invalid or lower rarity, or no game account", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an officer of the owner's alliance", body = ErrorResponse),
         (status = 404, description = "Unknown roster entry or account", body = ErrorResponse),
         (status = 409, description = "Same request already pending", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn create_upgrade(
@@ -310,7 +295,6 @@ async fn create_upgrade(
     path = "/champion-users/upgrade-requests/by-account/{game_account_id}",
     responses(
         (status = 200, description = "Pending upgrade requests", body = Vec<UpgradeRequestResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Roster not visible to the caller", body = ErrorResponse),
         (status = 404, description = "Unknown account", body = ErrorResponse),
     ),
@@ -330,7 +314,6 @@ async fn upgrades_by_account(
     path = "/champion-users/upgrade-requests/{request_id}",
     responses(
         (status = 204, description = "Request cancelled"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not an officer of the owner's alliance", body = ErrorResponse),
         (status = 404, description = "Unknown request", body = ErrorResponse),
     ),

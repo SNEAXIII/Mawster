@@ -92,7 +92,6 @@ async fn get_one(
         (status = 200, description = "Alias updated", body = MessageResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
         (status = 404, description = "Unknown champion", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn update_alias(
@@ -176,7 +175,6 @@ async fn toggle_prefight(
     responses(
         (status = 200, description = "Load summary", body = ChampionLoadResponse),
         (status = 403, description = "Not an admin", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn load(

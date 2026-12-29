@@ -87,7 +87,6 @@ type NodePath = Path<(Uuid, Uuid, i32, i32)>;
     request_body = WarCreateRequest,
     responses(
         (status = 201, description = "War", body = WarResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or banned champion, or caller not in it", body = ErrorResponse),
         (status = 409, description = "An active war already exists", body = ErrorResponse),
@@ -105,7 +104,6 @@ async fn create(CurrentUser(user): CurrentUser, State(state): State<AppState>, P
     path = "/alliances/{alliance_id}/wars",
     responses(
         (status = 200, description = "Wars", body = Vec<WarResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or war", body = ErrorResponse),
     ),
@@ -120,7 +118,6 @@ async fn list(CurrentUser(user): CurrentUser, State(state): State<AppState>, Pat
     path = "/alliances/{alliance_id}/wars/current",
     responses(
         (status = 200, description = "The active war", body = WarResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or no active war", body = ErrorResponse),
     ),
@@ -137,7 +134,6 @@ async fn current(CurrentUser(user): CurrentUser, State(state): State<AppState>, 
     request_body = WarCreateRequest,
     responses(
         (status = 200, description = "War", body = WarResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or war, or caller not in it", body = ErrorResponse),
         (status = 409, description = "War closed", body = ErrorResponse),
@@ -155,11 +151,9 @@ async fn update(CurrentUser(user): CurrentUser, State(state): State<AppState>, P
     request_body = WarOpponentDeathsRequest,
     responses(
         (status = 200, description = "War", body = WarResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or war, or caller not in it", body = ErrorResponse),
         (status = 409, description = "War closed", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn opponent_deaths(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, war_id)): Path<(Uuid, Uuid)>, Body(body): Body<WarOpponentDeathsRequest>) -> ApiResult<Json<WarResponse>> {
@@ -174,7 +168,6 @@ async fn opponent_deaths(CurrentUser(user): CurrentUser, State(state): State<App
     request_body = WarEndRequest,
     responses(
         (status = 200, description = "War", body = WarResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below officer rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or war, or caller not in it", body = ErrorResponse),
         (status = 409, description = "War already closed", body = ErrorResponse),
@@ -193,7 +186,6 @@ async fn end(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path
     params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3")),
     responses(
         (status = 200, description = "War defense", body = WarDefenseSummaryResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or war", body = ErrorResponse),
         (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
@@ -213,7 +205,6 @@ async fn defense(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(stat
     request_body = WarPlacementCreateRequest,
     responses(
         (status = 201, description = "Placement", body = WarPlacementResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, war or champion", body = ErrorResponse),
         (status = 409, description = "War closed or its season over", body = ErrorResponse),
@@ -233,7 +224,6 @@ async fn place(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(state)
     params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3"), ("node_number" = i32, Path)),
     responses(
         (status = 204, description = "Defender removed"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown war, or no defender on this node", body = ErrorResponse),
         (status = 409, description = "War closed or its season over", body = ErrorResponse),
@@ -255,7 +245,6 @@ async fn remove_defender(CurrentUser(user): CurrentUser, WarDep(war): WarDep, St
     params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3")),
     responses(
         (status = 200, description = "Count removed", body = WarClearBgResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or war, or caller not in it", body = ErrorResponse),
         (status = 409, description = "War closed or its season over", body = ErrorResponse),
@@ -275,7 +264,6 @@ async fn clear_bg(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(sta
     params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3")),
     responses(
         (status = 200, description = "Count cleared", body = WarClearAttackersResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or war, or caller not in it", body = ErrorResponse),
         (status = 409, description = "War closed or its season over", body = ErrorResponse),
@@ -295,7 +283,6 @@ async fn clear_attackers(CurrentUser(user): CurrentUser, WarDep(war): WarDep, St
     request_body = WarBgReadyRequest,
     responses(
         (status = 200, description = "Readiness", body = WarBgReadyResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or war, or caller not in it", body = ErrorResponse),
         (status = 409, description = "War closed", body = ErrorResponse),
@@ -315,7 +302,6 @@ async fn ready(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(state)
     params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3"), AvailableAttackersQuery),
     responses(
         (status = 200, description = "Attackers", body = Vec<AvailableAttackerResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or war", body = ErrorResponse),
         (status = 422, description = "Invalid query or battlegroup", body = ValidationErrorResponse),
@@ -334,7 +320,6 @@ async fn available_attackers(CurrentUser(user): CurrentUser, WarDep(war): WarDep
     params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3"), AvailablePrefightQuery),
     responses(
         (status = 200, description = "Pre-fight attackers", body = Vec<AvailablePrefightAttackerResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or war", body = ErrorResponse),
         (status = 422, description = "Invalid query or battlegroup", body = ValidationErrorResponse),
@@ -364,7 +349,6 @@ async fn guard_strategist_can_edit(state: &AppState, war: &War, alliance_id: Uui
     request_body = WarAttackerAssignRequest,
     responses(
         (status = 200, description = "Placement", body = WarPlacementResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, war or node", body = ErrorResponse),
         (status = 409, description = "Fight locked, banned, on defense, lanes or quota exceeded", body = ErrorResponse),
@@ -383,7 +367,6 @@ async fn assign_attacker(CurrentUser(user): CurrentUser, WarDep(war): WarDep, St
     params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3"), ("node_number" = i32, Path)),
     responses(
         (status = 200, description = "Placement", body = WarPlacementResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
         (status = 404, description = "Unknown war, node, or no attacker", body = ErrorResponse),
         (status = 409, description = "Fight locked or completed", body = ErrorResponse),
@@ -404,7 +387,6 @@ async fn remove_attacker(CurrentUser(user): CurrentUser, WarDep(war): WarDep, St
     responses(
         (status = 200, description = "Placement", body = WarPlacementResponse),
         (status = 400, description = "No attacker on this node", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, war or node", body = ErrorResponse),
         (status = 409, description = "Fight locked", body = ErrorResponse),
@@ -425,7 +407,6 @@ async fn update_ko(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(st
     responses(
         (status = 200, description = "Placement", body = WarPlacementResponse),
         (status = 400, description = "No assistor on this node", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, war or node", body = ErrorResponse),
         (status = 409, description = "Fight locked", body = ErrorResponse),
@@ -446,11 +427,9 @@ async fn update_assist_ko(CurrentUser(user): CurrentUser, WarDep(war): WarDep, S
     responses(
         (status = 200, description = "Placement", body = WarPlacementResponse),
         (status = 400, description = "No attacker on this node", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, war or node", body = ErrorResponse),
         (status = 409, description = "Fight locked", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn update_boosts(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(state): State<AppState>, Path((alliance_id, _war_id, bg, node)): NodePath, Body(body): Body<WarBoostUpdateRequest>) -> ApiResult<Json<WarPlacementResponse>> {
@@ -465,7 +444,6 @@ async fn update_boosts(CurrentUser(user): CurrentUser, WarDep(war): WarDep, Stat
     params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3"), ("node_number" = i32, Path)),
     responses(
         (status = 200, description = "Placement", body = WarPlacementResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, war or node", body = ErrorResponse),
         (status = 409, description = "Fight marked as not done", body = ErrorResponse),
@@ -484,7 +462,6 @@ async fn toggle_completed(CurrentUser(user): CurrentUser, WarDep(war): WarDep, S
     params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3"), ("node_number" = i32, Path)),
     responses(
         (status = 200, description = "Placement", body = WarPlacementResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank, or map locked", body = ErrorResponse),
         (status = 404, description = "Unknown war or node", body = ErrorResponse),
         (status = 409, description = "Fight marked as planning error", body = ErrorResponse),
@@ -503,7 +480,6 @@ async fn toggle_not_done(CurrentUser(user): CurrentUser, WarDep(war): WarDep, St
     params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3"), ("node_number" = i32, Path)),
     responses(
         (status = 200, description = "Placement", body = WarPlacementResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Member below strategist rank, or map locked", body = ErrorResponse),
         (status = 404, description = "Unknown war or node", body = ErrorResponse),
         (status = 409, description = "Fight marked as not done", body = ErrorResponse),
@@ -523,7 +499,6 @@ async fn toggle_planning_error(CurrentUser(user): CurrentUser, WarDep(war): WarD
     request_body = WarAttackerAssignRequest,
     responses(
         (status = 200, description = "Placement", body = WarPlacementResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, war or node", body = ErrorResponse),
         (status = 409, description = "Same player as the attacker, or fight locked", body = ErrorResponse),
@@ -542,7 +517,6 @@ async fn assign_assist(CurrentUser(user): CurrentUser, WarDep(war): WarDep, Stat
     params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3"), ("node_number" = i32, Path)),
     responses(
         (status = 200, description = "Placement", body = WarPlacementResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
         (status = 404, description = "Unknown war or node, or no assist", body = ErrorResponse),
         (status = 409, description = "Fight locked", body = ErrorResponse),
@@ -560,7 +534,6 @@ async fn remove_assist(CurrentUser(user): CurrentUser, WarDep(war): WarDep, Stat
     params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3")),
     responses(
         (status = 200, description = "Synergy providers", body = Vec<WarSynergyResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or war", body = ErrorResponse),
         (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
@@ -580,7 +553,6 @@ async fn synergies(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(st
     request_body = WarSynergyCreateRequest,
     responses(
         (status = 201, description = "Synergy provider", body = WarSynergyResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Not the caller's champion, or map locked", body = ErrorResponse),
         (status = 404, description = "Unknown war or champion", body = ErrorResponse),
         (status = 409, description = "Same champion as the target, or already a provider", body = ErrorResponse),
@@ -599,7 +571,6 @@ async fn add_synergy(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(
     params(("battlegroup", description = "1 to 3")),
     responses(
         (status = 204, description = "Removed"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
         (status = 404, description = "Unknown synergy", body = ErrorResponse),
     ),
@@ -617,7 +588,6 @@ async fn remove_synergy(CurrentUser(user): CurrentUser, WarDep(war): WarDep, Sta
     params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3")),
     responses(
         (status = 200, description = "Pre-fight entries", body = Vec<WarPrefightResponse>),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or war", body = ErrorResponse),
         (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
@@ -637,7 +607,6 @@ async fn prefights(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(st
     request_body = WarPrefightCreateRequest,
     responses(
         (status = 201, description = "Pre-fight entry", body = WarPrefightResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
         (status = 404, description = "Unknown war, champion or account", body = ErrorResponse),
         (status = 409, description = "Already assigned on this node, or a recorded copy is free", body = ErrorResponse),
@@ -656,7 +625,6 @@ async fn add_prefight(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State
     params(("battlegroup", description = "1 to 3")),
     responses(
         (status = 204, description = "Removed"),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
         (status = 404, description = "Unknown pre-fight entry", body = ErrorResponse),
     ),

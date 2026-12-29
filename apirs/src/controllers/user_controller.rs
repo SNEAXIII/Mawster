@@ -33,7 +33,6 @@ pub fn router() -> OpenApiRouter<AppState> {
     request_body = RenameRequest,
     responses(
         (status = 200, description = "Renamed: the updated profile", body = UserProfile),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 409, description = "Login already taken", body = ErrorResponse),
         (status = 422, description = "Login does not pass validation", body = ErrorResponse),
     ),
@@ -55,7 +54,6 @@ async fn patch_me(
     responses(
         (status = 204, description = "Account deleted"),
         (status = 400, description = "Account already deleted", body = ErrorResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
     ),
 )]
 async fn delete_user(

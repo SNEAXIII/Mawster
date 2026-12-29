@@ -26,7 +26,6 @@ pub fn router() -> OpenApiRouter<AppState> {
     params(DashboardQuery),
     responses(
         (status = 200, description = "Dashboard", body = PlayerDashboardResponse),
-        (status = 401, description = "Missing, invalid or expired token", body = ErrorResponse),
         (status = 404, description = "Unknown account, or not the caller's", body = ErrorResponse),
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),

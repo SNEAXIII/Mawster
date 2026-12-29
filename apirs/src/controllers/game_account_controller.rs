@@ -15,7 +15,7 @@ use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::{access_service, game_account_service};
 use crate::shared::error::{self, ApiResult, forbidden};
 use crate::shared::extract::{self, Path};
-use crate::shared::openapi::{ErrorResponse, ValidationErrorResponse, Tagged};
+use crate::shared::openapi::{ErrorResponse, Tagged};
 use crate::state::AppState;
 
 const TAG: &str = "Game accounts";
@@ -37,7 +37,6 @@ pub fn router() -> OpenApiRouter<AppState> {
     responses(
         (status = 201, description = "Account created", body = GameAccountResponse),
         (status = 400, description = "Account limit reached", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn create(
@@ -103,7 +102,6 @@ async fn get_one(
         (status = 200, description = "Updated account", body = GameAccountResponse),
         (status = 403, description = "Not the caller's account", body = ErrorResponse),
         (status = 404, description = "Unknown account", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn update(
@@ -194,7 +192,6 @@ async fn get_masteries(
         (status = 200, description = "Masteries after the upsert", body = Vec<GameAccountMasteryResponse>),
         (status = 403, description = "Not the caller's account", body = ErrorResponse),
         (status = 404, description = "Unknown account or mastery", body = ErrorResponse),
-        (status = 422, description = "Invalid body", body = ValidationErrorResponse),
     ),
 )]
 async fn put_masteries(
