@@ -13,6 +13,7 @@ from src.Messages.alliance_messages import (
     ALLIANCE_NAME_CONFIRMATION_MISMATCH,
     ALLIANCE_NOT_EMPTY,
     ALLIANCE_NOT_FOUND,
+    CANNOT_CLEAR_OWN_DEFENSE,
     CANNOT_REMOVE_OWNER,
     GAME_ACCOUNT_ALREADY_IN_ALLIANCE,
     GAME_ACCOUNT_ALREADY_OFFICER,
@@ -381,9 +382,10 @@ class AllianceService:
         alliance: Alliance,
         current_user_id: uuid.UUID,
         target_game_account_id: uuid.UUID,
+        clear_defense: bool = False,
     ) -> None:
         """Check that the current user can remove the target member.
-        - Anyone can remove their own game account (leave the alliance).
+        - Anyone can remove their own game account (leave the alliance), but never clear it.
         - The owner can remove anyone (except themselves, handled elsewhere).
         - An officer can remove regular members but NOT other officers."""
         user_account_ids = await cls._get_user_account_ids(session, current_user_id)
@@ -392,6 +394,8 @@ class AllianceService:
         # whatever their rank. The owner case is rejected by remove_member
         # (CANNOT_REMOVE_OWNER) — they must transfer ownership first.
         if target_game_account_id in user_account_ids:
+            if clear_defense:
+                raise HTTPException(status.HTTP_403_FORBIDDEN, CANNOT_CLEAR_OWN_DEFENSE)
             return
 
         # Owner can remove anyone
@@ -629,6 +633,7 @@ class AllianceService:
         session: SessionDep,
         alliance_id: uuid.UUID,
         game_account_id: uuid.UUID,
+        clear_defense: bool = False,
     ) -> Alliance:
         """Remove a member from the alliance. Cannot remove the owner."""
         alliance = await cls._require_alliance_with_relations(session, alliance_id)
@@ -640,8 +645,11 @@ class AllianceService:
         await cls._delete_rank_row(session, AllianceOfficer, alliance_id, game_account_id)
         await cls._delete_rank_row(session, AllianceStrategist, alliance_id, game_account_id)
 
-        # Their champions stay on the plans; only the player leaves them.
-        await DefensePlanService.release_member(session, alliance_id, game_account_id)
+        # By default their champions stay on the plans; only the player leaves them.
+        if clear_defense:
+            await DefensePlanService.clear_member(session, alliance_id, game_account_id)
+        else:
+            await DefensePlanService.release_member(session, alliance_id, game_account_id)
         # Same for the rank-ups the alliance was waiting on: the roster is out of
         # reach, and once out of the alliance nobody can even cancel those rows.
         await UpgradeRequestService.cancel_pending_for_member(session, game_account_id)

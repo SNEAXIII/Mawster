@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { type ReactNode, useState, useEffect } from 'react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,6 +35,7 @@ type TextConfirmationDialogProps = Readonly<{
   isLoading?: boolean
   /** Error message to display below the input */
   error?: string
+  children?: ReactNode
 }>
 
 export function TextConfirmationDialog({
@@ -51,6 +52,7 @@ export function TextConfirmationDialog({
   variant = 'destructive',
   isLoading = false,
   error,
+  children,
 }: TextConfirmationDialogProps) {
   const { t } = useI18n()
   const [inputValue, setInputValue] = useState('')
@@ -75,6 +77,7 @@ export function TextConfirmationDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
+          {children}
           <div className='mt-3 space-y-2'>
             {inputLabel && <Label className='text-sm text-gray-600'>{inputLabel}</Label>}
             <Input
