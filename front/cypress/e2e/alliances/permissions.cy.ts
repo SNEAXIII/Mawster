@@ -82,4 +82,34 @@ describe('Alliances – Permissions', () => {
       },
     );
   });
+
+  it('officer can exclude a plain member but not another officer', () => {
+    const ownerToken = 'perm-peer-owner';
+    const officerToken = 'perm-peer-officer';
+    const peerToken = 'perm-peer-peer';
+    const plainToken = 'perm-peer-plain';
+
+    cy.apiBatchSetup([
+      {
+        discord_token: ownerToken,
+        game_pseudo: 'PeerOwner',
+        create_alliance: { name: 'PeerAlliance', tag: 'PEER' },
+      },
+      { discord_token: officerToken, game_pseudo: 'PeerViewer', join_alliance_token: ownerToken },
+      { discord_token: peerToken, game_pseudo: 'PeerOfficer', join_alliance_token: ownerToken },
+      { discord_token: plainToken, game_pseudo: 'PeerPlain', join_alliance_token: ownerToken },
+    ]).then((users) => {
+      const owner = users[ownerToken];
+      cy.apiAddOfficer(owner.access_token, owner.alliance_id!, users[officerToken].account_id!);
+      cy.apiAddOfficer(owner.access_token, owner.alliance_id!, users[peerToken].account_id!);
+      cy.apiLogin(users[officerToken].user_id, 'alliances');
+
+      // The plain member first: its entry proves the officer's rights are loaded.
+      cy.getByCy('member-actions-PeerPlain').click();
+      cy.getByCy('exclude-member-PeerPlain').should('be.visible');
+
+      cy.getByCy('member-row-PeerOfficer').should('exist');
+      cy.getByCy('member-actions-PeerOfficer').should('not.exist');
+    });
+  });
 });

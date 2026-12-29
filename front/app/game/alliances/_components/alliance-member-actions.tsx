@@ -90,7 +90,8 @@ export function AllianceMemberActions({
     userCanManage && !member.is_owner && !member.is_officer && !member.is_strategist
   const canDemoteStrategist = userCanManage && !member.is_owner && member.is_strategist
   const canLeave = !member.is_owner && memberIsMine
-  const canExclude = !member.is_owner && !memberIsMine && userCanManage
+  const canExclude =
+    !member.is_owner && !memberIsMine && userCanManage && (userIsOwner || !member.is_officer)
   const canTransferOwner = userIsOwner && member.is_officer && !member.is_owner
 
   if (
