@@ -3,6 +3,18 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.14.0](https://github.com/SNEAXIII/Mawster/compare/v3.13.0...v3.14.0) (2026-12-29)
+
+
+### Added
+
+* option to clear a kicked member's defense ([1b770ee](https://github.com/SNEAXIII/Mawster/commit/1b770ee596fe959b0232d4cbb706a7027f8cf39a))
+
+
+### Fixed
+
+* show the saga champions in the compact roster grid ([8ad658d](https://github.com/SNEAXIII/Mawster/commit/8ad658d9e37c88589d339e7e1745db262bae4df0))
+
 ## [3.13.0](https://github.com/SNEAXIII/Mawster/compare/v3.12.0...v3.13.0) (2026-12-27)
 
 
