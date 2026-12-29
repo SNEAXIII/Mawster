@@ -16,4 +16,5 @@ is only meaningful against fights at the same Tier.
 A correction of a closed War's Attacker re-freezes these two values, see
 `0017-a-closed-wars-map-stays-correctable.md`.
 
-Fight Records are frozen history, not an evidence base.
+Fight Records are frozen history, and they now feed the attacker suggestions. Those count
+KOs only: neither the Tier nor the ranks weigh in, they are only displayed.

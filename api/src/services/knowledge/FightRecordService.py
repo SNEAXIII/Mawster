@@ -208,8 +208,8 @@ class FightRecordService:
         return []
 
     @classmethod
-    # Refactor candidate, the worst in the codebase: 27 complexity, 27 branches, 84
-    # statements. Filter building and result shaping are two jobs in one function.
+    # Refactor candidate, the worst in the codebase: filter building and result shaping
+    # are two jobs in one function.
     async def get_fight_records(  # noqa: C901, PLR0912
         cls,
         session: SessionDep,
@@ -226,6 +226,8 @@ class FightRecordService:
         battlegroup: int | None = None,
         game_account_pseudo: str | None = None,
         planning_error_only: bool | None = None,
+        assisted: bool | None = None,
+        exclude_war_id: uuid.UUID | None = None,
         page: int = 1,
         size: int = 20,
         sort_by: FightRecordSortField = FightRecordSortField.CREATED_AT,
@@ -253,6 +255,11 @@ class FightRecordService:
                 reg_conds.append(WarDefensePlacement.battlegroup == battlegroup)
             if planning_error_only is not None:
                 reg_conds.append(WarDefensePlacement.is_planning_error == planning_error_only)
+            if assisted is not None:
+                assistor = col(WarDefensePlacement.assist_champion_user_id)
+                reg_conds.append(assistor.isnot(None) if assisted else assistor.is_(None))
+            if exclude_war_id:
+                reg_conds.append(War.id != exclude_war_id)
             if game_account_pseudo is not None:
                 reg_conds.append(col(GameAccount.game_pseudo).ilike(f"%{game_account_pseudo}%"))
             if alliance_id:
@@ -312,8 +319,8 @@ class FightRecordService:
             )
             sub_queries.append(reg_sub)
 
-        # Imported records have no game account and no tier, so those filters can never match them.
-        if include_imp and game_account_pseudo is None and tier is None:
+        # Imported records have no game account, tier or assistor: those filters never match them.
+        if include_imp and game_account_pseudo is None and tier is None and not assisted:
             imp_conds = [col(WarFightRecordImport.alliance_id).in_(accessible_alliance_ids)]
             if champion_id:
                 imp_conds.append(WarFightRecordImport.champion_id == champion_id)

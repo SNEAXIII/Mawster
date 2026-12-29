@@ -3,6 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends
 
 from src.controllers.alliance.war.war_deps import WarDep
+from src.dto.alliance.war.dto_attacker_suggestion import SuggestedAttackersResponse
 from src.dto.alliance.war.dto_war import (
     AvailableAttackerResponse,
     AvailablePrefightAttackerResponse,
@@ -12,6 +13,7 @@ from src.dto.alliance.war.dto_war import (
     WarPlacementResponse,
 )
 from src.services.alliance.AllianceService import AllianceService
+from src.services.alliance.war.AttackerSuggestionService import AttackerSuggestionService
 from src.services.alliance.war.ClosedWarPolicy import ClosedWarPolicy
 from src.services.alliance.war.WarService import WarService
 from src.services.auth.AuthService import AuthService
@@ -74,6 +76,27 @@ async def get_available_prefight_attackers(
     await AllianceService.require_visitor(session, alliance_id, current_user.id)
     return await WarService.get_available_prefight_attackers(
         session, alliance_id, battlegroup, war, include_defense, node_number
+    )
+
+
+@war_attacker_controller.get(
+    "/{war_id}/bg/{battlegroup}/node/{node_number}/suggested-attackers",
+    response_model=SuggestedAttackersResponse,
+)
+async def get_suggested_attackers(
+    alliance_id: uuid.UUID,
+    war_id: uuid.UUID,
+    battlegroup: BattlegroupPath,
+    node_number: int,
+    session: SessionDep,
+    current_user: CurrentUser,
+    war: WarDep,
+    all_nodes: bool = False,
+):
+    """Champions the alliance already sent against this node's defender, best success rate first."""
+    await AllianceService.require_visitor(session, alliance_id, current_user.id)
+    return await AttackerSuggestionService.get_suggested_attackers(
+        session, war, battlegroup, node_number, all_nodes
     )
 
 

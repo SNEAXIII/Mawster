@@ -1,6 +1,7 @@
 import uuid
 from collections import defaultdict
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from fastapi import HTTPException
 from sqlalchemy import Integer, case, cast, func, or_
@@ -23,6 +24,7 @@ from src.dto.alliance.war.dto_war import (
     WarResponse,
     WarSynergyResponse,
 )
+from src.enums.AttackerUnavailableReason import AttackerUnavailableReason
 from src.enums.FightStatus import FightStatus
 from src.enums.SeasonFormat import SeasonFormat
 from src.enums.UnrecordedReason import UnrecordedReason
@@ -136,6 +138,16 @@ def _group_nodes(rows) -> dict[uuid.UUID, set[int]]:
     for account_id, node in rows:
         nodes[account_id].add(node)
     return nodes
+
+
+@dataclass(frozen=True)
+class AttackerAvailability:
+    """One Roster Entry of a Battlegroup, with why it cannot attack (None when it can)."""
+
+    game_account: GameAccount
+    champion_user: ChampionUser
+    is_on_defense: bool
+    reason: AttackerUnavailableReason | None
 
 
 class WarService:
@@ -948,25 +960,9 @@ class WarService:
         return len(others) + 1 <= max_fights
 
     @classmethod
-    def _attack_fits(
-        cls,
-        fmt: SeasonFormat,
-        attacked: dict[uuid.UUID, set[int]],
-        account_id: uuid.UUID,
-        node: int,
-    ) -> bool:
-        """Same checks as assign_attacker, against the account's other attack nodes."""
-        others = attacked.get(account_id, set()) - {node}
-        if not cls._fights_fit(others, for_format(fmt).max_fights_per_member):
-            return False
-        return fmt is not SeasonFormat.REGULAR or cls._regular_lanes_compatible(others | {node})
-
-    @classmethod
-    def _prefight_fits(cls, fmt: SeasonFormat, provider_nodes: set[int], node: int) -> bool:
-        """Same lane check as add_prefight_attacker, on the provider's attack, prefight and assist nodes."""
-        return fmt is not SeasonFormat.REGULAR or cls._regular_lanes_compatible(
-            provider_nodes | {node}
-        )
+    def _lane_fits(cls, fmt: SeasonFormat, nodes: set[int], node: int) -> bool:
+        """Regular format only: the node shares a lane with the account's other nodes."""
+        return fmt is not SeasonFormat.REGULAR or cls._regular_lanes_compatible(nodes | {node})
 
     @classmethod
     async def _assert_can_attack(
@@ -1058,7 +1054,7 @@ class WarService:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, node_exceeds_map(node_count))
 
     @classmethod
-    async def get_available_attackers(
+    async def get_attacker_availability(
         cls,
         session: SessionDep,
         alliance_id: uuid.UUID,
@@ -1068,9 +1064,10 @@ class WarService:
         node_number: int | None = None,
         include_defense: bool = False,
         assist_node_number: int | None = None,
-    ) -> list[AvailableAttackerResponse]:
+    ) -> list[AttackerAvailability]:
+        """Every Roster Entry of the Battlegroup, each with its first unavailable reason."""
         fmt = await cls._war_format(session, war)
-        max_attackers = for_format(fmt).max_attackers_per_member
+        params = for_format(fmt)
         stmt = (
             select(GameAccount)
             .where(
@@ -1093,49 +1090,84 @@ class WarService:
         providing = (
             await cls._provider_nodes_by_account(session, war.id, battlegroup) if assisting else {}
         )
-        saga = await SagaService.resolve_current(session)
-        result: list[AvailableAttackerResponse] = []
+        result: list[AttackerAvailability] = []
         for game_account in members:
             used = taken.get(game_account.id, set())
-            full = len(used) >= max_attackers
-            if scoped and not cls._attack_fits(fmt, attacked, game_account.id, node_number):
-                continue
-            if assisting and not cls._prefight_fits(
-                fmt, providing.get(game_account.id, set()), assist_node_number
-            ):
-                continue
+            full = len(used) >= params.max_attackers_per_member
+            attack_nodes = attacked.get(game_account.id, set())
+            lane_blocked = (scoped and not cls._lane_fits(fmt, attack_nodes, node_number)) or (
+                assisting
+                and not cls._lane_fits(
+                    fmt, providing.get(game_account.id, set()), assist_node_number
+                )
+            )
+            fights_blocked = scoped and not cls._fights_fit(
+                attack_nodes - {node_number}, params.max_fights_per_member
+            )
             for cu in game_account.roster:
                 is_on_defense = cu.id in on_defense
-                if (
-                    (is_on_defense and not include_defense)
-                    or cu.champion_id in banned
-                    or (
-                        full
-                        and cu.id not in used
-                        and not (is_on_defense and cu.champion_id in used)
-                    )
-                ):
-                    continue
-                att, dfn = saga.get(cu.champion_id, NO_SAGA)
-                result.append(
-                    AvailableAttackerResponse(
-                        champion_user_id=cu.id,
-                        game_account_id=game_account.id,
-                        game_pseudo=game_account.game_pseudo,
-                        champion_id=cu.champion_id,
-                        champion_name=cu.champion.name,
-                        champion_alias=cu.champion.alias,
-                        champion_class=cu.champion.champion_class,
-                        image_url=cu.champion.image_url,
-                        rarity=cu.rarity,
-                        ascension=cu.ascension,
-                        signature=cu.signature,
-                        attack_preference=cu.attack_preference,
-                        is_saga_attacker=att,
-                        is_saga_defender=dfn,
-                        is_on_defense=is_on_defense,
-                    )
+                reason = None
+                if cu.champion_id in banned:
+                    reason = AttackerUnavailableReason.BANNED
+                elif is_on_defense and not include_defense:
+                    reason = AttackerUnavailableReason.ON_DEFENSE
+                elif lane_blocked:
+                    reason = AttackerUnavailableReason.LANE
+                elif fights_blocked:
+                    reason = AttackerUnavailableReason.MAX_FIGHTS
+                elif full and cu.id not in used and not (is_on_defense and cu.champion_id in used):
+                    reason = AttackerUnavailableReason.TEAM_FULL
+                result.append(AttackerAvailability(game_account, cu, is_on_defense, reason))
+        return result
+
+    @classmethod
+    async def get_available_attackers(
+        cls,
+        session: SessionDep,
+        alliance_id: uuid.UUID,
+        battlegroup: int,
+        attacker_id: uuid.UUID | None = None,
+        war: War | None = None,
+        node_number: int | None = None,
+        include_defense: bool = False,
+        assist_node_number: int | None = None,
+    ) -> list[AvailableAttackerResponse]:
+        entries = await cls.get_attacker_availability(
+            session,
+            alliance_id,
+            battlegroup,
+            attacker_id,
+            war,
+            node_number,
+            include_defense,
+            assist_node_number,
+        )
+        saga = await SagaService.resolve_current(session)
+        result: list[AvailableAttackerResponse] = []
+        for entry in entries:
+            if entry.reason is not None:
+                continue
+            game_account, cu = entry.game_account, entry.champion_user
+            att, dfn = saga.get(cu.champion_id, NO_SAGA)
+            result.append(
+                AvailableAttackerResponse(
+                    champion_user_id=cu.id,
+                    game_account_id=game_account.id,
+                    game_pseudo=game_account.game_pseudo,
+                    champion_id=cu.champion_id,
+                    champion_name=cu.champion.name,
+                    champion_alias=cu.champion.alias,
+                    champion_class=cu.champion.champion_class,
+                    image_url=cu.champion.image_url,
+                    rarity=cu.rarity,
+                    ascension=cu.ascension,
+                    signature=cu.signature,
+                    attack_preference=cu.attack_preference,
+                    is_saga_attacker=att,
+                    is_saga_defender=dfn,
+                    is_on_defense=entry.is_on_defense,
                 )
+            )
         return result
 
     @classmethod
@@ -1184,7 +1216,7 @@ class WarService:
         saga = await SagaService.resolve_current(session)
         result: list[AvailablePrefightAttackerResponse] = []
         for cu, ga, champ in best.values():
-            if scoped and not cls._prefight_fits(fmt, providing.get(ga.id, set()), node_number):
+            if scoped and not cls._lane_fits(fmt, providing.get(ga.id, set()), node_number):
                 continue
             att, dfn = saga.get(cu.champion_id, NO_SAGA)
             result.append(
