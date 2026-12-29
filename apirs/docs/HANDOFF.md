@@ -53,39 +53,19 @@ The 8 failures are the untestable / deliberate cases listed in `PARITY.md` (monk
 
 ## How the port is written
 
-- One `services/<domain>_service.rs` + `controllers/<domain>_controller.rs`, merged in
-  `controllers/mod.rs::ported()`. Controllers stay thin: no SQL, no business rule.
-- Layers: controller → service (rules, transactions, 4xx) → `repositories/<domain>_repository.rs`
-  (every SQL statement, nothing else). Repository functions take `impl PgExecutor<'_>` (or
-  `&mut PgConnection` for multi-statement work) so a service can pass `pool` or `&mut *transaction`.
-  Rows a repository reads live in `models/`, query and wire types in `dto/`: no repository imports
-  a service. Services keep their public signatures and delegate.
-- Each handler has a `#[utoipa::path]`; `routes!(handler)` mounts it from that path. Audited admin
-  routes: `routes!(h).map(|r| audit::<Dto<T>|NoBody>(a, r))`. `const TAG` + `.tagged(TAG)` per
-  controller; bearer security is global, public routes add `security(())`.
-- Responses are typed structs (`Serialize + ToSchema`) named after `api/`'s DTOs, never `json!`.
-  An extractor written `X(_)` breaks utoipa: bind a name (`_user: CurrentUser`).
-- SQL is compile-time checked: `query_as!` into a flat named struct (one per row shape, next to
-  its query; never a tuple), `query!` + map only for composed rows (nested structs, fields filled
-  later). `AS "x!"` where Postgres cannot prove non-null (count, EXISTS, UNION), `AS "x?"` for
-  outer-join columns. After any query change, `make prepare` and commit `.sqlx/`.
-- Runtime SQL is left only where the statement is assembled at runtime: `QueryBuilder` filters,
-  a chosen sort column or scope, the statistics CTEs, the dev table wipe.
-- Transactions: only a public service function (one use case) opens one. Everything it calls while
-  the transaction is open takes `&mut PgConnection` (`&mut *transaction`), never the pool: a pool call runs
-  on another connection, outside the transaction (not atomic, blind to its writes, two connections
-  held per request). External effects (S3, RabbitMQ) go after `commit`.
+Rules for layers, SQL, transactions, OpenAPI and names: `../CLAUDE.md`. What is specific to this code:
+
+- `controllers/mod.rs::ported()` merges the controllers. Audited admin routes:
+  `routes!(h).map(|r| audit::<Dto<T>|NoBody>(a, r))`; `AdminUser` / `SuperAdminUser` fill the audit slot.
+- Runtime SQL left: `QueryBuilder` filters, a chosen sort column or scope, the statistics CTEs, the
+  dev table wipe (point 4).
 - Extractors from `shared::extract`: `Path`, `Query` (serde_html_form, `py_bool`), `Json`,
   `ValidList`, `battlegroup()` / `node_number()` range checks, `sanitize_text`, `py_datetime`.
 - Errors: `shared::error` helpers (`not_found`, `forbidden`, `conflict`, `bad_request`,
   `http_error`, `war_service::unprocessable`) render `{"message": ...}` like `api/main.py`.
-- Auth extractor first in each handler (FastAPI resolves it before path/body validation).
-  `AdminUser` / `SuperAdminUser` fill the audit slot; wrap admin routes with
-  `champion_controller::audit::<Dto<T>|NoBody>`.
 - Alliance ranks: `access_service::{guard_rank, guard_rank_account, guard_visitor,
   guard_member, is_visitor, rank_refusal}` (403 for members/visitors, 404 for outsiders).
 - Enums: `enums::game` (`db_enum!`: DB label = Python name, wire = Python value).
-- Python lists without ORDER BY are read in heap order (`ORDER BY ctid`).
 
 ## Open decisions (2026-12-24)
 
@@ -137,14 +117,7 @@ Discussed, not started. Reasoning in `FICHES.md` (fiches 15-18).
    (`prefight_id`), and unused segments must be bound (`_war_id`). A struct matches by name: move
    the multi-segment routes to the `IntoParams` structs of point 8. Until then, name each variable
    after its URL segment.
-10. **No one-letter names** (done, rule for new code): `State(state)`, `CurrentUser(user)`,
-    `Body(body)`, `Query(query)`. Only short closures (`|e| ...`) keep them.
-    Nor `tx` for a database transaction, it reads like a channel's sender: `transaction`.
-11. **Function names must say what they do** (done, rule for new code): `guard_` for "is the caller
-    allowed?" (403/404), `assert_` for "is the action valid?" (409/422), `find_` returns an `Option`,
-    `get_` the value or a 404.
-12. **Do not rename modules on import** (done, rule for new code): no `self as attack`, `as service`
-    or `as repo`; call `war_attack_service::remove_prefight(...)` by its real name.
+10. to 12. Naming and import rules: done, now in `../CLAUDE.md`.
 13. **Alliance access as extractors** (decided): the right a route needs shows in its signature, like
     `AdminUser`. One type per level (`AllianceVisitor`, `AllianceMember`, `AllianceStrategist`...) in
     `extractors/`, wrapping `CurrentUser` and returning the user; never take both, the user would be
@@ -164,6 +137,29 @@ Discussed, not started. Reasoning in `FICHES.md` (fiches 15-18).
     - The map size still depends on the season format: `assert_node_on_map` stays in the service.
     - Keep the 422 and its `errors: {battlegroup: ...}` key: `Path` reports every failure under `path`.
     - Ids (`AllianceId`, `WarId`...) could follow; not decided, it reaches every query.
+16. **Read the war format once per request** (to do): `war_format` runs a query on every call for a
+    running war, and the checks each call it themselves. `assign_attacker` reads it three times (itself,
+    `assert_can_attack`, `assert_quota`). Load it at the top of the service, then pass `SeasonFormat` down.
+    - No cache: the query is tiny, and a stale format would apply the previous season's rules.
+    - `suggested-attackers` starts that way, as `AttackerSuggestionService.py` does.
+17. **Split the flat response structs** (to do): `WarPlacementResponse` (`war_service.rs`) lists 47 fields
+    that are really a few objects: coords, champion, note, fight state, attacker, assistor.
+    - First, same JSON: one struct per group under `#[serde(flatten)]`, each built by its own `From`.
+      Never flatten an `Option<Struct>`: `None` drops the keys instead of sending `null`.
+    - After phase 1, nested JSON: `attacker` and `assistor` as `Option<FighterResponse>`, one struct for
+      both. It changes the contract, so the front, Cypress and the pytest suite move with it.
+18. **Hunt duplication, function by function** (to do): go through every service and repository. Known so far:
+    - Service functions that only forward to the repository: `war_service::placement_by_node`,
+      `roster_service::find`. Remove them, callers use the repository.
+    - `war_repository::placement_by_node` returns an `Option`: rename it `find_placement`.
+      `war_service::get_placement` stays, it carries the 404.
+    - Same row loaded twice in one request: `placement_dtos` and `progress` each `load` the war for the
+      defense page. Load it once and pass `&War`, like the format in point 16.
+19. **Access errors documented by the extractor** (to do, with point 13): each `Alliance*` type gets a
+    `utoipa::IntoResponses` enum for its 403 and 404, listed in `responses(...)` instead of the copied lines.
+    - A status appears once per route: a type giving a 404 excludes a second one with another text.
+    - utoipa does not register the schemas of such a type: declare `ErrorResponse` on `ApiDoc`.
+    - The 401 and the "Invalid body" 422 are already added by `document_extractor_errors`.
 
 ## Harness changes on this branch (api/tests)
 
