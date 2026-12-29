@@ -7,7 +7,10 @@ from sqlmodel import col, select
 
 from main import app
 from src.enums.SeasonFormat import SeasonFormat
-from src.Messages.alliance_messages import CANNOT_CLEAR_OWN_DEFENSE
+from src.Messages.alliance_messages import (
+    CANNOT_CLEAR_OWN_DEFENSE,
+    OFFICER_CANNOT_REMOVE_OFFICER,
+)
 from src.models.alliance.DefensePlan import DefensePlan, DefensePlanNode
 from src.models.Base import utcnow
 from src.models.champion.RequestedUpgrade import RequestedUpgrade
@@ -398,6 +401,34 @@ class TestRemoveMemberClearsDefense:
         body = (await execute_get_request(plan_route, headers=HEADERS_USER1)).json()
         assert [n["node_number"] for n in body["nodes"]] == [1]
         assert (body["is_active"], body["state"]) == (True, "validated")
+
+    @pytest.mark.asyncio
+    async def test_officer_cannot_clear_another_officer(self, session):
+        await _setup_2_users()
+        alliance, _owner = await push_alliance_with_owner(user_id=USER_ID)
+        officer = await push_member(alliance, user_id=USER2_ID, game_pseudo=GAME_PSEUDO_2)
+        await push_officer(alliance, officer)
+        u3 = get_generic_user(login="user3", email=USER3_EMAIL)
+        u3.id = uuid.uuid4()
+        u3.discord_id = "discord_789"
+        await load_objects([u3])
+        target = await push_member(alliance, user_id=u3.id, game_pseudo=GAME_PSEUDO_3)
+        await push_officer(alliance, target)
+        target_node = await _push_placement(alliance, target, 1, "Wolverine")
+
+        response = await execute_delete_request(
+            f"{ENDPOINT}/{alliance.id}/members/{target.id}?clear_defense=true",
+            headers=HEADERS_USER2,
+        )
+        assert response.status_code == 403
+        assert response.json()["message"] == OFFICER_CANNOT_REMOVE_OFFICER
+        alliance_of_target = (
+            await session.exec(select(GameAccount.alliance_id).where(GameAccount.id == target.id))
+        ).one()
+        assert alliance_of_target == alliance.id
+        assert await _node_players(session, alliance.id) == {
+            target_node.id: target_node.champion_user_id,
+        }
 
     @pytest.mark.asyncio
     async def test_member_leaving_cannot_clear_own_defense(self, session):
