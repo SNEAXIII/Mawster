@@ -1484,6 +1484,7 @@ const fr: Translations = {
       loadRoster: 'Une erreur est survenue lors du chargement de votre roster',
       addError: 'Une erreur est survenue lors de la mise à jour du champion',
       deleteError: 'Une erreur est survenue lors de la suppression du champion',
+      deleteUsedInWar: 'Utilisé dans une guerre en cours ou passée : suppression impossible',
       upgradeError: "Une erreur est survenue lors de l'amélioration du champion",
     },
     attackPreference: {

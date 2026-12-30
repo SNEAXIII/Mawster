@@ -1,13 +1,14 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { FiArrowUp, FiEdit2, FiStar, FiTrash2, FiX } from 'react-icons/fi'
+import { FiArrowUp, FiEdit2, FiStar, FiX } from 'react-icons/fi'
 import { useI18n } from '@/app/i18n'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import ChampionPortrait from '@/components/champion-portrait'
 import AscensionRequestButton from '@/components/ascension-request-button'
 import AttackPreferencePicker from '@/components/attack-preference-picker'
+import RosterDeleteAction from './roster-delete-action'
 import {
   type AttackPreference,
   type RosterEntry,
@@ -130,8 +131,12 @@ export default function RosterChampionDialog({
         </div>
         <div className='flex flex-wrap gap-2'>
           {onEdit && action('champion-edit', () => onEdit(entry), <FiEdit2 />, t.common.edit)}
-          {onDelete &&
-            action('champion-delete', () => onDelete(entry), <FiTrash2 />, t.common.delete)}
+          {onDelete && (
+            <RosterDeleteAction
+              usedInWar={entry.is_used_in_war}
+              onDelete={closeThen(() => onDelete(entry))}
+            />
+          )}
         </div>
       </DialogContent>
     </Dialog>

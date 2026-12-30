@@ -1468,6 +1468,7 @@ const en = {
       loadRoster: 'An error occurred while loading your roster',
       addError: 'An error occurred while updating the champion',
       deleteError: 'An error occurred while removing the champion',
+      deleteUsedInWar: 'Used in a current or past war: this champion cannot be deleted',
       upgradeError: 'An error occurred while upgrading the champion',
     },
     attackPreference: {

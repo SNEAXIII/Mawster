@@ -1,9 +1,10 @@
 import re
 import uuid
+from collections.abc import Sequence
 
 from fastapi import HTTPException
 from sqlalchemy.orm import selectinload
-from sqlmodel import col, func, select
+from sqlmodel import col, func, select, union
 from starlette import status
 
 from src.enums.AttackPreference import AttackPreference
@@ -12,6 +13,7 @@ from src.game_types import MAX_ASCENSION
 from src.Messages.champion_user_messages import (
     CHAMPION_CANNOT_BE_ASCENDED,
     CHAMPION_NOT_FOUND,
+    CHAMPION_USED_IN_WAR,
     GAME_ACCOUNT_NOT_FOUND,
     champion_already_max_ascension,
     champion_already_max_rank,
@@ -23,11 +25,23 @@ from src.Messages.champion_user_messages import (
 from src.models.champion.Champion import Champion
 from src.models.champion.ChampionUser import ChampionUser
 from src.models.user.GameAccount import GameAccount
+from src.models.war.WarDefensePlacement import WarDefensePlacement
+from src.models.war.WarPrefightAttacker import WarPrefightAttacker
+from src.models.war.WarSynergyAttacker import WarSynergyAttacker
 from src.services.alliance.defense.DefensePlanService import DefensePlanService
 from src.services.alliance.UpgradeRequestService import UpgradeRequestService
 from src.utils.db import SessionDep
 
 VALID_RARITIES = {r.value for r in ChampionRarity}
+
+# Every war column pointing at a roster entry: a new one must be listed here.
+_WAR_REFERENCES = (
+    WarDefensePlacement.attacker_champion_user_id,
+    WarDefensePlacement.assist_champion_user_id,
+    WarPrefightAttacker.champion_user_id,
+    WarSynergyAttacker.champion_user_id,
+    WarSynergyAttacker.target_champion_user_id,
+)
 
 _RARITY_RE = re.compile(r"^(\d+)r(\d+)$")
 
@@ -253,8 +267,24 @@ class ChampionUserService:
         await UpgradeRequestService.auto_complete_for_champion_user(session, champion_user)
         return champion_user
 
+    @staticmethod
+    async def ids_used_in_war(
+        session: SessionDep, champion_user_ids: Sequence[uuid.UUID]
+    ) -> set[uuid.UUID]:
+        """Which of these roster entries a war, running or ended, still refers to."""
+        if not champion_user_ids:
+            return set()
+        used = union(
+            *(select(ref).where(col(ref).in_(champion_user_ids)) for ref in _WAR_REFERENCES)
+        )
+        rows = await session.exec(select(ChampionUser.id).where(col(ChampionUser.id).in_(used)))
+        return set(rows.all())
+
     @classmethod
     async def delete_champion_user(cls, session: SessionDep, champion_user: ChampionUser) -> None:
+        """Delete a roster entry. Raises 409 if a war refers to it: its history needs the entry."""
+        if await cls.ids_used_in_war(session, [champion_user.id]):
+            raise HTTPException(status.HTTP_409_CONFLICT, CHAMPION_USED_IN_WAR)
         await DefensePlanService.release_champion_users(session, [champion_user.id])
         await session.delete(champion_user)
         await session.commit()

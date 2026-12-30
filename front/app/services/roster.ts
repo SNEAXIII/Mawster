@@ -75,6 +75,7 @@ export interface RosterEntry {
   has_prefight: boolean
   is_saga_attacker: boolean
   is_saga_defender: boolean
+  is_used_in_war: boolean
 }
 
 export interface BulkChampionEntry {

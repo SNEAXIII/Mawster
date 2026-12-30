@@ -39,4 +39,6 @@ class ChampionUser(UUIDBase, ChampionFk, GameAccountFk, table=True):
     # Relations
     game_account: "GameAccount" = Relationship(back_populates="roster")
     champion: "Champion" = Relationship(back_populates="instances")
-    upgrade_requests: list["RequestedUpgrade"] = Relationship(back_populates="champion_user")
+    upgrade_requests: list["RequestedUpgrade"] = Relationship(
+        back_populates="champion_user", cascade_delete=True
+    )

@@ -39,5 +39,6 @@ export const ROSTER_ENTRIES: RosterEntry[] = CHAMPIONS.slice(0, 4).map((champion
   has_prefight: false,
   is_saga_attacker: i === 0,
   is_saga_defender: false,
+  is_used_in_war: false,
   ...ROSTER_SHAPES[i],
 }))

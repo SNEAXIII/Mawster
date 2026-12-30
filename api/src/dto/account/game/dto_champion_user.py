@@ -53,6 +53,7 @@ class ChampionUserDetailResponse(ChampionUserResponse, ChampionIdentity, SagaRol
 
     is_ascendable: bool = False
     alias: str | None = None
+    is_used_in_war: bool = False
 
     @model_validator(mode="before")
     @classmethod
