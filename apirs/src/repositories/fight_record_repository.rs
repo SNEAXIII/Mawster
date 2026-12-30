@@ -219,7 +219,7 @@ pub struct TeamRow {
 pub async fn team_prefights(executor: impl PgExecutor<'_>, war_ids: &[Uuid]) -> sqlx::Result<Vec<TeamRow>> {
     sqlx::query_as!(
         TeamRow,
-        r#"SELECT x.war_id, x.battlegroup, x.id AS key, x.target_node_number AS node, c.id AS champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars, cu.ascension, (cu.id IS NULL) AS "unrecorded!" FROM war_prefight_attacker x JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid"#,
+        r#"SELECT x.war_id, x.battlegroup, x.id AS key, x.target_node_number AS node, c.id AS champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars AS "stars?", cu.ascension AS "ascension?", (cu.id IS NULL) AS "unrecorded!" FROM war_prefight_attacker x JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid"#,
         war_ids
     ).fetch_all(executor).await
 }
@@ -227,7 +227,7 @@ pub async fn team_prefights(executor: impl PgExecutor<'_>, war_ids: &[Uuid]) -> 
 pub async fn team_synergies(executor: impl PgExecutor<'_>, war_ids: &[Uuid]) -> sqlx::Result<Vec<TeamRow>> {
     sqlx::query_as!(
         TeamRow,
-        r#"SELECT x.war_id, x.battlegroup, x.target_champion_user_id AS key, NULL::int AS node, c.id AS champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars, cu.ascension, (cu.id IS NULL) AS "unrecorded!" FROM war_synergy_attacker x JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid"#,
+        r#"SELECT x.war_id, x.battlegroup, x.target_champion_user_id AS key, NULL::int AS node, c.id AS champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars AS "stars?", cu.ascension AS "ascension?", (cu.id IS NULL) AS "unrecorded!" FROM war_synergy_attacker x JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid"#,
         war_ids
     ).fetch_all(executor).await
 }

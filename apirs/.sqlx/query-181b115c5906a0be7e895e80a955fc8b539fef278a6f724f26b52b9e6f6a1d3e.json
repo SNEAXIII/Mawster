@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT x.war_id, x.battlegroup, x.target_champion_user_id AS key, NULL::int AS node, c.id AS champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars, cu.ascension, (cu.id IS NULL) AS \"unrecorded!\" FROM war_synergy_attacker x JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid",
+  "query": "SELECT x.war_id, x.battlegroup, x.target_champion_user_id AS key, NULL::int AS node, c.id AS champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars AS \"stars?\", cu.ascension AS \"ascension?\", (cu.id IS NULL) AS \"unrecorded!\" FROM war_synergy_attacker x JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid",
   "describe": {
     "columns": [
       {
@@ -88,7 +88,7 @@
       },
       {
         "ordinal": 8,
-        "name": "stars",
+        "name": "stars?",
         "type_info": "Int4",
         "origin": {
           "Table": {
@@ -99,7 +99,7 @@
       },
       {
         "ordinal": 9,
-        "name": "ascension",
+        "name": "ascension?",
         "type_info": "Int4",
         "origin": {
           "Table": {
@@ -134,5 +134,5 @@
       null
     ]
   },
-  "hash": "24ee6939b293d439b2ba3d97dedd032ea56b3a3ff05f2a3f9f1052fe169ca187"
+  "hash": "181b115c5906a0be7e895e80a955fc8b539fef278a6f724f26b52b9e6f6a1d3e"
 }
