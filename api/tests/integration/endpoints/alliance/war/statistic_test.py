@@ -879,6 +879,173 @@ class TestAssistStatistics:
         assert response.json() == []
 
 
+class TestPlayerStatsColumns:
+    """The columns and boundaries of the season table, one player row at a time."""
+
+    @staticmethod
+    async def _rows(data) -> dict:
+        response = await execute_get_request(f"{STATS_URL}/{data['alliance'].id}", USER_HEADERS)
+        assert response.status_code == 200
+        return {row["game_pseudo"]: row for row in response.json()}
+
+    @pytest.mark.anyio
+    async def test_attacks_and_assists_of_one_player_add_up_without_mixing(self):
+        data = await _setup_with_assist()
+        await _add_placement(
+            data["war"].id, data["cu"].id, data["champ"].id, node_number=50, ko_count=1
+        )
+        # The member attacks a miniboss, the owner assists.
+        await _add_assisted_placement(
+            data["war"].id,
+            data["assistor_cu"].id,
+            data["cu"].id,
+            data["champ"].id,
+            node_number=40,
+            assist_ko_count=2,
+        )
+
+        rows = await self._rows(data)
+
+        expected_owner = {
+            "total_kos": 3,
+            "total_fights": 2.0,
+            "total_fights_weighted": 1.5,
+            "total_assists": 1,
+            "total_times_helped": 0,
+            "total_miniboss": 0,
+            "total_boss": 1,
+            "ratio": -50.0,
+            "wars_participated": 1,
+            "avg_fights_per_war": 2.0,
+            "avg_boss_miniboss_per_war": 1.0,
+        }
+        expected_member = {
+            "total_kos": 0,
+            "total_fights": 1.0,
+            "total_fights_weighted": 0.5,
+            "total_assists": 0,
+            "total_times_helped": 1,
+            "total_miniboss": 1,
+            "total_boss": 0,
+            "ratio": 100.0,
+            "wars_participated": 1,
+            "avg_fights_per_war": 1.0,
+            "avg_boss_miniboss_per_war": 1.0,
+        }
+        owner = rows[data["owner"].game_pseudo]
+        member = rows[data["member_acc"].game_pseudo]
+        assert {key: owner[key] for key in expected_owner} == expected_owner
+        assert {key: member[key] for key in expected_member} == expected_member
+
+    @pytest.mark.anyio
+    async def test_averages_are_per_war(self):
+        data = await _setup_with_active_season()
+        second_war = War(
+            id=uuid.uuid4(),
+            alliance_id=data["alliance"].id,
+            opponent_name="Second",
+            created_by_id=data["owner"].id,
+            season_id=data["season"].id,
+            status=WarStatus.ENDED,
+        )
+        await load_objects([second_war])
+        await _add_placement(data["war"].id, data["cu"].id, data["champ"].id, node_number=10)
+        await _add_placement(data["war"].id, data["cu"].id, data["champ"].id, node_number=11)
+        await _add_placement(second_war.id, data["cu"].id, data["champ"].id, node_number=50)
+
+        row = (await self._rows(data))[data["owner"].game_pseudo]
+
+        assert row["wars_participated"] == 2
+        assert row["avg_fights_per_war"] == 1.5
+        assert row["avg_boss_miniboss_per_war"] == 0.5
+
+    @pytest.mark.anyio
+    async def test_former_member_stays_listed_and_flagged(self):
+        data = await _setup_with_assist()
+        await _add_assisted_placement(
+            data["war"].id, data["cu"].id, data["assistor_cu"].id, data["champ"].id, node_number=10
+        )
+        data["member_acc"].alliance_id = None
+        await load_objects([data["member_acc"]])
+
+        rows = await self._rows(data)
+
+        assert rows[data["owner"].game_pseudo]["is_current_member"] is True
+        assert rows[data["member_acc"].game_pseudo]["is_current_member"] is False
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("fight_status", [FightStatus.PENDING, FightStatus.NOT_DONE])
+    async def test_attacker_planning_error_only_counts_the_war(self, fight_status):
+        data = await _setup_with_active_season()
+        placement = await _add_placement(
+            data["war"].id,
+            data["cu"].id,
+            data["champ"].id,
+            node_number=50,
+            ko_count=2,
+            fight_status=fight_status,
+        )
+        placement.is_planning_error = True
+        await load_objects([placement])
+
+        row = (await self._rows(data))[data["owner"].game_pseudo]
+
+        assert row["wars_participated"] == 1
+        assert (row["total_kos"], row["total_fights"], row["total_fights_weighted"]) == (
+            0,
+            0.0,
+            0.0,
+        )
+        assert (row["total_boss"], row["total_not_fought"]) == (0, 0)
+        assert row["ratio"] == 100.0
+
+    @pytest.mark.anyio
+    async def test_assist_on_a_planning_error_still_counts_as_an_assist(self):
+        data = await _setup_with_assist()
+        placement = await _add_assisted_placement(
+            data["war"].id, data["cu"].id, data["assistor_cu"].id, data["champ"].id, node_number=10
+        )
+        placement.is_planning_error = True
+        await load_objects([placement])
+
+        rows = await self._rows(data)
+
+        assistor = rows[data["member_acc"].game_pseudo]
+        assert assistor["total_assists"] == 1
+        assert (assistor["total_fights"], assistor["total_fights_weighted"]) == (0.0, 0.5)
+        assert rows[data["owner"].game_pseudo]["total_times_helped"] == 0
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        ("node_number", "miniboss", "boss"),
+        [(36, 0, 0), (37, 1, 0), (49, 1, 0), (50, 0, 1)],
+    )
+    async def test_miniboss_and_boss_node_boundaries(self, node_number, miniboss, boss):
+        data = await _setup_with_active_season()
+        await _add_placement(
+            data["war"].id, data["cu"].id, data["champ"].id, node_number=node_number
+        )
+
+        row = (await self._rows(data))[data["owner"].game_pseudo]
+
+        assert (row["total_miniboss"], row["total_boss"]) == (miniboss, boss)
+
+    @pytest.mark.anyio
+    async def test_not_done_boss_is_not_a_boss_fight(self):
+        data = await _setup_with_active_season()
+        await _add_placement(
+            data["war"].id,
+            data["cu"].id,
+            data["champ"].id,
+            node_number=50,
+            fight_status=FightStatus.NOT_DONE,
+        )
+
+        row = (await self._rows(data))[data["owner"].game_pseudo]
+
+        assert (row["total_boss"], row["total_not_fought"]) == (0, 1)
+
+
 class TestAssistChampionUsage:
     @staticmethod
     async def _assisted_fight(data, ko_count=1, assist_ko_count=2):
