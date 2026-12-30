@@ -15,6 +15,7 @@ import {
   restoreGameAccount,
   updateGameAccount,
 } from '@/app/services/game'
+import { statusOf } from '@/app/services/utils'
 
 interface GameAccountsContextValue {
   accounts: GameAccount[]
@@ -30,8 +31,6 @@ interface GameAccountsContextValue {
 }
 
 const GameAccountsContext = createContext<GameAccountsContextValue | null>(null)
-
-const statusOf = (err: unknown) => (err as Error & { status?: number }).status
 
 /** The user's game accounts, shared by every page that lists or edits them. */
 export function GameAccountsProvider({ children }: Readonly<{ children: React.ReactNode }>) {

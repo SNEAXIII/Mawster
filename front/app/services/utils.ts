@@ -16,6 +16,8 @@ async function throwOnError(response: Response, fallback: string): Promise<void>
   throw err
 }
 
+export const statusOf = (err: unknown) => (err as Error & { status?: number }).status
+
 /** JSON request through the backend proxy; `path` is what follows `/api/back`. */
 export async function api<T>(path: string, fallback: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`${PROXY}${path}`, { headers: jsonHeaders, ...init })

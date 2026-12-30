@@ -1,4 +1,4 @@
-import { setupUser, setupRosterUser } from '../../support/e2e';
+import { setupActiveDefense, setupAttackerScenario, setupUser, setupRosterUser } from '../../support/e2e';
 
 describe('Roster – Basic', () => {
   beforeEach(() => {
@@ -124,6 +124,39 @@ describe('Roster – Basic', () => {
       cy.getByCy('champion-delete').click();
       cy.get('[role="alertdialog"]').should('be.visible').contains('button', 'Delete').click();
       cy.contains('HulkDel removed from roster').should('be.visible');
+    });
+  });
+
+  it('disables delete for a champion on the active defense', () => {
+    setupActiveDefense('roster-del-def').then(({ ownerData }) => {
+      cy.apiLogin(ownerData.user_id, 'roster');
+      cy.getByCy('champion-card-Blade').click();
+      cy.getByCy('champion-delete').should('be.disabled');
+      cy.getByCy('champion-delete-blocked').should('contain', 'active defense');
+    });
+  });
+
+  it('keeps delete available for a champion on a draft defense plan', () => {
+    setupActiveDefense('roster-del-draft', { activate: false }).then(({ ownerData }) => {
+      cy.apiLogin(ownerData.user_id, 'roster');
+      cy.getByCy('champion-card-Blade').click();
+      cy.getByCy('champion-delete').should('not.be.disabled');
+      cy.getByCy('champion-delete-blocked').should('not.exist');
+    });
+  });
+
+  it('disables delete for a champion used in a war', () => {
+    setupAttackerScenario('roster-del-war').then(({ adminToken, memberData, allianceId, memberAccId, warId }) => {
+      cy.apiLoadChampion(adminToken, 'HulkWar', 'Science').then((champs) => {
+        cy.apiAddChampionToRoster(memberData.access_token, memberAccId, champs[0].id, '7r3').then((cu) => {
+          cy.apiAssignWarAttacker(memberData.access_token, allianceId, warId, 1, 10, cu.id);
+
+          cy.apiLogin(memberData.user_id, 'roster');
+          cy.getByCy('champion-card-HulkWar').click();
+          cy.getByCy('champion-delete').should('be.disabled');
+          cy.getByCy('champion-delete-blocked').should('contain', 'war');
+        });
+      });
     });
   });
 });

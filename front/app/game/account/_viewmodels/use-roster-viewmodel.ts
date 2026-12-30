@@ -19,6 +19,7 @@ import {
   setAttackPreference,
   ascendChampion,
 } from '@/app/services/roster'
+import { statusOf } from '@/app/services/utils'
 import {
   getMasteries,
   saveMasteries,
@@ -176,7 +177,10 @@ export function useRosterViewModel() {
       setRoster(await getRoster(selectedAccountId))
       toast.success(t.roster.removeSuccess.replace('{name}', name))
     } catch (e: unknown) {
-      const msg = (e as Error).message || t.roster.errors.deleteError
+      const msg =
+        statusOf(e) === 409
+          ? t.roster.errors.deleteConflict
+          : (e as Error).message || t.roster.errors.deleteError
       toast.error(msg)
       setError(msg)
     } finally {

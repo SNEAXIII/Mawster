@@ -3,14 +3,27 @@
 import uuid
 
 import pytest
+from sqlmodel import select
 
 from main import app
 from src.enums.AttackPreference import AttackPreference
 from src.enums.Roles import Roles
+from src.enums.WarStatus import WarStatus
 from src.game_types import MAX_ASCENSION
 from src.models.alliance.AllianceVisitor import AllianceVisitor
+from src.models.Base import utcnow
 from src.models.champion.ChampionUser import ChampionUser
+from src.models.champion.RequestedUpgrade import RequestedUpgrade
+from src.models.war.War import War
+from src.models.war.WarDefensePlacement import WarDefensePlacement
+from src.models.war.WarPrefightAttacker import WarPrefightAttacker
+from src.models.war.WarSynergyAttacker import WarSynergyAttacker
 from src.utils.db import get_session
+from tests.integration.endpoints.setup.defense_setup import (
+    push_plan,
+    push_plan_node,
+    setup_defense_bg,
+)
 from tests.integration.endpoints.setup.game_setup import (
     push_alliance_with_owner,
     push_champion,
@@ -46,6 +59,34 @@ CHAMPION_USERS_ROUTE = "/champion-users"
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _war_reference(
+    role: str,
+    war: War,
+    account_id: uuid.UUID,
+    champion_id: uuid.UUID,
+    used_id: uuid.UUID,
+    other_id: uuid.UUID,
+) -> WarDefensePlacement | WarPrefightAttacker | WarSynergyAttacker:
+    """The war row that makes `used_id` play `role`."""
+    common = {"war_id": war.id, "battlegroup": 1, "champion_id": champion_id}
+    if role in ("attacker", "assistor"):
+        column = "attacker" if role == "attacker" else "assist"
+        return WarDefensePlacement(
+            **common, node_number=1, stars=7, rank=3, **{f"{column}_champion_user_id": used_id}
+        )
+    if role == "prefight":
+        return WarPrefightAttacker(
+            **common, game_account_id=account_id, target_node_number=1, champion_user_id=used_id
+        )
+    carrier, target = (used_id, other_id) if role == "synergy_carrier" else (other_id, used_id)
+    return WarSynergyAttacker(
+        **common,
+        game_account_id=account_id,
+        champion_user_id=carrier,
+        target_champion_user_id=target,
+    )
 
 
 async def _push_champion_user(
@@ -585,6 +626,7 @@ class TestBulkAddChampions:
                 "is_ascendable",
                 "is_saga_defender",
                 "is_saga_attacker",
+                "deletion_blocker",
             }
 
     @pytest.mark.asyncio
@@ -896,6 +938,88 @@ class TestDeleteChampionUser:
             f"{CHAMPION_USERS_ROUTE}/{entry.id}", headers=HEADERS
         )
         assert response.status_code == 204
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("done", [False, True], ids=["pending", "done"])
+    async def test_delete_drops_upgrade_requests(self, session, done):
+        await push_one_user()
+        acc = await push_game_account(user_id=USER_ID, game_pseudo=GAME_PSEUDO)
+        champ = await push_champion()
+        entry = await _push_champion_user(acc.id, champ.id, "7r3")
+        await load_objects(
+            [
+                RequestedUpgrade(
+                    champion_user_id=entry.id,
+                    requester_game_account_id=acc.id,
+                    requested_stars=7,
+                    requested_rank=3,
+                    done_at=utcnow() if done else None,
+                )
+            ]
+        )
+
+        response = await execute_delete_request(
+            f"{CHAMPION_USERS_ROUTE}/{entry.id}", headers=HEADERS
+        )
+        assert response.status_code == 204
+        assert (await session.exec(select(RequestedUpgrade))).all() == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("war_status", list(WarStatus))
+    @pytest.mark.parametrize(
+        "role", ["attacker", "assistor", "prefight", "synergy_carrier", "synergy_target"]
+    )
+    async def test_delete_used_in_war_409(self, role, war_status):
+        """Only the copy a war refers to is locked: the other star level stays deletable."""
+        await push_one_user()
+        alliance, acc = await push_alliance_with_owner(user_id=USER_ID, game_pseudo=GAME_PSEUDO)
+        champ = await push_champion()
+        used = await _push_champion_user(acc.id, champ.id, "7r5")
+        free = await _push_champion_user(acc.id, champ.id, "6r4")
+        war = War(
+            id=uuid.uuid4(),
+            alliance_id=alliance.id,
+            opponent_name="Enemy",
+            created_by_id=acc.id,
+            status=war_status,
+        )
+        await load_objects([war])
+        await load_objects([_war_reference(role, war, acc.id, champ.id, used.id, free.id)])
+        # A synergy names two entries, so it locks both.
+        locked = {str(used.id), str(free.id)} if role.startswith("synergy") else {str(used.id)}
+
+        roster = await execute_get_request(
+            f"{CHAMPION_USERS_ROUTE}/by-account/{acc.id}", headers=HEADERS
+        )
+        assert {e["id"] for e in roster.json() if e["deletion_blocker"] == "war"} == locked
+
+        response = await execute_delete_request(
+            f"{CHAMPION_USERS_ROUTE}/{used.id}", headers=HEADERS
+        )
+        assert response.status_code == 409
+        if str(free.id) not in locked:
+            other = await execute_delete_request(
+                f"{CHAMPION_USERS_ROUTE}/{free.id}", headers=HEADERS
+            )
+            assert other.status_code == 204
+
+    @pytest.mark.asyncio
+    async def test_war_outranks_active_defense(self):
+        bg = await setup_defense_bg()
+        plan = await push_plan(bg.alliance.id, active=True)
+        await push_plan_node(plan, 1, bg.owner_spider)
+        war = War(alliance_id=bg.alliance.id, opponent_name="Enemy", created_by_id=bg.owner.id)
+        await load_objects([war])
+        entry_id = bg.owner_spider.id
+        await load_objects(
+            [_war_reference("attacker", war, bg.owner.id, bg.spider.id, entry_id, entry_id)]
+        )
+
+        roster = await execute_get_request(
+            f"{CHAMPION_USERS_ROUTE}/by-account/{bg.owner.id}", headers=HEADERS
+        )
+        blockers = {e["id"]: e["deletion_blocker"] for e in roster.json()}
+        assert blockers == {str(entry_id): "war", str(bg.owner_wolverine.id): None}
 
     @pytest.mark.asyncio
     async def test_delete_not_found_404(self):

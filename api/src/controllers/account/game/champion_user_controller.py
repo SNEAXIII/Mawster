@@ -43,6 +43,19 @@ async def _get_own_champion_user(
     return champion_user
 
 
+async def _to_detail_responses(
+    session: SessionDep, entries: list[ChampionUser]
+) -> list[ChampionUserDetailResponse]:
+    saga = await SagaService.resolve_current(session)
+    blockers = await ChampionUserService.deletion_blockers(session, [e.id for e in entries])
+    responses = [ChampionUserDetailResponse.model_validate(e) for e in entries]
+    for dto, e in zip(responses, entries, strict=False):
+        att, dfn = saga.get(e.champion_id, (False, False))
+        dto.is_saga_attacker, dto.is_saga_defender = att, dfn
+        dto.deletion_blocker = blockers.get(e.id)
+    return responses
+
+
 @champion_user_controller.post(
     "", response_model=ChampionUserResponse, status_code=status.HTTP_201_CREATED
 )
@@ -102,12 +115,7 @@ async def bulk_add_champions(
     entries = await ChampionUserService.bulk_add_champions(
         session=session, game_account_id=body.game_account_id, champions=champions_data
     )
-    saga = await SagaService.resolve_current(session)
-    responses = [ChampionUserDetailResponse.model_validate(e) for e in entries]
-    for dto, e in zip(responses, entries, strict=False):
-        att, dfn = saga.get(e.champion_id, (False, False))
-        dto.is_saga_attacker, dto.is_saga_defender = att, dfn
-    return responses
+    return await _to_detail_responses(session, entries)
 
 
 @champion_user_controller.get(
@@ -130,12 +138,7 @@ async def get_roster_by_game_account(
             detail="You can only view your own roster or rosters of alliance members",
         )
     entries = await ChampionUserService.get_roster_by_game_account(session, game_account_id)
-    saga = await SagaService.resolve_current(session)
-    responses = [ChampionUserDetailResponse.model_validate(e) for e in entries]
-    for dto, e in zip(responses, entries, strict=False):
-        att, dfn = saga.get(e.champion_id, (False, False))
-        dto.is_saga_attacker, dto.is_saga_defender = att, dfn
-    return responses
+    return await _to_detail_responses(session, entries)
 
 
 @champion_user_controller.patch(
@@ -188,7 +191,7 @@ async def delete_champion_user(
     session: SessionDep,
     current_user: CurrentUser,
 ):
-    """Delete a champion from a roster."""
+    """Delete a champion from a roster. 409 when a war or an active defense uses it."""
     champion_user = await _get_own_champion_user(session, champion_user_id, current_user.id)
     await ChampionUserService.delete_champion_user(session, champion_user)
 

@@ -62,7 +62,7 @@ class TestRelease:
         assert _nodes(await _plan_body(bg.alliance.id, plan.id)) == [(3, "Iron Man", None)]
 
     @pytest.mark.asyncio
-    async def test_deleted_roster_entry_leaves_the_champion(self):
+    async def test_roster_entry_deleted_from_a_draft_leaves_the_champion(self):
         bg = await setup_defense_bg()
         plan = await push_plan(bg.alliance.id)
         await push_plan_node(plan, 4, bg.member_iron_man)
@@ -71,3 +71,27 @@ class TestRelease:
         )
         assert resp.status_code == 204
         assert _nodes(await _plan_body(bg.alliance.id, plan.id)) == [(4, "Iron Man", None)]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("fmt", list(SeasonFormat))
+    async def test_roster_entry_on_an_active_plan_cannot_be_deleted(self, fmt):
+        bg = await setup_defense_bg()
+        plan = await push_plan(bg.alliance.id, fmt=fmt, active=True)
+        await push_plan_node(plan, 4, bg.member_iron_man)
+
+        roster = await execute_get_request(
+            f"/champion-users/by-account/{bg.member.id}", headers=MEMBER
+        )
+        blockers = {e["id"]: e["deletion_blocker"] for e in roster.json()}
+        assert blockers == {
+            str(bg.member_iron_man.id): "active_defense",
+            str(bg.member_spider.id): None,
+        }
+
+        resp = await execute_delete_request(
+            f"/champion-users/{bg.member_iron_man.id}", headers=MEMBER
+        )
+        assert resp.status_code == 409
+        assert _nodes(await _plan_body(bg.alliance.id, plan.id)) == [
+            (4, "Iron Man", str(bg.member.id))
+        ]
