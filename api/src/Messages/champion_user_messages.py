@@ -6,6 +6,7 @@ NOT_YOUR_CHAMPION = "Not your champion"
 GAME_ACCOUNT_NOT_FOUND = "Game account not found"
 CHAMPION_NOT_FOUND = "Champion not found"
 CHAMPION_USED_IN_WAR = "This champion is used in a war and cannot be deleted"
+CHAMPION_ON_ACTIVE_DEFENSE = "This champion is on the active defense and cannot be deleted"
 CHAMPION_CANNOT_BE_ASCENDED = "This champion cannot be ascended"
 
 

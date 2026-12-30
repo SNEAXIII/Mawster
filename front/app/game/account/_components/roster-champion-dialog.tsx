@@ -133,7 +133,7 @@ export default function RosterChampionDialog({
           {onEdit && action('champion-edit', () => onEdit(entry), <FiEdit2 />, t.common.edit)}
           {onDelete && (
             <RosterDeleteAction
-              usedInWar={entry.is_used_in_war}
+              blocker={entry.deletion_blocker}
               onDelete={closeThen(() => onDelete(entry))}
             />
           )}

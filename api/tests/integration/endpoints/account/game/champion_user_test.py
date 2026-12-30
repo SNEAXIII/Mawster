@@ -19,6 +19,11 @@ from src.models.war.WarDefensePlacement import WarDefensePlacement
 from src.models.war.WarPrefightAttacker import WarPrefightAttacker
 from src.models.war.WarSynergyAttacker import WarSynergyAttacker
 from src.utils.db import get_session
+from tests.integration.endpoints.setup.defense_setup import (
+    push_plan,
+    push_plan_node,
+    setup_defense_bg,
+)
 from tests.integration.endpoints.setup.game_setup import (
     push_alliance_with_owner,
     push_champion,
@@ -621,7 +626,7 @@ class TestBulkAddChampions:
                 "is_ascendable",
                 "is_saga_defender",
                 "is_saga_attacker",
-                "is_used_in_war",
+                "deletion_blocker",
             }
 
     @pytest.mark.asyncio
@@ -986,7 +991,7 @@ class TestDeleteChampionUser:
         roster = await execute_get_request(
             f"{CHAMPION_USERS_ROUTE}/by-account/{acc.id}", headers=HEADERS
         )
-        assert {e["id"] for e in roster.json() if e["is_used_in_war"]} == locked
+        assert {e["id"] for e in roster.json() if e["deletion_blocker"] == "war"} == locked
 
         response = await execute_delete_request(
             f"{CHAMPION_USERS_ROUTE}/{used.id}", headers=HEADERS
@@ -997,6 +1002,24 @@ class TestDeleteChampionUser:
                 f"{CHAMPION_USERS_ROUTE}/{free.id}", headers=HEADERS
             )
             assert other.status_code == 204
+
+    @pytest.mark.asyncio
+    async def test_war_outranks_active_defense(self):
+        bg = await setup_defense_bg()
+        plan = await push_plan(bg.alliance.id, active=True)
+        await push_plan_node(plan, 1, bg.owner_spider)
+        war = War(alliance_id=bg.alliance.id, opponent_name="Enemy", created_by_id=bg.owner.id)
+        await load_objects([war])
+        entry_id = bg.owner_spider.id
+        await load_objects(
+            [_war_reference("attacker", war, bg.owner.id, bg.spider.id, entry_id, entry_id)]
+        )
+
+        roster = await execute_get_request(
+            f"{CHAMPION_USERS_ROUTE}/by-account/{bg.owner.id}", headers=HEADERS
+        )
+        blockers = {e["id"]: e["deletion_blocker"] for e in roster.json()}
+        assert blockers == {str(entry_id): "war", str(bg.owner_wolverine.id): None}
 
     @pytest.mark.asyncio
     async def test_delete_not_found_404(self):

@@ -1,4 +1,4 @@
-import { setupAttackerScenario, setupUser, setupRosterUser } from '../../support/e2e';
+import { setupActiveDefense, setupAttackerScenario, setupUser, setupRosterUser } from '../../support/e2e';
 
 describe('Roster – Basic', () => {
   beforeEach(() => {
@@ -127,6 +127,24 @@ describe('Roster – Basic', () => {
     });
   });
 
+  it('disables delete for a champion on the active defense', () => {
+    setupActiveDefense('roster-del-def').then(({ ownerData }) => {
+      cy.apiLogin(ownerData.user_id, 'roster');
+      cy.getByCy('champion-card-Blade').click();
+      cy.getByCy('champion-delete').should('be.disabled');
+      cy.getByCy('champion-delete-blocked').should('contain', 'active defense');
+    });
+  });
+
+  it('keeps delete available for a champion on a draft defense plan', () => {
+    setupActiveDefense('roster-del-draft', { activate: false }).then(({ ownerData }) => {
+      cy.apiLogin(ownerData.user_id, 'roster');
+      cy.getByCy('champion-card-Blade').click();
+      cy.getByCy('champion-delete').should('not.be.disabled');
+      cy.getByCy('champion-delete-blocked').should('not.exist');
+    });
+  });
+
   it('disables delete for a champion used in a war', () => {
     setupAttackerScenario('roster-del-war').then(({ adminToken, memberData, allianceId, memberAccId, warId }) => {
       cy.apiLoadChampion(adminToken, 'HulkWar', 'Science').then((champs) => {
@@ -136,7 +154,7 @@ describe('Roster – Basic', () => {
           cy.apiLogin(memberData.user_id, 'roster');
           cy.getByCy('champion-card-HulkWar').click();
           cy.getByCy('champion-delete').should('be.disabled');
-          cy.getByCy('champion-delete-blocked').should('be.visible');
+          cy.getByCy('champion-delete-blocked').should('contain', 'war');
         });
       });
     });

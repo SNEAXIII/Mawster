@@ -3,14 +3,15 @@
 import { FiTrash2 } from 'react-icons/fi'
 import { useI18n } from '@/app/i18n'
 import { Button } from '@/components/ui/button'
+import type { DeletionBlocker } from '@/app/services/roster'
 
 interface RosterDeleteActionProps {
-  usedInWar: boolean
+  blocker: DeletionBlocker | null
   onDelete: () => void
 }
 
 export default function RosterDeleteAction({
-  usedInWar,
+  blocker,
   onDelete,
 }: Readonly<RosterDeleteActionProps>) {
   const { t } = useI18n()
@@ -21,18 +22,18 @@ export default function RosterDeleteAction({
         variant='outline'
         size='sm'
         onClick={onDelete}
-        disabled={usedInWar}
+        disabled={blocker !== null}
         data-cy='champion-delete'
       >
         <FiTrash2 />
         {t.common.delete}
       </Button>
-      {usedInWar && (
+      {blocker && (
         <p
           className='basis-full text-xs text-muted-foreground'
           data-cy='champion-delete-blocked'
         >
-          {t.roster.errors.deleteUsedInWar}
+          {t.roster.deletionBlocked[blocker]}
         </p>
       )}
     </>

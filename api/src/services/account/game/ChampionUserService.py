@@ -9,10 +9,12 @@ from starlette import status
 
 from src.enums.AttackPreference import AttackPreference
 from src.enums.ChampionRarity import ChampionRarity
+from src.enums.DeletionBlocker import DeletionBlocker
 from src.game_types import MAX_ASCENSION
 from src.Messages.champion_user_messages import (
     CHAMPION_CANNOT_BE_ASCENDED,
     CHAMPION_NOT_FOUND,
+    CHAMPION_ON_ACTIVE_DEFENSE,
     CHAMPION_USED_IN_WAR,
     GAME_ACCOUNT_NOT_FOUND,
     champion_already_max_ascension,
@@ -22,6 +24,7 @@ from src.Messages.champion_user_messages import (
     invalid_rarity,
     invalid_rarity_format,
 )
+from src.models.alliance.DefensePlan import DefenseActivePlan, DefensePlanNode
 from src.models.champion.Champion import Champion
 from src.models.champion.ChampionUser import ChampionUser
 from src.models.user.GameAccount import GameAccount
@@ -42,6 +45,11 @@ _WAR_REFERENCES = (
     WarSynergyAttacker.champion_user_id,
     WarSynergyAttacker.target_champion_user_id,
 )
+
+_BLOCKER_MESSAGES = {
+    DeletionBlocker.WAR: CHAMPION_USED_IN_WAR,
+    DeletionBlocker.ACTIVE_DEFENSE: CHAMPION_ON_ACTIVE_DEFENSE,
+}
 
 _RARITY_RE = re.compile(r"^(\d+)r(\d+)$")
 
@@ -268,23 +276,38 @@ class ChampionUserService:
         return champion_user
 
     @staticmethod
-    async def ids_used_in_war(
+    async def deletion_blockers(
         session: SessionDep, champion_user_ids: Sequence[uuid.UUID]
-    ) -> set[uuid.UUID]:
-        """Which of these roster entries a war, running or ended, still refers to."""
+    ) -> dict[uuid.UUID, DeletionBlocker]:
+        """What locks each of these roster entries; a deletable one is absent.
+
+        A war, running or ended, outranks the active defense: its lock never lifts.
+        """
         if not champion_user_ids:
-            return set()
-        used = union(
+            return {}
+        in_war = union(
             *(select(ref).where(col(ref).in_(champion_user_ids)) for ref in _WAR_REFERENCES)
         )
-        rows = await session.exec(select(ChampionUser.id).where(col(ChampionUser.id).in_(used)))
-        return set(rows.all())
+        on_defense = (
+            select(DefensePlanNode.champion_user_id)
+            .join(DefenseActivePlan, col(DefenseActivePlan.plan_id) == DefensePlanNode.plan_id)
+            .where(col(DefensePlanNode.champion_user_id).in_(champion_user_ids))
+        )
+        blockers: dict[uuid.UUID, DeletionBlocker] = {}
+        for blocker, used in (
+            (DeletionBlocker.ACTIVE_DEFENSE, on_defense),
+            (DeletionBlocker.WAR, in_war),
+        ):
+            rows = await session.exec(select(ChampionUser.id).where(col(ChampionUser.id).in_(used)))
+            blockers.update(dict.fromkeys(rows.all(), blocker))
+        return blockers
 
     @classmethod
     async def delete_champion_user(cls, session: SessionDep, champion_user: ChampionUser) -> None:
-        """Delete a roster entry. Raises 409 if a war refers to it: its history needs the entry."""
-        if await cls.ids_used_in_war(session, [champion_user.id]):
-            raise HTTPException(status.HTTP_409_CONFLICT, CHAMPION_USED_IN_WAR)
+        """Delete a roster entry. Raises 409 while a war or an active defense uses it."""
+        blocker = (await cls.deletion_blockers(session, [champion_user.id])).get(champion_user.id)
+        if blocker is not None:
+            raise HTTPException(status.HTTP_409_CONFLICT, _BLOCKER_MESSAGES[blocker])
         await DefensePlanService.release_champion_users(session, [champion_user.id])
         await session.delete(champion_user)
         await session.commit()

@@ -47,12 +47,12 @@ async def _to_detail_responses(
     session: SessionDep, entries: list[ChampionUser]
 ) -> list[ChampionUserDetailResponse]:
     saga = await SagaService.resolve_current(session)
-    used_in_war = await ChampionUserService.ids_used_in_war(session, [e.id for e in entries])
+    blockers = await ChampionUserService.deletion_blockers(session, [e.id for e in entries])
     responses = [ChampionUserDetailResponse.model_validate(e) for e in entries]
     for dto, e in zip(responses, entries, strict=False):
         att, dfn = saga.get(e.champion_id, (False, False))
         dto.is_saga_attacker, dto.is_saga_defender = att, dfn
-        dto.is_used_in_war = e.id in used_in_war
+        dto.deletion_blocker = blockers.get(e.id)
     return responses
 
 
@@ -191,7 +191,7 @@ async def delete_champion_user(
     session: SessionDep,
     current_user: CurrentUser,
 ):
-    """Delete a champion from a roster. 409 when a war refers to it."""
+    """Delete a champion from a roster. 409 when a war or an active defense uses it."""
     champion_user = await _get_own_champion_user(session, champion_user_id, current_user.id)
     await ChampionUserService.delete_champion_user(session, champion_user)
 

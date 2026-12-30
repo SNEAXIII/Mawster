@@ -78,7 +78,7 @@ const entry = (over: Partial<RosterEntry>): RosterEntry => ({
   has_prefight: false,
   is_saga_attacker: false,
   is_saga_defender: false,
-  is_used_in_war: false,
+  deletion_blocker: null,
   ...over,
 })
 

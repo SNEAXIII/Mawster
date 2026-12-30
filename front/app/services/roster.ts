@@ -59,6 +59,8 @@ export type AttackPreference = 'preferred' | 'neutral' | 'detested'
 export const isAttackPreference = (raw: unknown): raw is AttackPreference =>
   raw === 'preferred' || raw === 'neutral' || raw === 'detested'
 
+export type DeletionBlocker = 'war' | 'active_defense'
+
 export interface RosterEntry {
   id: string
   game_account_id: string
@@ -75,7 +77,7 @@ export interface RosterEntry {
   has_prefight: boolean
   is_saga_attacker: boolean
   is_saga_defender: boolean
-  is_used_in_war: boolean
+  deletion_blocker: DeletionBlocker | null
 }
 
 export interface BulkChampionEntry {

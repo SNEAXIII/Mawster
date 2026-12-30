@@ -179,7 +179,7 @@ export function useRosterViewModel() {
     } catch (e: unknown) {
       const msg =
         statusOf(e) === 409
-          ? t.roster.errors.deleteUsedInWar
+          ? t.roster.errors.deleteConflict
           : (e as Error).message || t.roster.errors.deleteError
       toast.error(msg)
       setError(msg)

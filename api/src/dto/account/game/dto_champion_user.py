@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.dto.mixins import ChampionIdentity, RosterEntryInput, SagaRoles
 from src.enums.AttackPreference import AttackPreference
+from src.enums.DeletionBlocker import DeletionBlocker
 
 
 class ChampionUserCreateRequest(RosterEntryInput):
@@ -53,7 +54,7 @@ class ChampionUserDetailResponse(ChampionUserResponse, ChampionIdentity, SagaRol
 
     is_ascendable: bool = False
     alias: str | None = None
-    is_used_in_war: bool = False
+    deletion_blocker: DeletionBlocker | None = None
 
     @model_validator(mode="before")
     @classmethod

@@ -1347,6 +1347,11 @@ const fr: Translations = {
     empty: 'Votre roster est vide. Ajoutez des champions pour commencer !',
     deleteConfirmTitle: 'Retirer du roster',
     deleteConfirmDesc: 'Êtes-vous sûr de vouloir retirer {name} de votre roster ?',
+    deletionBlocked: {
+      war: 'Utilisé dans une guerre en cours ou passée : suppression impossible',
+      active_defense:
+        "Dans la défense active : un officier ou un stratège doit d'abord l'en retirer",
+    },
     alreadyInRoster: 'Déjà dans le roster :',
     upgrade: 'Rank up',
     upgradeSuccess: '{name} amélioré en {rarity}',
@@ -1484,7 +1489,7 @@ const fr: Translations = {
       loadRoster: 'Une erreur est survenue lors du chargement de votre roster',
       addError: 'Une erreur est survenue lors de la mise à jour du champion',
       deleteError: 'Une erreur est survenue lors de la suppression du champion',
-      deleteUsedInWar: 'Utilisé dans une guerre en cours ou passée : suppression impossible',
+      deleteConflict: 'Utilisé en guerre ou dans la défense active : suppression impossible',
       upgradeError: "Une erreur est survenue lors de l'amélioration du champion",
     },
     attackPreference: {

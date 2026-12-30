@@ -1333,6 +1333,10 @@ const en = {
     empty: 'Your roster is empty. Add champions to get started!',
     deleteConfirmTitle: 'Remove from roster',
     deleteConfirmDesc: 'Are you sure you want to remove {name} from your roster?',
+    deletionBlocked: {
+      war: 'Used in a current or past war: this champion cannot be deleted',
+      active_defense: 'On the active defense: an officer or a strategist must take it off first',
+    },
     alreadyInRoster: 'Already in roster:',
     upgrade: 'Rank up',
     upgradeSuccess: '{name} upgraded to {rarity}',
@@ -1468,7 +1472,7 @@ const en = {
       loadRoster: 'An error occurred while loading your roster',
       addError: 'An error occurred while updating the champion',
       deleteError: 'An error occurred while removing the champion',
-      deleteUsedInWar: 'Used in a current or past war: this champion cannot be deleted',
+      deleteConflict: 'Used in a war or on the active defense: this champion cannot be deleted',
       upgradeError: 'An error occurred while upgrading the champion',
     },
     attackPreference: {
