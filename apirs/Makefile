@@ -15,7 +15,7 @@ endif
 # Cargo installs tooling binaries (sqlx-cli, cargo-nextest, cargo-llvm-cov) here.
 export PATH := $(HOME)/.cargo/bin:$(PATH)
 
-.PHONY: help tools db db-stop migrate migration migrate-info migrate-revert db-drop db-reset prepare sqlx-check dev dev-debug test integ coverage coverage-html lint imports fmt check ci
+.PHONY: help tools db db-stop migrate migration migrate-info migrate-revert db-drop db-reset prepare sqlx-check dev dev-debug test integ coverage coverage-html lint imports fmt fmt-sql check ci
 .DEFAULT_GOAL := help
 
 # The instances come from the repo's compose-dev.yaml; `mawster_rs` keeps apirs off Alembic's `mawster`.
@@ -26,11 +26,12 @@ TEST_DB_URL ?= postgres://user:password@localhost:5403/mawster_rs
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
-tools: ## Install the dev tooling (sqlx-cli, cargo-llvm-cov, cargo-nextest)
+tools: ## Install the dev tooling (sqlx-cli, cargo-llvm-cov, cargo-nextest, sqlx-inline-fmt)
 	cargo install sqlx-cli --no-default-features --features rustls,postgres,sqlx-toml
 	rustup component add llvm-tools-preview
 	cargo install cargo-llvm-cov
 	cargo install cargo-nextest --locked
+	cargo install sqlx-inline-fmt@0.3.0 --locked
 
 db: ## Start the dev (5402) and test (5403) PostgreSQL instances
 	$(COMPOSE) up -d postgres-dev postgres-test
@@ -130,6 +131,11 @@ lint: imports ## Import rules, then clippy with warnings as errors
 
 fmt: ## Format the workspace
 	cargo fmt
+
+fmt-sql: ## Format the SQL of the sqlx macros, then `make prepare`: make fmt-sql FILES=src/repositories/x.rs
+	@test -n "$(FILES)" || { echo "usage: make fmt-sql FILES=<file or directory>"; exit 1; }
+	@command -v sqlx-inline-fmt >/dev/null 2>&1 || { echo "sqlx-inline-fmt is missing -- run: make tools"; exit 1; }
+	sqlx-inline-fmt --formatter "uvx sqlfluff@4.6.1 format --dialect postgres" $(FILES)
 
 check: fmt lint sqlx-check test ## Format, lint, cache and tests -- run before pushing
 
