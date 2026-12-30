@@ -34,35 +34,24 @@ roster add works, no non-2xx. Known gaps: Discord/Google login and `/auth/refres
 Python JSON body, apirs reads a cookie, so the session drops after the 30 min access token),
 and vision browser uploads (presigned URLs point at the fake `s3.test`).
 
-## State (full run 2026-12-28: 1374 passed, 45 failed, 46 skipped)
+## State (full run 2026-12-30, before the final ranking: 1413 passed, 17 failed, 46 skipped)
 
-`api/` gained routes and tests since every route was ported on 2026-12-23. The 45 known failures:
+`api/` gained routes and tests since every route was ported on 2026-12-23. The 17 known failures:
 
-- 37 to port: `suggested-attackers` (30), champion search ignoring punctuation (4), fight filters (3).
+- 9 to port: champion search ignoring punctuation (4), fight filters (3, plus 2 `suggested-attackers` tests).
 - 8 untestable over HTTP: monkeypatched Python, `NaN` / surrogate bodies (see `PARITY.md`).
 
 The 46 skips are `auth/`, which apirs implements its own way.
 
-### In progress: `suggested-attackers`
+### Done: `suggested-attackers`
 
-The user writes the ranking by hand, to learn the stack: explain and review, do not write it for them.
-Everything else is written. Left: the three `todo!()` of `services/matchup_ranking.rs` (`success_rate`,
-`reference_fight`, `rank_matchups`). Until then the route panics as soon as a fight is found, and `make lint` fails.
-
-With the ranking filled in on a scratch copy (2026-12-30): 29 of the 31 tests pass. The other 2
-(`test_total_equals_the_fight_count`) read `/fight-records` and wait for the fight filters below.
+29 of its 31 tests pass (2026-12-30). The other 2 (`test_total_equals_the_fight_count`) read `/fight-records` and
+wait for the fight filters below. The ranking is in `services/matchup_ranking.rs`, as pure functions.
 Python: `AttackerSuggestionService.py`, `_matchup_success.py`, and its tests in `matchup_success_test.py`.
-
-1. Route with an empty response: access, 404, 422.
-2. Recorded fights (one query for every node; `all_nodes` and the fallback are sorted out in memory).
-3. Imported fights.
-4. **Ranking, as pure functions: to do.**
-5. Players and `unavailable_reason`.
-6. Synergies and prefights.
 
 ## Left
 
-- The 37 failures above.
+- The failures to port above.
 - Vision backends: `services/vision_infra.rs` is in-memory only. Real RustFS (S3, presigned URLs
   signed on the public endpoint) and RabbitMQ (`vision.jobs` publish, `vision.results` consumer
   feeding a port of `VisionResultService.handle`), then `VisionReaperService`.
@@ -186,7 +175,7 @@ Discussed, not started unless a point says so.
     per subject, in the service and the repository.
 21. **One repo with the vision worker** (user's plan): a Cargo workspace at the root, with a
     `vision-contract` crate holding the message types shared by `apirs` and `rust-vision`; `static-assets` joins too. Binaries stay separate.
-    - Order: finish `suggested-attackers`, the workspace alone, the contract crate, then S3 and RabbitMQ.
+    - Order: the workspace alone, the contract crate, then S3 and RabbitMQ.
     - It moves the Docker contexts, CI, pre-commit, release-please, dependabot, the Makefile and `.sqlx`.
 22. **Assists on a planning error** (to decide after phase 1, in both APIs): in the season table such an assist
     gives `total_fights = 0` but `total_fights_weighted = 0.5`, because the weighted total counts every

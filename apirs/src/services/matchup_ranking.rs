@@ -1,7 +1,9 @@
 //! How well each champion did against one defender: pure functions over its counted fights.
 
-use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::{
+    cmp::Reverse,
+    collections::{BTreeSet, HashMap},
+};
 
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
@@ -78,16 +80,67 @@ pub fn support_uses(
 /// Deathless fights over deathless fights plus every KO, as a percentage.
 /// Multiply by 100 first: 29 / 100 * 100 is 28.999..., which the front would round down.
 pub fn success_rate(fights: &[CountedFight]) -> f64 {
-    todo!("Python: success_rate")
+    let mut ko_count = 0;
+    let mut deathless_count = 0;
+    for fight in fights {
+        if fight.ko_count == 0 {
+            deathless_count += 1;
+        } else {
+            ko_count += fight.ko_count;
+        }
+    }
+    f64::from(deathless_count * 100) / f64::from(deathless_count + ko_count)
 }
 
 /// The latest deathless fight, otherwise the latest one. `None` when there is no fight.
 /// Latest is by season first: an import is created long after it was fought.
 pub fn reference_fight(fights: &[CountedFight]) -> Option<&CountedFight> {
-    todo!("Python: reference_fight")
+    // `max_by_key` keeps the last of equal fights, Python the first.
+    fights
+        .iter()
+        .rev()
+        .max_by_key(|fight| (fight.ko_count == 0, fight.season_number, fight.created_at))
 }
 
 /// One entry per attacking champion: best success rate first, then most fights, then name.
 pub fn rank_matchups(fights: Vec<CountedFight>, node: i32) -> Vec<MatchupSuccess> {
-    todo!("Python: rank_matchups")
+    let mut by_champion: HashMap<Uuid, Vec<CountedFight>> = HashMap::new();
+    for fight in fights {
+        by_champion
+            .entry(fight.champion.id)
+            .or_default()
+            .push(fight);
+    }
+
+    let mut matchups = Vec::new();
+    for group in by_champion.into_values() {
+        let Some(reference) = reference_fight(&group) else {
+            continue;
+        };
+        // A `BTreeSet` keeps its values distinct and sorted.
+        let seasons: BTreeSet<i32> = group.iter().map(|fight| fight.season_number).collect();
+        let tiers: BTreeSet<i32> = group.iter().filter_map(|fight| fight.tier).collect();
+        let on_node = group.iter().filter(|fight| fight.node_number == node);
+
+        matchups.push(MatchupSuccess {
+            champion: reference.champion.clone(),
+            success_rate: success_rate(&group),
+            fight_count: group.len(),
+            ko_count: group.iter().map(|fight| fight.ko_count).sum(),
+            node_fight_count: on_node.count(),
+            seasons: Vec::from_iter(seasons),
+            tiers: Vec::from_iter(tiers),
+            reference_fight: reference.display.clone(),
+            synergy_carriers: support_uses(&group, |fight| &fight.synergy_carriers),
+            prefights: support_uses(&group, |fight| &fight.prefights),
+        });
+    }
+
+    matchups.sort_by(|a, b| {
+        b.success_rate
+            .total_cmp(&a.success_rate)
+            .then_with(|| b.fight_count.cmp(&a.fight_count))
+            .then_with(|| a.champion.name.cmp(&b.champion.name))
+    });
+    matchups
 }
