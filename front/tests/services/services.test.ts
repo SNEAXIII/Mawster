@@ -8,6 +8,7 @@ import {
 } from '@/app/services/roster'
 import { api, jsonBody, jsonHeaders } from '@/app/services/utils'
 import { getChampionImageUrl } from '@/app/services/champions'
+import { removeMember } from '@/app/services/game'
 import { keepHighestRank, type VisionPrediction } from '@/app/services/vision'
 import { previewAspectRatio, previewImageStyle } from '@/app/services/vision-screens'
 import { scoreLevel } from '@/components/roster/import-preview-row-edit'
@@ -170,6 +171,19 @@ describe('api', () => {
   ])('error body %j → %s with its status', async (body, message) => {
     stubFetch(new Response(typeof body === 'string' ? body : JSON.stringify(body), { status: 409 }))
     await expect(api('/x', 'oops')).rejects.toMatchObject({ message, status: 409 })
+  })
+
+  it.each([
+    [undefined, ''],
+    [false, ''],
+    [true, '?clear_defense=true'],
+  ])('removeMember with clearDefense %s → query %j', async (clearDefense, query) => {
+    const fetch = stubFetch(Response.json({ id: 'a1' }))
+    await expect(removeMember('a1', 'g1', clearDefense)).resolves.toEqual({ id: 'a1' })
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      `/api/back/alliances/a1/members/g1${query}`,
+      expect.objectContaining({ method: 'DELETE' })
+    )
   })
 
   it('jsonBody leaves the body out without a payload', () => {

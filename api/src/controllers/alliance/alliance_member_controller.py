@@ -38,16 +38,20 @@ async def remove_member(
     game_account_id: uuid.UUID,
     session: SessionDep,
     current_user: CurrentUser,
+    clear_defense: bool = False,
 ):
     """Remove a member from the alliance. Owner can remove anyone; officers cannot remove other officers."""
     alliance = await AllianceService.get_alliance(session, alliance_id)
     if alliance is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ALLIANCE_NOT_FOUND)
     await AllianceService._assert_can_remove_member(
-        session, alliance, current_user.id, game_account_id
+        session, alliance, current_user.id, game_account_id, clear_defense
     )
     updated = await AllianceService.remove_member(
-        session=session, alliance_id=alliance_id, game_account_id=game_account_id
+        session=session,
+        alliance_id=alliance_id,
+        game_account_id=game_account_id,
+        clear_defense=clear_defense,
     )
     return _to_response(updated)
 

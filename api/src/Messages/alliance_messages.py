@@ -11,6 +11,7 @@ OWNER_GAME_ACCOUNT_NOT_FOUND = "Owner game account not found"
 GAME_ACCOUNT_NOT_FOUND = "Game account not found"
 GAME_ACCOUNT_NOT_YOURS = "This game account does not belong to you"
 CANNOT_REMOVE_OWNER = "Cannot remove the owner from the alliance"
+CANNOT_CLEAR_OWN_DEFENSE = "Only whoever kicks a member can clear their defense"
 GAME_ACCOUNT_MUST_BE_MEMBER_TO_BECOME_OFFICER = (
     "Game account must be a member of the alliance to become an officer"
 )

@@ -74,28 +74,38 @@ function SagaSection({
       <ul
         className={cn(
           'grid gap-1.5',
-          exporting ? 'grid-cols-10' : 'grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))]'
+          exporting ? 'grid-cols-10' : 'grid-cols-[repeat(auto-fill,minmax(3.75rem,1fr))]'
         )}
       >
         {champions.map((champion) => (
           <li
             key={champion.id}
-            className='relative flex flex-col items-center rounded-md'
+            className={cn(
+              'relative flex flex-col items-center rounded-md',
+              !exporting &&
+                'mx-auto w-full max-w-21 bg-card/50 pt-0.5 transition-colors hover:bg-card'
+            )}
             data-cy={`saga-champion-${champion.name}`}
           >
-            <div className='relative py-1'>
+            <div className={cn('relative', exporting && 'py-1')}>
               <ChampionPortrait
                 imageUrl={champion.image_url}
                 championClass={champion.champion_class}
                 name={champion.name}
                 rarity={champion.is_7_stars_available ? '7r1' : '6r1'}
-                size={exporting ? 88 : 72}
+                size={exporting ? 88 : 56}
                 box='frame'
                 ascension={champion.is_ascendable ? 1 : 0}
               />
             </div>
             <span
-              className='relative flex min-h-8 w-full flex-1 items-center justify-center rounded-b-md bg-black/65 px-1 py-0.5 text-center text-[11px] leading-tight font-bold text-balance break-words uppercase text-white'
+              className={cn(
+                'w-full text-center leading-tight',
+                // Names wrap in full on the image, where no tooltip can complete them.
+                exporting
+                  ? 'relative flex min-h-8 flex-1 items-center justify-center rounded-b-md bg-black/65 px-1 py-0.5 text-[11px] font-bold text-balance break-words uppercase text-white'
+                  : 'truncate text-[10px] font-semibold text-foreground'
+              )}
               title={champion.name}
             >
               {shortenChampionName(champion.name)}

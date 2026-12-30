@@ -360,9 +360,13 @@ export async function declineInvitation(invitationId: string): Promise<AllianceI
 }
 
 // ─── Members ─────────────────────────────────────────────
-export async function removeMember(allianceId: string, gameAccountId: string): Promise<Alliance> {
+export async function removeMember(
+  allianceId: string,
+  gameAccountId: string,
+  clearDefense = false
+): Promise<Alliance> {
   return api(
-    `/alliances/${allianceId}/members/${gameAccountId}`,
+    `/alliances/${allianceId}/members/${gameAccountId}${clearDefense ? '?clear_defense=true' : ''}`,
     'Erreur lors du retrait du membre',
     { method: 'DELETE' }
   )
