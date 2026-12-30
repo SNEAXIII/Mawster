@@ -20,7 +20,8 @@ controller -> service -> repository, never backwards.
 - **Service**: rules, transactions, 4xx. No function that only forwards to a repository.
 - **Repository**: every SQL statement and nothing else. Free functions taking `impl PgExecutor<'_>`,
   or `&mut PgConnection` for several statements. Never imports a service.
-- Rows live in `models/`, query and wire types in `dto/`.
+- Tables and structs shared by several domains live in `models/`, query and wire types in `dto/`.
+  The row of a single query stays in its repository, right above the function.
 
 ## Handlers
 
