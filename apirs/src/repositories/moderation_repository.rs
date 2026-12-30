@@ -292,9 +292,6 @@ pub async fn revisions(executor: impl PgExecutor<'_>, note_id: Uuid) -> sqlx::Re
     ).fetch_all(executor).await
 }
 
-const MUTE_SELECT: &str = "SELECT m.id, m.user_id, u.login AS user_login, m.reason, m.created_at, m.expires_at, m.lifted_at, \
-    a.login AS muted_by_login FROM user_mute m JOIN \"user\" u ON u.id = m.user_id LEFT JOIN \"user\" a ON a.id = m.muted_by_id";
-
 /// Lift the user's active mute, if any.
 pub async fn lift_mutes(executor: impl PgExecutor<'_>, user_id: Uuid, admin: Uuid) -> sqlx::Result<()> {
     sqlx::query!(
@@ -336,23 +333,49 @@ pub async fn insert_warn(executor: impl PgExecutor<'_>, id: Uuid, user_id: Uuid,
     Ok(())
 }
 
-/// Newest first; `filter` binds `$1` to `id`.
-pub async fn warns_where(executor: impl PgExecutor<'_>, filter: &'static str, id: Option<Uuid>) -> sqlx::Result<Vec<WarnResponse>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT w.id, w.user_id, u.login AS user_login, w.reason, w.created_at, a.login AS warned_by_login FROM user_warn w \
-         JOIN \"user\" u ON u.id = w.user_id LEFT JOIN \"user\" a ON a.id = w.warned_by_id WHERE {filter} ORDER BY w.created_at DESC"
-    )))
-    .bind(id)
+pub async fn warn(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<WarnResponse> {
+    sqlx::query_as!(
+        WarnResponse,
+        r#"SELECT w.id, w.user_id, u.login AS user_login, w.reason, w.created_at, a.login AS warned_by_login
+           FROM user_warn w
+           JOIN "user" u ON u.id = w.user_id
+           LEFT JOIN "user" a ON a.id = w.warned_by_id
+           WHERE w.id = $1"#,
+        id
+    )
+    .fetch_one(executor)
+    .await
+}
+
+/// Every warn, or one user's. Newest first.
+pub async fn warns(executor: impl PgExecutor<'_>, user_id: Option<Uuid>) -> sqlx::Result<Vec<WarnResponse>> {
+    sqlx::query_as!(
+        WarnResponse,
+        r#"SELECT w.id, w.user_id, u.login AS user_login, w.reason, w.created_at, a.login AS warned_by_login
+           FROM user_warn w
+           JOIN "user" u ON u.id = w.user_id
+           LEFT JOIN "user" a ON a.id = w.warned_by_id
+           WHERE $1::uuid IS NULL OR w.user_id = $1
+           ORDER BY w.created_at DESC"#,
+        user_id
+    )
     .fetch_all(executor)
     .await
 }
 
 /// Newest first.
 pub async fn mutes(executor: impl PgExecutor<'_>, active_only: bool) -> sqlx::Result<Vec<MuteResponse>> {
-    let filter = if active_only {
-        "WHERE m.lifted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now())"
-    } else {
-        ""
-    };
-    sqlx::query_as(sqlx::AssertSqlSafe(format!("{MUTE_SELECT} {filter} ORDER BY m.created_at DESC"))).fetch_all(executor).await
+    sqlx::query_as!(
+        MuteResponse,
+        r#"SELECT m.id, m.user_id, u.login AS user_login, m.reason, m.created_at, m.expires_at, m.lifted_at,
+                  a.login AS muted_by_login
+           FROM user_mute m
+           JOIN "user" u ON u.id = m.user_id
+           LEFT JOIN "user" a ON a.id = m.muted_by_id
+           WHERE NOT $1 OR (m.lifted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now()))
+           ORDER BY m.created_at DESC"#,
+        active_only
+    )
+    .fetch_all(executor)
+    .await
 }

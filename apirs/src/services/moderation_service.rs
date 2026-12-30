@@ -281,7 +281,7 @@ pub async fn lift_mute(pool: &PgPool, user_id: Uuid, admin: Uuid) -> ApiResult<(
 pub async fn warn(pool: &PgPool, user_id: Uuid, admin: Uuid, reason: &str) -> ApiResult<WarnResponse> {
     let id = Uuid::now_v7();
     moderation_repository::insert_warn(pool, id, user_id, reason, admin).await?;
-    Ok(moderation_repository::warns_where(pool, "w.id = $1", Some(id)).await?.remove(0))
+    Ok(moderation_repository::warn(pool, id).await?)
 }
 
 
@@ -290,7 +290,7 @@ pub async fn mutes(pool: &PgPool, active_only: bool) -> ApiResult<Vec<MuteRespon
 }
 
 pub async fn warns(pool: &PgPool, user_id: Option<Uuid>) -> ApiResult<Vec<WarnResponse>> {
-    Ok(moderation_repository::warns_where(pool, "($1::uuid IS NULL OR w.user_id = $1)", user_id).await?)
+    Ok(moderation_repository::warns(pool, user_id).await?)
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
