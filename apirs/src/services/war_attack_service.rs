@@ -9,16 +9,17 @@ use uuid::Uuid;
 
 use validator::{Validate, ValidationError};
 
+use crate::dto::attacker_suggestion_dto::AttackerUnavailableReason;
 use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat};
 use crate::models::game_account_model::AccountPseudo;
-use crate::repositories::war_attack_repository::{self, Entry, RosterCopy};
+use crate::repositories::war_attack_repository::{self, AttackerCopy, Entry, RosterCopy};
 use crate::services::{champion_service, game_account_service, roster_service};
 use crate::services::season_service::for_format;
 use crate::services::war_service::{
     self, Placement, War, WarPlacementResponse, assert_attacker_unlocked, cleanup_attacker_associations, placement_response,
-    get_placement, sync_node, unprocessable,
+    get_placement, sync_node,
 };
-use crate::shared::error::{ApiResult, bad_request, conflict, forbidden, not_found};
+use crate::shared::error::{ApiResult, bad_request, conflict, forbidden, not_found, unprocessable};
 use crate::shared::extract::py_bool;
 
 const CHAMPION_USER_NOT_FOUND: &str = "Champion user not found";
@@ -84,7 +85,7 @@ fn prefight_provider(body: &WarPrefightCreateRequest) -> Result<(), ValidationEr
     Ok(())
 }
 
-#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
+#[derive(Debug, Default, Deserialize, Validate, utoipa::IntoParams)]
 pub struct AvailableAttackersQuery {
     pub attacker_id: Option<Uuid>,
     pub node_number: Option<i32>,
@@ -246,7 +247,7 @@ fn assert_not_completed(placement: &Placement) -> ApiResult<()> {
     Ok(())
 }
 
-async fn assert_node_on_map(pool: &PgPool, war: &War, node: i32) -> ApiResult<()> {
+pub async fn assert_node_on_map(pool: &PgPool, war: &War, node: i32) -> ApiResult<()> {
     let count = for_format(war_service::war_format(pool, Some(war)).await?).node_count;
     if !(1..=count).contains(&node) {
         return Err(unprocessable(format!("Node number must be between 1 and {count} for the current format")));
@@ -275,69 +276,154 @@ pub struct AvailableAttackerResponse {
     pub is_on_defense: bool,
 }
 
-pub async fn available_attackers(pool: &PgPool, alliance_id: Uuid, bg: i32, war: &War, query: &AvailableAttackersQuery) -> ApiResult<Vec<AvailableAttackerResponse>> {
+/// One roster entry of a battlegroup, with why it cannot attack (`None` when it can).
+pub struct AttackerAvailability {
+    pub game_pseudo: String,
+    pub copy: AttackerCopy,
+    pub is_on_defense: bool,
+    pub reason: Option<AttackerUnavailableReason>,
+}
+
+/// Regular format only: the node shares a lane with the player's other nodes.
+fn lane_fits(format: SeasonFormat, nodes: &HashSet<i32>, node: Option<i32>) -> bool {
+    let Some(node) = node else { return true };
+    if format != SeasonFormat::Regular {
+        return true;
+    }
+    let mut all = nodes.clone();
+    all.insert(node);
+    regular_lanes_compatible(&all)
+}
+
+fn fights_fit(nodes: &HashSet<i32>, node: Option<i32>, max: i64) -> bool {
+    let Some(node) = node else { return true };
+    let mut all = nodes.clone();
+    all.insert(node);
+    count(&all) <= max
+}
+
+fn count<T>(set: &HashSet<T>) -> i64 {
+    i64::try_from(set.len()).unwrap_or(i64::MAX)
+}
+
+/// Every roster entry of the battlegroup, each with its first unavailable reason.
+pub async fn attacker_availability(
+    pool: &PgPool,
+    alliance_id: Uuid,
+    bg: i32,
+    war: &War,
+    query: &AvailableAttackersQuery,
+) -> ApiResult<Vec<AttackerAvailability>> {
     let format = war_service::war_format(pool, Some(war)).await?;
-    let params = for_format(format);
+    let limits = for_format(format);
     let members = war_attack_repository::bg_members(pool, alliance_id, bg, query.attacker_id).await?;
     let on_defense = defender_ids(pool, alliance_id, format, bg).await?;
-    let banned: HashSet<Uuid> = war.bans.iter().copied().collect();
-    let taken = taken_attackers(pool, war.id, bg, query.node_number).await?;
-    let attacked = if query.node_number.is_some() { nodes_by_account(pool, war.id, bg, "attacker").await? } else { HashMap::new() };
-    let providing = if query.assist_node_number.is_some() { provider_nodes_by_account(pool, war.id, bg).await? } else { HashMap::new() };
-    let saga = roster_service::current_saga(pool).await?;
-    let ids: Vec<Uuid> = members.iter().map(|m| m.id).collect();
-    let roster = war_attack_repository::attacker_copies(pool, &ids).await?;
-    let mut out = Vec::new();
-    for AccountPseudo { id: account, game_pseudo: pseudo } in &members {
-        let used = taken.get(account).cloned().unwrap_or_default();
-        let full = i64::try_from(used.len()).unwrap_or(i64::MAX) >= params.max_attackers_per_member;
-        if let Some(node) = query.node_number {
-            let others: HashSet<i32> = attacked.get(account).cloned().unwrap_or_default().into_iter().filter(|n| *n != node).collect();
-            if i64::try_from(others.len() + 1).unwrap_or(i64::MAX) > params.max_fights_per_member {
-                continue;
-            }
-            let mut all = others;
-            all.insert(node);
-            if format == SeasonFormat::Regular && !regular_lanes_compatible(&all) {
-                continue;
-            }
-        }
-        if let Some(node) = query.assist_node_number {
-            let mut all = providing.get(account).cloned().unwrap_or_default();
-            all.insert(node);
-            if format == SeasonFormat::Regular && !regular_lanes_compatible(&all) {
-                continue;
-            }
-        }
-        for cu in roster.iter().filter(|r| r.game_account_id == *account) {
-            let is_on_defense = on_defense.contains(&cu.id);
-            if (is_on_defense && !query.include_defense)
-                || banned.contains(&cu.champion_id)
-                || (full && !used.contains(&cu.id) && !(is_on_defense && used.contains(&cu.champion_id)))
-            {
-                continue;
-            }
-            let (is_saga_attacker, is_saga_defender) = saga.get(&cu.champion_id).copied().unwrap_or_default();
-            out.push(AvailableAttackerResponse {
-                game_account_id: *account,
-                game_pseudo: pseudo.clone(),
-                champion_name: cu.name.clone(),
-                champion_class: cu.champion_class.clone(),
-                image_url: cu.image_url.clone(),
-                champion_id: cu.champion_id,
-                is_saga_attacker,
-                is_saga_defender,
-                champion_user_id: cu.id,
-                champion_alias: cu.alias.clone(),
-                rarity: format!("{}r{}", cu.stars, cu.rank),
-                ascension: cu.ascension,
-                signature: cu.signature,
-                attack_preference: cu.attack_preference,
+
+    let mut teams = taken_attackers(pool, war.id, bg, query.node_number).await?;
+    let mut attacked = if query.node_number.is_some() {
+        nodes_by_account(pool, war.id, bg, "attacker").await?
+    } else {
+        HashMap::new()
+    };
+    let mut provided = if query.assist_node_number.is_some() {
+        provider_nodes_by_account(pool, war.id, bg).await?
+    } else {
+        HashMap::new()
+    };
+    let mut rosters = rosters_by_account(pool, &members).await?;
+
+    let mut entries = Vec::new();
+    for member in members {
+        let team = teams.remove(&member.id).unwrap_or_default();
+        let attacked = attacked.remove(&member.id).unwrap_or_default();
+        let provided = provided.remove(&member.id).unwrap_or_default();
+        let roster = rosters.remove(&member.id).unwrap_or_default();
+
+        let team_full = count(&team) >= limits.max_attackers_per_member;
+        let fights_blocked = !fights_fit(&attacked, query.node_number, limits.max_fights_per_member);
+        let attack_lane_fits = lane_fits(format, &attacked, query.node_number);
+        let assist_lane_fits = lane_fits(format, &provided, query.assist_node_number);
+        let lane_blocked = !(attack_lane_fits && assist_lane_fits);
+
+        for copy in roster {
+            let banned = war.bans.contains(&copy.champion_id);
+            let is_on_defense = on_defense.contains(&copy.id);
+            let defense_blocked = is_on_defense && !query.include_defense;
+            // Brought without a known copy, the team holds the champion's id instead.
+            let brought_unrecorded = is_on_defense && team.contains(&copy.champion_id);
+            let already_in_team = team.contains(&copy.id) || brought_unrecorded;
+
+            let reasons = [
+                (banned, AttackerUnavailableReason::Banned),
+                (defense_blocked, AttackerUnavailableReason::OnDefense),
+                (lane_blocked, AttackerUnavailableReason::Lane),
+                (fights_blocked, AttackerUnavailableReason::MaxFights),
+                (team_full && !already_in_team, AttackerUnavailableReason::TeamFull),
+            ];
+            let first = reasons.into_iter().find(|(applies, _)| *applies);
+
+            entries.push(AttackerAvailability {
+                game_pseudo: member.game_pseudo.clone(),
+                copy,
                 is_on_defense,
+                reason: first.map(|(_, reason)| reason),
             });
         }
     }
-    Ok(out)
+    Ok(entries)
+}
+
+async fn rosters_by_account(
+    pool: &PgPool,
+    members: &[AccountPseudo],
+) -> sqlx::Result<HashMap<Uuid, Vec<AttackerCopy>>> {
+    let ids: Vec<Uuid> = members.iter().map(|member| member.id).collect();
+    let copies = war_attack_repository::attacker_copies(pool, &ids).await?;
+
+    let mut rosters: HashMap<Uuid, Vec<AttackerCopy>> = HashMap::new();
+    for copy in copies {
+        rosters.entry(copy.game_account_id).or_default().push(copy);
+    }
+    Ok(rosters)
+}
+
+pub async fn available_attackers(
+    pool: &PgPool,
+    alliance_id: Uuid,
+    bg: i32,
+    war: &War,
+    query: &AvailableAttackersQuery,
+) -> ApiResult<Vec<AvailableAttackerResponse>> {
+    let entries = attacker_availability(pool, alliance_id, bg, war, query).await?;
+    let saga = roster_service::current_saga(pool).await?;
+
+    let mut available = Vec::new();
+    for entry in entries {
+        if entry.reason.is_some() {
+            continue;
+        }
+        let copy = entry.copy;
+        let roles = saga.get(&copy.champion_id).copied();
+        let (is_saga_attacker, is_saga_defender) = roles.unwrap_or_default();
+        available.push(AvailableAttackerResponse {
+            game_account_id: copy.game_account_id,
+            game_pseudo: entry.game_pseudo,
+            champion_name: copy.name,
+            champion_class: copy.champion_class,
+            image_url: copy.image_url,
+            champion_id: copy.champion_id,
+            is_saga_attacker,
+            is_saga_defender,
+            champion_user_id: copy.id,
+            champion_alias: copy.alias,
+            rarity: format!("{}r{}", copy.stars, copy.rank),
+            ascension: copy.ascension,
+            signature: copy.signature,
+            attack_preference: copy.attack_preference,
+            is_on_defense: entry.is_on_defense,
+        });
+    }
+    Ok(available)
 }
 
 /// One copy per player and prefight champion: off defense first, then the strongest.

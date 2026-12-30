@@ -24,3 +24,5 @@ pub mod dev_service;
 pub mod vision_stats_service;
 pub mod vision_infra;
 pub mod vision_service;
+pub mod attacker_suggestion_service;
+pub mod matchup_ranking;

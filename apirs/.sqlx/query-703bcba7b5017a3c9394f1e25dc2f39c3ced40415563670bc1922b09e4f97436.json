@@ -1,0 +1,269 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            c.id AS champion_id,\n            c.name AS champion_name,\n            c.alias AS champion_alias,\n            c.champion_class,\n            c.image_url,\n            p.war_id,\n            p.battlegroup,\n            p.node_number,\n            p.ko_count,\n            s.number AS season_number,\n            w.tier,\n            f.created_at,\n            cu.id AS attacker_id,\n            cu.game_account_id,\n            cu.stars AS attacker_stars,\n            f.rank AS attacker_rank,\n            f.ascension AS attacker_ascension,\n            p.stars AS defender_stars,\n            p.rank AS defender_rank,\n            p.ascension AS defender_ascension\n        FROM war_fight_record f\n        JOIN war_defense_placement p ON p.id = f.war_defense_placement_id\n        JOIN war w ON w.id = p.war_id\n        JOIN season s ON s.id = w.season_id\n        JOIN champion_user cu ON cu.id = p.attacker_champion_user_id\n        JOIN champion c ON c.id = cu.champion_id\n        WHERE\n            w.alliance_id = $1\n            AND w.id <> $2\n            AND p.champion_id = $3\n            AND s.format = $4\n            AND p.fight_status <> 'NOT_DONE'\n            AND NOT p.is_planning_error\n            AND p.assist_champion_user_id IS NULL\n        ORDER BY f.ctid\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "champion_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "champion_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "champion_alias",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "alias"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "champion_class",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "champion_class"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "image_url",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "image_url"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "war_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_defense_placement",
+            "name": "war_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "battlegroup",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_defense_placement",
+            "name": "battlegroup"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "node_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_defense_placement",
+            "name": "node_number"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "ko_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_defense_placement",
+            "name": "ko_count"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "season_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "season",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "tier",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "tier"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "war_fight_record",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "attacker_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "game_account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "game_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "attacker_stars",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "stars"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "attacker_rank",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_fight_record",
+            "name": "rank"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "attacker_ascension",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_fight_record",
+            "name": "ascension"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "defender_stars",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_defense_placement",
+            "name": "stars"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "defender_rank",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_defense_placement",
+            "name": "rank"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "defender_ascension",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_defense_placement",
+            "name": "ascension"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "seasonformat",
+            "kind": {
+              "Enum": [
+                "REGULAR",
+                "BIG_THING"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "703bcba7b5017a3c9394f1e25dc2f39c3ced40415563670bc1922b09e4f97436"
+}

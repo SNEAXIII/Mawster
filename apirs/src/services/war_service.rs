@@ -5,7 +5,6 @@ use std::hash::BuildHasher;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 use validator::Validate;
@@ -18,16 +17,12 @@ use crate::repositories::{alliance_repository, season_repository, war_repository
 use crate::services::access_service::{self, Rank};
 use crate::services::{champion_service, roster_service};
 use crate::services::season_service::{self, Season, for_format};
-use crate::shared::error::{ApiError, ApiResult, conflict, not_found};
+use crate::shared::error::{ApiResult, conflict, not_found, unprocessable};
 
 pub const MAX_BANNED_CHAMPIONS: usize = 7;
 pub const AUTO_BLOCK_THRESHOLD: i64 = 3;
 pub const WAR_NOT_FOUND: &str = "War not found";
 pub const NO_DEFENDER_ON_NODE: &str = "No defender on this node";
-
-pub fn unprocessable(message: impl Into<String>) -> ApiError {
-    ApiError::Detail(http::StatusCode::UNPROCESSABLE_ENTITY, Value::String(message.into()))
-}
 
 pub use crate::models::war_model::War;
 

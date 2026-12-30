@@ -34,13 +34,35 @@ roster add works, no non-2xx. Known gaps: Discord/Google login and `/auth/refres
 Python JSON body, apirs reads a cookie, so the session drops after the 30 min access token),
 and vision browser uploads (presigned URLs point at the fake `s3.test`).
 
-## Done — every route of `api/` (full run 2026-12-23: 1372 passed, 8 failed, 46 skipped)
+## State (full run 2026-12-28: 1374 passed, 45 failed, 46 skipped)
 
-The 8 failures are the untestable / deliberate cases listed in `PARITY.md` (monkeypatched Python,
-`NaN` / surrogate bodies). The 46 skips are `auth/`, which apirs implements its own way.
+`api/` gained routes and tests since every route was ported on 2026-12-23. The 45 known failures:
 
-## Left (phase 1 is otherwise complete)
+- 37 to port: `suggested-attackers` (30), champion search ignoring punctuation (4), fight filters (3).
+- 8 untestable over HTTP: monkeypatched Python, `NaN` / surrogate bodies (see `PARITY.md`).
 
+The 46 skips are `auth/`, which apirs implements its own way.
+
+### In progress: `suggested-attackers`
+
+The user writes the ranking by hand, to learn the stack: explain and review, do not write it for them.
+Everything else is written. Left: the three `todo!()` of `services/matchup_ranking.rs` (`success_rate`,
+`reference_fight`, `rank_matchups`). Until then the route panics as soon as a fight is found, and `make lint` fails.
+
+With the ranking filled in on a scratch copy (2026-12-30): 29 of the 31 tests pass. The other 2
+(`test_total_equals_the_fight_count`) read `/fight-records` and wait for the fight filters below.
+Python: `AttackerSuggestionService.py`, `_matchup_success.py`, and its tests in `matchup_success_test.py`.
+
+1. Route with an empty response: access, 404, 422.
+2. Recorded fights (one query for every node; `all_nodes` and the fallback are sorted out in memory).
+3. Imported fights.
+4. **Ranking, as pure functions: to do.**
+5. Players and `unavailable_reason`.
+6. Synergies and prefights.
+
+## Left
+
+- The 37 failures above.
 - Vision backends: `services/vision_infra.rs` is in-memory only. Real RustFS (S3, presigned URLs
   signed on the public endpoint) and RabbitMQ (`vision.jobs` publish, `vision.results` consumer
   feeding a port of `VisionResultService.handle`), then `VisionReaperService`.
@@ -67,9 +89,9 @@ Rules for layers, SQL, transactions, OpenAPI and names: `../CLAUDE.md`. What is 
   guard_member, is_visitor, rank_refusal}` (403 for members/visitors, 404 for outsiders).
 - Enums: `enums::game` (`db_enum!`: DB label = Python name, wire = Python value).
 
-## Open decisions (2026-12-24)
+## Open decisions (2026-12-29)
 
-Discussed, not started. Reasoning in `FICHES.md` (fiches 15-18).
+Discussed, not started unless a point says so.
 
 1. **Calls on the pool inside an open transaction**: reads only today, so no bug, but each holds a
    second connection. Move them before `pool.begin()`:
@@ -160,6 +182,33 @@ Discussed, not started. Reasoning in `FICHES.md` (fiches 15-18).
     - A status appears once per route: a type giving a 404 excludes a second one with another text.
     - utoipa does not register the schemas of such a type: declare `ErrorResponse` on `ApiDoc`.
     - The 401 and the "Invalid body" 422 are already added by `document_extractor_errors`.
+20. **Split `alliance_social_*`** (proposed): it mixes invitations, visitors and the roster view. One module
+    per subject, in the service and the repository.
+21. **One repo with the vision worker** (user's plan): a Cargo workspace at the root, with a
+    `vision-contract` crate holding the message types shared by `apirs` and `rust-vision`; `static-assets` joins too. Binaries stay separate.
+    - Order: finish `suggested-attackers`, the workspace alone, the contract crate, then S3 and RabbitMQ.
+    - It moves the Docker contexts, CI, pre-commit, release-please, dependabot, the Makefile and `.sqlx`.
+22. **Assists on a planning error** (to decide after phase 1, in both APIs): in the season table such an assist
+    gives `total_fights = 0` but `total_fights_weighted = 0.5`, because the weighted total counts every
+    assist and the other one skips planning errors. Python does the same, so it is kept for parity, but it
+    looks like an oversight. Pinned by `test_assist_on_a_planning_error_still_counts_as_an_assist`
+    (`statistic_test.py`): change that test with the fix.
+23. **No suggestions on an ended war** (user's decision, after phase 1): `suggested-attackers` answers on an
+    ended war, like Python, but it is useless there: correcting a closed war records who attacked, it does
+    not choose. Nothing filters by date either, so an old war gets fights played after it.
+    - Front first: stop asking for suggestions on an ended war. Then both APIs refuse it (409 proposed).
+    - `test_edited_closed_war_ignored` (`war_suggested_attackers_test.py`) pins today's behaviour.
+    - Keep `w.id <> $2` in `recorded_fights`: the war being viewed must never count.
+24. **Redo the pre-commit** (to do later): `.pre-commit-config.yaml` has rustfmt and clippy hooks for
+    `static-assets` and `rust-vision`, none for `apirs`. To decide then: which of `cargo fmt` (after point 6),
+    `make lint`, `make sqlx-check` and `make fmt-sql` run at commit. With point 21, one set of Rust hooks is enough.
+25. **Rename our `Json` extractor to `Body`** (to do): `shared/extract.rs` exports a `Json` that validates, and
+    the 5 controllers using it import it as `Body` so it does not clash with `axum::Json`, the response type.
+    Name it `Body` at the source and drop the `as Body`.
+26. **One name per type** (to do): two structs sharing a name force an alias on import, and the name alone does not
+    say which one it is. Known: `UsersQuery` (`admin_dto.rs` and `vision_stats_dto.rs`, imported as
+    `VisionUsersQuery`: give it that name at the source), `DevLoginRequest` (`dev_controller.rs` and
+    `user_dto.rs`), `ImportRow` (`vision_stats_repository.rs` and `fight_record_service.rs`).
 
 ## Harness changes on this branch (api/tests)
 

@@ -18,3 +18,4 @@ pub mod roster_repository;
 pub mod moderation_repository;
 pub mod defense_repository;
 pub mod war_attack_repository;
+pub mod attacker_suggestion_repository;

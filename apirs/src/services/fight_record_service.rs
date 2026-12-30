@@ -16,7 +16,7 @@ use crate::repositories::{alliance_repository, season_repository};
 use crate::services::access_service::{ALLIANCE_NOT_FOUND, Rank, guard_rank_account, is_visitor};
 use crate::services::season_service::{self, Season};
 use crate::services::war_service::{self, AUTO_BLOCK_THRESHOLD};
-use crate::shared::error::{ApiResult, forbidden, not_found};
+use crate::shared::error::{ApiResult, forbidden, not_found, unprocessable};
 
 pub use crate::dto::fight_record_dto::{FightRecordsQuery, SeasonSelector, SortField, Source};
 
@@ -248,7 +248,7 @@ pub struct FightRecordImportRequest {
 async fn resolve_season(pool: &PgPool, name: &str) -> ApiResult<Season> {
     let trimmed = name.trim();
     let cleaned = trimmed.strip_prefix(['S', 's']).unwrap_or(trimmed);
-    let unprocessable = |m: String| war_service::unprocessable(m);
+    let unprocessable = |m: String| unprocessable(m);
     // Python's int() also takes surrounding blanks and a sign.
     let number: i32 = cleaned.trim().parse().map_err(|_| unprocessable(format!("Cannot parse season name: '{name}'")))?;
     season_repository::by_number(pool, number)
@@ -273,7 +273,7 @@ pub async fn import(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rows: &[Imp
     for row in rows {
         let max = season_service::for_format(seasons[&row.season_name].format).max_ko_count;
         if row.ko_count > max {
-            return Err(war_service::unprocessable(format!("KO count must be between 0 and {max} for the current format")));
+            return Err(unprocessable(format!("KO count must be between 0 and {max} for the current format")));
         }
     }
     let existing = fight_record_repository::import_keys(pool, alliance_id).await?;

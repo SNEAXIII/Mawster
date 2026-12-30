@@ -1,5 +1,7 @@
 //! `/alliances/{alliance_id}/wars/*`.
 
+use crate::dto::attacker_suggestion_dto::{SuggestedAttackersQuery, SuggestedAttackersResponse};
+use crate::services::attacker_suggestion_service;
 use crate::shared::openapi::{ErrorResponse, Tagged, ValidationErrorResponse};
 use axum::Json;
 use axum::extract::{FromRequestParts, State};
@@ -79,6 +81,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(remove_synergy))
         .routes(routes!(prefights, add_prefight))
         .routes(routes!(remove_prefight))
+        .routes(routes!(get_suggested_attackers))
         .tagged(TAG)
 }
 
@@ -899,4 +902,30 @@ async fn remove_prefight(
     guard_member_can_edit(&state, &war, alliance_id, user.id).await?;
     war_attack_service::remove_prefight(&state.pool, war.id, bg, id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/node/{node_number}/suggested-attackers",
+    params(("battlegroup", description = "1 to 3"), ("node_number", description = "1 to 50 in a regular season, 1 to 10 in a big thing season"), SuggestedAttackersQuery),
+    responses(
+        (status = 200, description = "Champions already sent against the defender, best first", body = SuggestedAttackersResponse),
+        (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance or war", body = ErrorResponse),
+        (status = 422, description = "Invalid query or battlegroup, node off the map, or no defender on it", body = ValidationErrorResponse),
+    ),
+)]
+async fn get_suggested_attackers(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path((alliance_id, _war_id, bg, node)): NodePath,
+    Query(query): Query<SuggestedAttackersQuery>,
+) -> ApiResult<Json<SuggestedAttackersResponse>> {
+    access_service::guard_visitor(&state.pool, alliance_id, user.id).await?;
+    let bg = battlegroup(bg)?;
+    let suggestions =
+        attacker_suggestion_service::get_one_fight_suggestion(&state.pool, &war, bg, node, query.all_nodes)
+            .await?;
+    Ok(Json(suggestions))
 }
