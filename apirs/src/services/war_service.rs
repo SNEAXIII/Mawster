@@ -590,10 +590,12 @@ pub async fn place_defender(pool: &PgPool, war_id: Uuid, battlegroup: i32, body:
         return Err(not_found("Champion not found"));
     }
     let old = war_repository::find_placement(pool, war_id, battlegroup, body.node_number).await?;
+    if let Some(old) = &old {
+        assert_attacker_unlocked(pool, old).await?;
+    }
     let mut transaction = pool.begin().await?;
     let mut old_attacker = None;
     if let Some(old) = &old {
-        assert_attacker_unlocked(pool, old).await?;
         if old.champion_id == body.champion_id {
             war_repository::restate_defender(&mut *transaction, old.id, body, placed_by).await?;
             transaction.commit().await?;

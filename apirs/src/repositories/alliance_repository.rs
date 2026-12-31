@@ -238,9 +238,14 @@ pub async fn soft_delete(transaction: &mut PgConnection, id: Uuid) -> sqlx::Resu
     Ok(())
 }
 
-/// Lock the alliance row until the transaction ends, then count its members.
+/// Lock the alliance row until the transaction ends: whoever counts under a cap goes one at a time.
+pub async fn lock(transaction: &mut PgConnection, alliance_id: Uuid) -> sqlx::Result<()> {
+    sqlx::query_scalar!("SELECT id FROM alliance WHERE id = $1 FOR UPDATE", alliance_id).fetch_optional(transaction).await?;
+    Ok(())
+}
+
 pub async fn lock_and_count_members(transaction: &mut PgConnection, alliance_id: Uuid) -> sqlx::Result<i64> {
-    sqlx::query_scalar!("SELECT id FROM alliance WHERE id = $1 FOR UPDATE", alliance_id).fetch_optional(&mut *transaction).await?;
+    lock(&mut *transaction, alliance_id).await?;
     sqlx::query_scalar!(r#"SELECT count(id) AS "value!" FROM game_account WHERE alliance_id = $1"#, alliance_id).fetch_one(&mut *transaction).await
 }
 

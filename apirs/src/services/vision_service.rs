@@ -629,10 +629,11 @@ pub async fn confirm(pool: &PgPool, import: &Import, body: &ConfirmRequest) -> A
     if import.status == VisionImportStatus::Confirmed {
         return Ok(0);
     }
+    // The review-screen opt-in is authoritative over the upload's.
+    // Before the transaction: it copies screenshots, and a retry writes the same keys again.
+    let archived = if body.share_dataset { archive(pool, import.id, &body.rows).await? } else { 0 };
     let mut transaction = pool.begin().await?;
     record_corrections(&mut transaction, import.id, &body.rows).await?;
-    // The review-screen opt-in is authoritative over the upload's.
-    let archived = if body.share_dataset { archive(pool, import.id, &body.rows).await? } else { 0 };
     vision_repository::confirm(&mut *transaction, import.id, body.share_dataset).await?;
     transaction.commit().await?;
     Ok(archived)

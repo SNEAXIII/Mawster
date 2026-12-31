@@ -2,11 +2,12 @@
 
 
 
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::dto::alliance_dto::{AllianceInvitationResponse, AllianceRosterEntryResponse, AllianceVisitorResponse};
 use crate::enums::game::{InvitationStatus, InvitationType};
+use crate::repositories::alliance_repository;
 use crate::repositories::alliance_social_repository::{self, PendingInvitation};
 use crate::services::alliance_service::{assert_not_in_alliance, assert_room_for_member};
 use crate::services::{game_account_service, roster_service};
@@ -32,15 +33,13 @@ pub async fn for_alliance(pool: &PgPool, alliance_id: Uuid) -> ApiResult<Vec<All
     Ok(alliance_social_repository::pending_of_alliance(pool, alliance_id).await?)
 }
 
-async fn is_visitor(pool: &PgPool, alliance_id: Uuid, game_account_id: Uuid) -> sqlx::Result<bool> {
-    alliance_social_repository::is_visitor(pool, alliance_id, game_account_id).await
-}
-
-async fn assert_can_become_visitor(pool: &PgPool, alliance_id: Uuid, game_account_id: Uuid) -> ApiResult<()> {
-    if is_visitor(pool, alliance_id, game_account_id).await? {
+/// ponytail: Python counts without a lock, so two concurrent acceptances can pass its cap.
+async fn assert_can_become_visitor(transaction: &mut PgConnection, alliance_id: Uuid, game_account_id: Uuid) -> ApiResult<()> {
+    alliance_repository::lock(&mut *transaction, alliance_id).await?;
+    if alliance_social_repository::is_visitor(&mut *transaction, alliance_id, game_account_id).await? {
         return Err(conflict("This game account is already visiting this alliance"));
     }
-    let count = alliance_social_repository::visitor_count(pool, alliance_id).await?;
+    let count = alliance_social_repository::visitor_count(transaction, alliance_id).await?;
     if count >= MAX_VISITORS_PER_ALLIANCE {
         return Err(conflict(format!(
             "This alliance already has {MAX_VISITORS_PER_ALLIANCE} visitors (maximum reached)"
@@ -59,22 +58,22 @@ pub async fn create(
     let account = game_account_service::find(pool, game_account_id, false)
         .await?
         .ok_or_else(|| not_found("Game account not found"))?;
+    let inviter = game_account_service::live_accounts(pool, inviter_user_id)
+        .await?
+        .into_iter()
+        .find(|a| a.alliance_id == Some(alliance_id));
     let mut transaction = pool.begin().await?;
     if kind == InvitationType::Member {
         assert_not_in_alliance(&account)?;
         assert_room_for_member(&mut transaction, alliance_id).await?;
     } else {
-        assert_can_become_visitor(pool, alliance_id, game_account_id).await?;
+        assert_can_become_visitor(&mut transaction, alliance_id, game_account_id).await?;
     }
     let pending = alliance_social_repository::has_pending(&mut *transaction, alliance_id, game_account_id, kind).await?;
     if pending {
         return Err(conflict("A pending invitation already exists for this game account in this alliance"));
     }
-    let inviter = game_account_service::live_accounts(pool, inviter_user_id)
-        .await?
-        .into_iter()
-        .find(|a| a.alliance_id == Some(alliance_id))
-        .ok_or_else(|| forbidden("You don't have a game account in this alliance"))?;
+    let inviter = inviter.ok_or_else(|| forbidden("You don't have a game account in this alliance"))?;
     let id = Uuid::now_v7();
     alliance_social_repository::insert_invitation(&mut *transaction, id, alliance_id, game_account_id, inviter.id, kind).await?;
     transaction.commit().await?;
@@ -100,7 +99,7 @@ async fn pending_for_user(pool: &PgPool, id: Uuid, user_id: Uuid) -> ApiResult<P
     Ok(invitation)
 }
 
-async fn respond(transaction: &mut sqlx::PgConnection, id: Uuid, status: InvitationStatus) -> sqlx::Result<()> {
+async fn respond(transaction: &mut PgConnection, id: Uuid, status: InvitationStatus) -> sqlx::Result<()> {
     alliance_social_repository::respond(&mut *transaction, id, status).await?;
     Ok(())
 }
@@ -108,8 +107,8 @@ async fn respond(transaction: &mut sqlx::PgConnection, id: Uuid, status: Invitat
 pub async fn accept(pool: &PgPool, id: Uuid, user_id: Uuid) -> ApiResult<AllianceInvitationResponse> {
     let invitation = pending_for_user(pool, id, user_id).await?;
     if invitation.kind == InvitationType::Visitor {
-        assert_can_become_visitor(pool, invitation.alliance_id, invitation.game_account_id).await?;
         let mut transaction = pool.begin().await?;
+        assert_can_become_visitor(&mut transaction, invitation.alliance_id, invitation.game_account_id).await?;
         alliance_social_repository::insert_visitor(&mut *transaction, invitation.alliance_id, invitation.game_account_id).await?;
         respond(&mut transaction, id, InvitationStatus::Accepted).await?;
         transaction.commit().await?;

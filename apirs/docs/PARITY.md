@@ -76,6 +76,8 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 - `PATCH /alliances/{id}/elo|tier` look the alliance up with `session.get` (deleted ones pass the
   first 404 check), every other route goes through the live-only loader.
 - Accepting a member invitation commits the visitor removal on its own, mid-acceptance.
+- ponytail (deliberate divergence): apirs locks the alliance before counting its visitors, so two concurrent
+  acceptances cannot pass the cap of 10. Python counts without a lock.
 - `GET /alliances/{id}/eligible-members` is the whole player base outside an alliance, whatever
   alliance asks (only pending invitations of *any* alliance are excluded).
 - `BANNED_CHAMPION_LIST_TOO_LONG` says "cannot exceed 6" while `MAX_BANNED_CHAMPIONS` is 7.
