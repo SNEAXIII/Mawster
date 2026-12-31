@@ -58,6 +58,9 @@ pub struct FightRecordsQuery {
     pub game_account_pseudo: Option<String>,
     #[serde(default, deserialize_with = "py_bool::option")]
     pub planning_error_only: Option<bool>,
+    #[serde(default, deserialize_with = "py_bool::option")]
+    pub assisted: Option<bool>,
+    pub exclude_war_id: Option<Uuid>,
     #[serde(default = "one")]
     #[validate(range(min = 1))]
     pub page: i64,

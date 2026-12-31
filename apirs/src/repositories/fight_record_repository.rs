@@ -86,7 +86,11 @@ pub struct FightRecordRow {
 
 fn push_union(sql: &mut QueryBuilder<Postgres>, ids: &[Uuid], query: &FightRecordsQuery) -> bool {
     let regular = matches!(query.source, Source::NonImported | Source::All);
-    let imported = matches!(query.source, Source::Imported | Source::All) && query.game_account_pseudo.is_none() && query.tier.is_none();
+    // An import has no player, tier or assistor: those filters never match it.
+    let imported = matches!(query.source, Source::Imported | Source::All)
+        && query.game_account_pseudo.is_none()
+        && query.tier.is_none()
+        && query.assisted != Some(true);
     if !regular && !imported {
         return false;
     }
@@ -125,6 +129,12 @@ fn push_union(sql: &mut QueryBuilder<Postgres>, ids: &[Uuid], query: &FightRecor
         }
         if let Some(pe) = query.planning_error_only {
             sql.push(" AND p.is_planning_error = ").push_bind(pe);
+        }
+        if let Some(assisted) = query.assisted {
+            sql.push(" AND (p.assist_champion_user_id IS NOT NULL) = ").push_bind(assisted);
+        }
+        if let Some(id) = query.exclude_war_id {
+            sql.push(" AND w.id <> ").push_bind(id);
         }
         if let Some(pseudo) = &query.game_account_pseudo {
             sql.push(" AND g.game_pseudo ILIKE ").push_bind(format!("%{pseudo}%"));

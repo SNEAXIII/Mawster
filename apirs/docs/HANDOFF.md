@@ -36,22 +36,22 @@ and vision browser uploads (presigned URLs point at the fake `s3.test`).
 
 ## State (full run 2026-12-30, before the final ranking: 1413 passed, 17 failed, 46 skipped)
 
-`api/` gained routes and tests since every route was ported on 2026-12-23. The 17 known failures:
+`api/` gained routes and tests since every route was ported on 2026-12-23. The 12 known failures:
 
-- 9 to port: champion search ignoring punctuation (4), fight filters (3, plus 2 `suggested-attackers` tests).
+- 4 to port: champion search ignoring punctuation.
 - 8 untestable over HTTP: monkeypatched Python, `NaN` / surrogate bodies (see `PARITY.md`).
 
 The 46 skips are `auth/`, which apirs implements its own way.
 
 ### Done: `suggested-attackers`
 
-29 of its 31 tests pass (2026-12-30). The other 2 (`test_total_equals_the_fight_count`) read `/fight-records` and
-wait for the fight filters below. The ranking is in `services/matchup_ranking.rs`, as pure functions.
+All 31 of its tests pass (2026-12-31). Its fight-list test reads `/fight-records`, which takes `assisted` and
+`exclude_war_id` since then. The ranking is in `services/matchup_ranking.rs`, as pure functions.
 Python: `AttackerSuggestionService.py`, `_matchup_success.py`, and its tests in `matchup_success_test.py`.
 
 ## Left
 
-- The failures to port above.
+- The 4 failures to port above.
 - Vision backends: `services/vision_infra.rs` is in-memory only. Real RustFS (S3, presigned URLs
   signed on the public endpoint) and RabbitMQ (`vision.jobs` publish, `vision.results` consumer
   feeding a port of `VisionResultService.handle`), then `VisionReaperService`.
