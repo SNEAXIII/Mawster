@@ -333,13 +333,8 @@ async fn fighters(pool: &PgPool, ids: &[Uuid]) -> sqlx::Result<HashMap<Uuid, Fig
     Ok(war_repository::fighters(pool, ids).await?.into_iter().map(|f| (f.cu_id, f)).collect())
 }
 
-
-pub async fn placement_by_node(pool: &PgPool, war_id: Uuid, battlegroup: i32, node: i32) -> sqlx::Result<Option<Placement>> {
-    war_repository::placement_by_node(pool, war_id, battlegroup, node).await
-}
-
 pub async fn get_placement(pool: &PgPool, war_id: Uuid, battlegroup: i32, node: i32) -> ApiResult<Placement> {
-    placement_by_node(pool, war_id, battlegroup, node).await?.ok_or_else(|| not_found(NO_DEFENDER_ON_NODE))
+    war_repository::find_placement(pool, war_id, battlegroup, node).await?.ok_or_else(|| not_found(NO_DEFENDER_ON_NODE))
 }
 
 /// `ClosedWarPolicy.is_attacker_locked`: an ended war's fight by a player who left the battlegroup.
@@ -594,7 +589,7 @@ pub async fn place_defender(pool: &PgPool, war_id: Uuid, battlegroup: i32, body:
     if champion_service::find(pool, body.champion_id).await?.is_none() {
         return Err(not_found("Champion not found"));
     }
-    let old = placement_by_node(pool, war_id, battlegroup, body.node_number).await?;
+    let old = war_repository::find_placement(pool, war_id, battlegroup, body.node_number).await?;
     let mut transaction = pool.begin().await?;
     let mut old_attacker = None;
     if let Some(old) = &old {

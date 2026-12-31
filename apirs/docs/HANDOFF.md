@@ -152,10 +152,6 @@ Discussed, not started unless a point says so. A finished point is removed, the 
     - After phase 1, nested JSON: `attacker` and `assistor` as `Option<FighterResponse>`, one struct for
       both. It changes the contract, so the front, Cypress and the pytest suite move with it.
 18. **Hunt duplication, function by function** (to do): go through every service and repository. Known so far:
-    - Service functions that only forward to the repository: `war_service::placement_by_node`,
-      `roster_service::find`. Remove them, callers use the repository.
-    - `war_repository::placement_by_node` returns an `Option`: rename it `find_placement`.
-      `war_service::get_placement` stays, it carries the 404.
     - Same row loaded twice in one request: `placement_dtos` and `progress` each `load` the war for the
       defense page. Load it once and pass `&War`, like the format in point 16.
 19. **Access errors documented by the extractor** (to do, with point 13): each `Alliance*` type gets a

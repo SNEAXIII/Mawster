@@ -13,7 +13,7 @@ use validator::Validate;
 use crate::dto::alliance_dto::trimmed;
 use crate::enums::game::{AttackPreference, SeasonFormat, rarity};
 use crate::models::game_account_model::AccountPseudo;
-use crate::repositories::{alliance_repository, defense_repository};
+use crate::repositories::{alliance_repository, defense_repository, roster_repository};
 use crate::services::season_service::{self, for_format};
 use crate::services::{game_account_service, roster_service};
 use crate::shared::error::{ApiError, ApiResult, bad_request, conflict, not_found};
@@ -592,7 +592,7 @@ pub async fn set_plan_node(
 ) -> ApiResult<Plan> {
     node_on_map(plan.format, node_number)?;
     let champion_id = if let Some(cu_id) = champion_user_id {
-        let entry = roster_service::find(pool, cu_id).await?.ok_or_else(|| not_found("Champion not found in roster"))?;
+        let entry = roster_repository::find(pool, cu_id).await?.ok_or_else(|| not_found("Champion not found in roster"))?;
         if champion_id.is_some_and(|c| c != entry.champion_id) {
             return Err(bad_request("This roster entry is not the champion placed on the node"));
         }

@@ -13,6 +13,7 @@ use crate::dto::attacker_suggestion_dto::AttackerUnavailableReason;
 use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat};
 use crate::models::game_account_model::AccountPseudo;
 use crate::repositories::war_attack_repository::{self, AttackerCopy, Entry, RosterCopy};
+use crate::repositories::war_repository;
 use crate::services::{champion_service, game_account_service, roster_service};
 use crate::services::season_service::for_format;
 use crate::services::war_service::{
@@ -502,7 +503,7 @@ pub async fn available_prefight(pool: &PgPool, alliance_id: Uuid, bg: i32, war: 
 pub async fn assign_attacker(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32, node: i32, cu_id: Uuid) -> ApiResult<WarPlacementResponse> {
     let war = war_service::load(pool, war_id).await?;
     assert_node_on_map(pool, &war, node).await?;
-    let placement = war_service::placement_by_node(pool, war_id, bg, node)
+    let placement = war_repository::find_placement(pool, war_id, bg, node)
         .await?
         .ok_or_else(|| unprocessable("This node has no defender — place a defender first"))?;
     assert_not_completed(&placement)?;
@@ -856,7 +857,7 @@ pub async fn add_prefight(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i3
         return Err(unprocessable("This champion does not have a pre-fight ability"));
     }
     assert_in_bg(alliance, group, alliance_id, bg)?;
-    let target = war_service::placement_by_node(pool, war_id, bg, body.target_node_number)
+    let target = war_repository::find_placement(pool, war_id, bg, body.target_node_number)
         .await?
         .ok_or_else(|| unprocessable("Target node has no defender placed in this war+BG"))?;
     if target.attacker_champion_user_id.is_none() {

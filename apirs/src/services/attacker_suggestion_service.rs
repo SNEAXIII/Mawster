@@ -35,7 +35,7 @@ pub async fn get_one_fight_suggestion(
     all_nodes: bool,
 ) -> ApiResult<SuggestedAttackersResponse> {
     war_attack_service::assert_node_on_map(pool, war, node).await?;
-    let Some(placement) = war_repository::placement_by_node(pool, war.id, bg, node).await? else {
+    let Some(placement) = war_repository::find_placement(pool, war.id, bg, node).await? else {
         return Err(unprocessable(
             "This node has no defender — place a defender first",
         ));

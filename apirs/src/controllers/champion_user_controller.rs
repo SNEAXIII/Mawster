@@ -16,7 +16,7 @@ use crate::extractors::current_user_extractor::CurrentUser;
 use crate::models::champion_user_model::ChampionUser;
 use crate::services::access_service;
 use crate::services::game_account_service::{self, GAME_ACCOUNT_NOT_FOUND};
-use crate::services::roster_service::{self, CHAMPION_USER_NOT_FOUND, NOT_YOUR_CHAMPION};
+use crate::services::roster_service::{self, NOT_YOUR_CHAMPION};
 use crate::shared::error::{ApiResult, forbidden, not_found};
 use crate::shared::extract::{Body, Path};
 use crate::state::AppState;
@@ -40,9 +40,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 
 /// 404 when missing, 403 unless it sits on one of the caller's live accounts.
 async fn own_entry(state: &AppState, id: Uuid, user_id: Uuid) -> ApiResult<ChampionUser> {
-    let entry = roster_service::find(&state.pool, id)
-        .await?
-        .ok_or_else(|| not_found(CHAMPION_USER_NOT_FOUND))?;
+    let entry = roster_service::get_entry(&state.pool, id).await?;
     let account = game_account_service::find(&state.pool, entry.game_account_id, false).await?;
     if account.is_none_or(|account| account.user_id != user_id) {
         return Err(forbidden(NOT_YOUR_CHAMPION));

@@ -281,7 +281,7 @@ pub async fn refreeze_record(executor: impl PgExecutor<'_>, placement_id: Uuid) 
     Ok(())
 }
 
-pub async fn placement_by_node(executor: impl PgExecutor<'_>, war_id: Uuid, battlegroup: i32, node: i32) -> sqlx::Result<Option<Placement>> {
+pub async fn find_placement(executor: impl PgExecutor<'_>, war_id: Uuid, battlegroup: i32, node: i32) -> sqlx::Result<Option<Placement>> {
     sqlx::query_as!(
         Placement,
         r#"SELECT p.id, p.war_id, p.battlegroup, p.node_number, p.champion_id, p.stars, p.rank, p.ascension, p.placed_by_id, p.created_at, p.attacker_champion_user_id, p.assist_champion_user_id, p.ko_count, p.assist_ko_count, p.war_boost, p.has_defense_boost, p.has_power_boost, p.has_specials_boost, p.is_planning_error, p.fight_status FROM war_defense_placement p WHERE p.war_id = $1 AND p.battlegroup = $2 AND p.node_number = $3"#,

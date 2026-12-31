@@ -40,8 +40,9 @@ fn checked_ascension(ascension: i32, champion: &Champion) -> ApiResult<i32> {
     Ok(if champion.is_ascendable { ascension } else { 0 })
 }
 
-pub async fn find<'e>(executor: impl PgExecutor<'e>, id: Uuid) -> sqlx::Result<Option<ChampionUser>> {
-    roster_repository::find(executor, id).await
+/// A roster entry, or a 404.
+pub async fn get_entry(pool: &PgPool, id: Uuid) -> ApiResult<ChampionUser> {
+    roster_repository::find(pool, id).await?.ok_or_else(|| not_found(CHAMPION_USER_NOT_FOUND))
 }
 
 /// `{champion_id: (attacker, defender)}` for the current (non-ended) season.
@@ -228,7 +229,7 @@ pub async fn create_upgrade_request(
     let (stars, rank) = parse_rarity(&code).ok_or_else(|| {
         bad_request(format!("Invalid rarity '{target_rarity}'. Must be one of: {}", valid_rarities()))
     })?;
-    let entry = find(pool, champion_user_id)
+    let entry = roster_repository::find(pool, champion_user_id)
         .await?
         .ok_or_else(|| not_found("Champion user entry not found"))?;
     if (stars, rank) <= (entry.stars, entry.rank) {
@@ -257,9 +258,7 @@ pub async fn create_upgrade_request(
 
 /// `POST /champion-users/upgrade-requests`: on one's own entry, or as an officer of the owner's alliance.
 pub async fn request_upgrade(pool: &PgPool, user_id: Uuid, champion_user_id: Uuid, requested_rarity: &str) -> ApiResult<Uuid> {
-    let entry = find(pool, champion_user_id)
-        .await?
-        .ok_or_else(|| not_found(CHAMPION_USER_NOT_FOUND))?;
+    let entry = get_entry(pool, champion_user_id).await?;
     let target = game_account_service::find(pool, entry.game_account_id, false)
         .await?
         .ok_or_else(|| not_found(GAME_ACCOUNT_NOT_FOUND))?;
@@ -285,9 +284,7 @@ pub async fn cancel_upgrade_request(pool: &PgPool, user_id: Uuid, request_id: Uu
     let champion_user_id = roster_repository::upgrade_entry(pool, request_id)
         .await?
         .ok_or_else(|| not_found("Upgrade request not found"))?;
-    let entry = find(pool, champion_user_id)
-        .await?
-        .ok_or_else(|| not_found(CHAMPION_USER_NOT_FOUND))?;
+    let entry = get_entry(pool, champion_user_id).await?;
     let target = game_account_service::find(pool, entry.game_account_id, false).await?;
     let Some(alliance_id) = target.and_then(|target| target.alliance_id) else {
         return Err(forbidden("Not authorized to cancel this upgrade request"));
