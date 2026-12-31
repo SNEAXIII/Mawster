@@ -19,7 +19,8 @@ use crate::dto::alliance_dto::{
 use crate::dto::game_account_dto::GameAccountResponse;
 use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::access_service::{self, ALLIANCE_NOT_FOUND, NOT_ALLIANCE_MEMBER, Rank};
-use crate::services::alliance_social_service::{self, RosterFilters};
+use crate::dto::alliance_dto::RosterFilters;
+use crate::services::{alliance_roster_service, invitation_service, visitor_service};
 use crate::services::alliance_service;
 use crate::shared::error::{ApiResult, forbidden, not_found};
 use crate::shared::extract::{Body, Path, Query};
@@ -68,7 +69,7 @@ type Ok<T> = ApiResult<Json<T>>;
     ),
 )]
 async fn my_invitations(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> Ok<Vec<AllianceInvitationResponse>> {
-    Ok(Json(alliance_social_service::for_user(&state.pool, user.id).await?))
+    Ok(Json(invitation_service::for_user(&state.pool, user.id).await?))
 }
 
 /// Join as member or visitor, as the invitation says.
@@ -84,7 +85,7 @@ async fn my_invitations(CurrentUser(user): CurrentUser, State(state): State<AppS
     ),
 )]
 async fn accept_invitation(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> Ok<AllianceInvitationResponse> {
-    Ok(Json(alliance_social_service::accept(&state.pool, id, user.id).await?))
+    Ok(Json(invitation_service::accept(&state.pool, id, user.id).await?))
 }
 
 #[utoipa::path(
@@ -98,7 +99,7 @@ async fn accept_invitation(CurrentUser(user): CurrentUser, State(state): State<A
     ),
 )]
 async fn decline_invitation(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> Ok<AllianceInvitationResponse> {
-    Ok(Json(alliance_social_service::decline(&state.pool, id, user.id).await?))
+    Ok(Json(invitation_service::decline(&state.pool, id, user.id).await?))
 }
 
 /// Officers invite a game account as member or visitor.
@@ -121,7 +122,7 @@ async fn invite(
 ) -> ApiResult<(StatusCode, Json<AllianceInvitationResponse>)> {
     alliance_service::get_live(&state.pool, alliance_id).await?;
     access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Officer).await?;
-    let invitation = alliance_social_service::create(&state.pool, alliance_id, body.game_account_id, user.id, body.kind).await?;
+    let invitation = invitation_service::create(&state.pool, alliance_id, body.game_account_id, user.id, body.kind).await?;
     Ok((StatusCode::CREATED, Json(invitation)))
 }
 
@@ -137,7 +138,7 @@ async fn invite(
 )]
 async fn alliance_invitations(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>) -> Ok<Vec<AllianceInvitationResponse>> {
     access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Officer).await?;
-    Ok(Json(alliance_social_service::for_alliance(&state.pool, alliance_id).await?))
+    Ok(Json(invitation_service::for_alliance(&state.pool, alliance_id).await?))
 }
 
 #[utoipa::path(
@@ -158,7 +159,7 @@ async fn cancel_invitation(
 ) -> Ok<MessageResponse> {
     alliance_service::get_live(&state.pool, path.alliance_id).await?;
     access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Officer).await?;
-    alliance_social_service::cancel(&state.pool, path.invitation_id, path.alliance_id).await?;
+    invitation_service::cancel(&state.pool, path.invitation_id, path.alliance_id).await?;
     Ok(Json(MessageResponse::new("Invitation cancelled")))
 }
 
@@ -512,7 +513,7 @@ async fn set_group(
 )]
 async fn visitors(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>) -> Ok<Vec<AllianceVisitorResponse>> {
     access_service::guard_visitor(&state.pool, alliance_id, user.id).await?;
-    Ok(Json(alliance_social_service::visitors(&state.pool, alliance_id).await?))
+    Ok(Json(visitor_service::visitors(&state.pool, alliance_id).await?))
 }
 
 #[utoipa::path(
@@ -528,7 +529,7 @@ async fn leave_as_visitor(CurrentUser(user): CurrentUser, State(state): State<Ap
     let account = access_service::visitor_account(&state.pool, alliance_id, user.id)
         .await?
         .ok_or_else(|| forbidden(NOT_ALLIANCE_MEMBER))?;
-    alliance_social_service::remove_visitor(&state.pool, alliance_id, account).await?;
+    visitor_service::remove_visitor(&state.pool, alliance_id, account).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -545,7 +546,7 @@ async fn leave_as_visitor(CurrentUser(user): CurrentUser, State(state): State<Ap
 async fn kick_visitor(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<AlliancePlayerPath>) -> ApiResult<StatusCode> {
     alliance_service::get_live(&state.pool, path.alliance_id).await?;
     access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Officer).await?;
-    alliance_social_service::remove_visitor(&state.pool, path.alliance_id, path.game_account_id).await?;
+    visitor_service::remove_visitor(&state.pool, path.alliance_id, path.game_account_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -568,5 +569,5 @@ async fn roster(
     Query(filters): Query<RosterFilters>,
 ) -> Ok<Vec<AllianceRosterEntryResponse>> {
     access_service::guard_visitor(&state.pool, alliance_id, user.id).await?;
-    Ok(Json(alliance_social_service::roster(&state.pool, alliance_id, &filters).await?))
+    Ok(Json(alliance_roster_service::roster(&state.pool, alliance_id, &filters).await?))
 }

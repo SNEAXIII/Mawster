@@ -132,8 +132,6 @@ Discussed, not started unless a point says so. A finished point is removed, the 
     - A status appears once per route: a type giving a 404 excludes a second one with another text.
     - utoipa does not register the schemas of such a type: declare `ErrorResponse` on `ApiDoc`.
     - The 401 and the "Invalid body" 422 are already added by `document_extractor_errors`.
-20. **Split `alliance_social_*`** (proposed): it mixes invitations, visitors and the roster view. One module
-    per subject, in the service and the repository.
 21. **One repo with the vision worker** (user's plan): a Cargo workspace at the root, with a
     `vision-contract` crate holding the message types shared by `apirs` and `rust-vision`; `static-assets` joins too. Binaries stay separate.
     - Order: the workspace alone, the contract crate, then S3 and RabbitMQ.

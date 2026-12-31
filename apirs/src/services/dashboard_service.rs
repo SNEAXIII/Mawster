@@ -11,7 +11,7 @@ use crate::dto::champion_user_dto::UpgradeRequestResponse;
 use crate::models::game_account_model::GameAccount;
 use crate::repositories::war_repository;
 use crate::services::defense_service::DefensePlanNodeResponse;
-use crate::services::{alliance_social_service, defense_service, game_account_service, roster_service, season_service};
+use crate::services::{defense_service, game_account_service, invitation_service, roster_service, season_service};
 use crate::shared::error::{ApiResult, not_found};
 
 #[derive(Debug, Deserialize, Validate, IntoParams)]
@@ -48,7 +48,7 @@ pub async fn dashboard(pool: &PgPool, user_id: Uuid, game_account_id: Uuid) -> A
         .await?
         .filter(|p| p.user_id == user_id)
         .ok_or_else(|| not_found("Game account not found"))?;
-    let invitations = alliance_social_service::for_player(pool, user_id, player.id).await?;
+    let invitations = invitation_service::for_player(pool, user_id, player.id).await?;
     let upgrade_requests = roster_service::pending_upgrades(pool, player.id).await?;
     let mut alliance = None;
     let mut defense = vec![];
