@@ -64,7 +64,7 @@ Rules for layers, SQL, transactions, OpenAPI and names: `../CLAUDE.md`. What is 
   `routes!(h).map(|r| audit::<Dto<T>|NoBody>(a, r))`; `AdminUser` / `SuperAdminUser` fill the audit slot.
 - Runtime SQL left: `QueryBuilder` filters, a chosen sort column or scope, the statistics CTEs, the
   dev table wipe (point 4).
-- Extractors from `shared::extract`: `Path`, `Query` (serde_html_form, `py_bool`), `Json`,
+- Extractors from `shared::extract`: `Path`, `Query` (serde_html_form, `py_bool`), `Body`,
   `ValidList`, `battlegroup()` / `node_number()` range checks, `sanitize_text`, `py_datetime`.
 - Errors: `shared::error` helpers (`not_found`, `forbidden`, `conflict`, `bad_request`,
   `http_error`, `unprocessable`) render `{"message": ...}` like `api/main.py`.
@@ -183,9 +183,6 @@ Discussed, not started unless a point says so. A finished point is removed, the 
 24. **Redo the pre-commit** (to do later): `.pre-commit-config.yaml` has rustfmt and clippy hooks for
     `static-assets` and `rust-vision`, none for `apirs`. To decide then: which of `cargo fmt` (after point 6),
     `make lint`, `make sqlx-check` and `make fmt-sql` run at commit. With point 21, one set of Rust hooks is enough.
-25. **Rename our `Json` extractor to `Body`** (to do): `shared/extract.rs` exports a `Json` that validates, and
-    the 5 controllers using it import it as `Body` so it does not clash with `axum::Json`, the response type.
-    Name it `Body` at the source and drop the `as Body`.
 
 ## Harness changes on this branch (api/tests)
 

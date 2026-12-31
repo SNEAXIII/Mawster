@@ -20,7 +20,7 @@ use crate::services::moderation_service::{
 };
 use crate::shared::audit::{Audit, Dto, NoBody};
 use crate::shared::error::ApiResult;
-use crate::shared::extract::{Json as Body, Path, Query, battlegroup};
+use crate::shared::extract::{Body, Path, Query, battlegroup};
 use crate::state::AppState;
 
 const TAG: &str = "Moderation";

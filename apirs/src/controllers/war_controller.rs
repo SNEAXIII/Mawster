@@ -25,7 +25,7 @@ use crate::services::war_service::{
     WarOpponentDeathsRequest, WarPlacementCreateRequest, WarPlacementResponse, WarResponse,
 };
 use crate::shared::error::{ApiError, ApiResult};
-use crate::shared::extract::{Json as Body, Path, Query, battlegroup};
+use crate::shared::extract::{Body, Path, Query, battlegroup};
 use crate::state::AppState;
 
 /// Matched by name: the route's other parameters are ignored.

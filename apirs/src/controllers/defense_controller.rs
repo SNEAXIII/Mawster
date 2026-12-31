@@ -18,7 +18,7 @@ use crate::services::defense_service::{
 };
 use crate::services::season_service;
 use crate::shared::error::ApiResult;
-use crate::shared::extract::{Json as Body, Path, Query, battlegroup, node_number};
+use crate::shared::extract::{Body, Path, Query, battlegroup, node_number};
 use crate::state::AppState;
 
 const TAG: &str = "Defense";

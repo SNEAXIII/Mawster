@@ -21,7 +21,7 @@ use crate::services::access_service::{self, ALLIANCE_NOT_FOUND, NOT_ALLIANCE_MEM
 use crate::services::alliance_social_service::{self, RosterFilters};
 use crate::services::alliance_service;
 use crate::shared::error::{ApiResult, forbidden, not_found};
-use crate::shared::extract::{Json as Body, Path, Query};
+use crate::shared::extract::{Body, Path, Query};
 use crate::state::AppState;
 
 const TAG: &str = "Alliances";

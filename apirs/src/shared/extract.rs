@@ -1,4 +1,4 @@
-//! `Path`, `Query` and `Json` that fail the way `api/` does: a 422 with an `errors` map.
+//! `Path`, `Query` and `Body` (JSON) that fail the way `api/` does: a 422 with an `errors` map.
 //!
 //! The front and the integration suite only read the status; the list keeps the shape honest.
 
@@ -59,9 +59,9 @@ fn parse_query<T: DeserializeOwned + Validate>(raw: &str) -> Result<Query<T>, Ap
 
 /// A JSON body, parsed then validated.
 #[derive(Debug, Clone, Copy)]
-pub struct Json<T>(pub T);
+pub struct Body<T>(pub T);
 
-impl<T, S> FromRequest<S> for Json<T>
+impl<T, S> FromRequest<S> for Body<T>
 where
     T: DeserializeOwned + Validate,
     S: Send + Sync,

@@ -21,7 +21,7 @@ use crate::services::vision_service::{
     VisionInitResponse, VisionJobResponse, VisionPredictionsResponse,
 };
 use crate::shared::error::{ApiError, ApiResult, http_error};
-use crate::shared::extract::{self, Path, Query, py_bool};
+use crate::shared::extract::{Body, Path, Query, py_bool};
 use crate::shared::openapi::{ErrorResponse, Tagged, ValidationErrorResponse};
 use crate::state::AppState;
 
@@ -158,7 +158,7 @@ async fn create(CurrentUser(user): CurrentUser, State(state): State<AppState>, f
 async fn init(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
-    extract::Json(body): extract::Json<InitRequest>,
+    Body(body): Body<InitRequest>,
 ) -> ApiResult<(StatusCode, Json<VisionInitResponse>)> {
     assert_vision_enabled(&state)?;
     Ok((StatusCode::CREATED, Json(vision_service::init_import(&state.pool, user.id, &body).await?)))
@@ -284,7 +284,7 @@ async fn confirm(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
     Path(import_id): Path<Uuid>,
-    extract::Json(body): extract::Json<ConfirmRequest>,
+    Body(body): Body<ConfirmRequest>,
 ) -> ApiResult<Json<ConfirmResponse>> {
     assert_vision_enabled(&state)?;
     let import = vision_service::own_import(&state.pool, import_id, user.id).await?;

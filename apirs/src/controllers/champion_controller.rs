@@ -19,7 +19,7 @@ use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::champion_service;
 use crate::shared::audit::{Audit, BodyModel, Dto, NoBody, audited};
 use crate::shared::error::{ApiError, ApiResult};
-use crate::shared::extract::{self, Path, Query, ValidList};
+use crate::shared::extract::{Body, Path, Query, ValidList};
 use crate::shared::openapi::{ErrorResponse, MessageResponse, ValidationErrorResponse, Tagged};
 use crate::state::AppState;
 
@@ -98,7 +98,7 @@ async fn update_alias(
     _admin: AdminUser,
     State(state): State<AppState>,
     Path(champion_id): Path<Uuid>,
-    extract::Json(body): extract::Json<ChampionUpdateAliasRequest>,
+    Body(body): Body<ChampionUpdateAliasRequest>,
 ) -> ApiResult<Json<MessageResponse>> {
     champion_service::update_alias(&state.pool, champion_id, body.alias.as_deref()).await?;
     Ok(Json(MessageResponse::new("Alias du champion mis à jour avec succès")))
@@ -180,7 +180,7 @@ async fn toggle_prefight(
 async fn load(
     _admin: AdminUser,
     State(state): State<AppState>,
-    extract::Json(body): extract::Json<ValidList<ChampionLoadRequest>>,
+    Body(body): Body<ValidList<ChampionLoadRequest>>,
 ) -> ApiResult<Json<ChampionLoadResponse>> {
     let result = champion_service::load(&state.pool, &body.0).await?;
     Ok(Json(ChampionLoadResponse {

@@ -18,7 +18,7 @@ use crate::services::access_service;
 use crate::services::game_account_service::{self, GAME_ACCOUNT_NOT_FOUND};
 use crate::services::roster_service::{self, CHAMPION_USER_NOT_FOUND, NOT_YOUR_CHAMPION};
 use crate::shared::error::{ApiResult, forbidden, not_found};
-use crate::shared::extract::{self, Path};
+use crate::shared::extract::{Body, Path};
 use crate::state::AppState;
 
 const TAG: &str = "Roster";
@@ -75,7 +75,7 @@ async fn own_account_for_add(state: &AppState, id: Uuid, user_id: Uuid) -> ApiRe
 async fn create(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
-    extract::Json(body): extract::Json<ChampionUserCreateRequest>,
+    Body(body): Body<ChampionUserCreateRequest>,
 ) -> ApiResult<(StatusCode, Json<ChampionUserResponse>)> {
     own_account_for_add(&state, body.game_account_id, user.id).await?;
     let entry = roster_service::create(
@@ -106,7 +106,7 @@ async fn create(
 async fn bulk(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
-    extract::Json(body): extract::Json<ChampionUserBulkRequest>,
+    Body(body): Body<ChampionUserBulkRequest>,
 ) -> ApiResult<(StatusCode, Json<Vec<ChampionUserDetailResponse>>)> {
     own_account_for_add(&state, body.game_account_id, user.id).await?;
     let entries = roster_service::bulk_add(&state.pool, body.game_account_id, &body.champions).await?;
@@ -157,7 +157,7 @@ async fn set_attack_preference(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    extract::Json(body): extract::Json<AttackPreferenceUpdateRequest>,
+    Body(body): Body<AttackPreferenceUpdateRequest>,
 ) -> ApiResult<Json<ChampionUserResponse>> {
     own_entry(&state, id, user.id).await?;
     let entry = roster_service::set_attack_preference(&state.pool, id, body.attack_preference).await?;
@@ -199,7 +199,7 @@ async fn update(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    extract::Json(body): extract::Json<ChampionUserCreateRequest>,
+    Body(body): Body<ChampionUserCreateRequest>,
 ) -> ApiResult<Json<ChampionUserResponse>> {
     own_entry(&state, id, user.id).await?;
     let entry = roster_service::update(&state.pool, id, &body.rarity, body.signature).await?;
@@ -284,7 +284,7 @@ async fn ascend(
 async fn create_upgrade(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
-    extract::Json(body): extract::Json<UpgradeRequestCreate>,
+    Body(body): Body<UpgradeRequestCreate>,
 ) -> ApiResult<(StatusCode, Json<UpgradeRequestResponse>)> {
     let id = roster_service::request_upgrade(&state.pool, user.id, body.champion_user_id, &body.requested_rarity).await?;
     Ok((StatusCode::CREATED, Json(roster_service::upgrade_request_by_id(&state.pool, id).await?)))

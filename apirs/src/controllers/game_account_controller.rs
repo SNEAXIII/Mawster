@@ -14,7 +14,7 @@ use crate::dto::game_account_dto::{
 use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::{access_service, game_account_service};
 use crate::shared::error::{self, ApiResult, forbidden};
-use crate::shared::extract::{self, Path};
+use crate::shared::extract::{Body, Path};
 use crate::shared::openapi::{ErrorResponse, Tagged};
 use crate::state::AppState;
 
@@ -42,7 +42,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 async fn create(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
-    extract::Json(body): extract::Json<GameAccountCreateRequest>,
+    Body(body): Body<GameAccountCreateRequest>,
 ) -> ApiResult<(StatusCode, Json<GameAccountResponse>)> {
     let account =
         game_account_service::create(&state.pool, user.id, &body.game_pseudo, body.is_primary).await?;
@@ -108,7 +108,7 @@ async fn update(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    extract::Json(body): extract::Json<GameAccountCreateRequest>,
+    Body(body): Body<GameAccountCreateRequest>,
 ) -> ApiResult<Json<GameAccountResponse>> {
     let account = game_account_service::find_owned(&state.pool, id, user.id, false).await?;
     let updated =
@@ -198,7 +198,7 @@ async fn put_masteries(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    extract::Json(body): extract::Json<MasteryUpsertBody>,
+    Body(body): Body<MasteryUpsertBody>,
 ) -> ApiResult<Json<Vec<GameAccountMasteryResponse>>> {
     game_account_service::find_owned(&state.pool, id, user.id, false).await?;
     Ok(Json(game_account_service::upsert_masteries(&state.pool, id, &body.0).await?))

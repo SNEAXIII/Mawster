@@ -14,7 +14,7 @@ use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::season_service::{self, SagaRoleResponse, SagaRoleUpsertRequest, SeasonCreateRequest, SeasonResponse};
 use crate::shared::audit::{Audit, Dto, NoBody};
 use crate::shared::error::ApiResult;
-use crate::shared::extract::{Json as Body, Path};
+use crate::shared::extract::{Body, Path};
 use crate::state::AppState;
 
 const TAG: &str = "Seasons";

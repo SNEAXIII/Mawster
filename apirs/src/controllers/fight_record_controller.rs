@@ -14,7 +14,7 @@ use crate::services::fight_record_service::{
 };
 use crate::services::statistic_service::SeasonQuery;
 use crate::shared::error::ApiResult;
-use crate::shared::extract::{Json as Body, Path, Query};
+use crate::shared::extract::{Body, Path, Query};
 use crate::shared::openapi::{ErrorResponse, Tagged, ValidationErrorResponse};
 use crate::state::AppState;
 

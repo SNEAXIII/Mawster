@@ -114,7 +114,7 @@ coverage-html: ## Same, as a browsable HTML report
 	DATABASE_URL="$(TEST_DB_URL)" cargo llvm-cov --workspace --html --open
 
 # The renames that resolve a real name clash; clippy has no lint against the others.
-ALLOWED_RENAMES := Json as (Body|AxumJson)|Write as _
+ALLOWED_RENAMES := Write as _
 
 imports: ## Fail on a renamed import or a crate:: path inside a string (clippy sees neither)
 	@find src -name '*.rs' -exec awk -v allowed='$(ALLOWED_RENAMES)' ' \

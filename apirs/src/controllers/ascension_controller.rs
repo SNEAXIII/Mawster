@@ -16,7 +16,7 @@ use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::ascension_service::{self, AscensionRequestResponse};
 use crate::shared::audit::{Audit, NoBody};
 use crate::shared::error::ApiResult;
-use crate::shared::extract::{self, Path};
+use crate::shared::extract::{Body, Path};
 use crate::state::AppState;
 
 #[derive(Debug, Deserialize, Serialize, Validate, utoipa::ToSchema)]
@@ -62,7 +62,7 @@ async fn champion_ids(_user: CurrentUser, State(state): State<AppState>) -> ApiR
 async fn create(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
-    extract::Json(body): extract::Json<AscensionRequestCreate>,
+    Body(body): Body<AscensionRequestCreate>,
 ) -> ApiResult<StatusCode> {
     ascension_service::create(&state.pool, body.champion_id, user.id).await?;
     Ok(StatusCode::NO_CONTENT)
