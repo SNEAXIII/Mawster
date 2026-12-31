@@ -10,7 +10,7 @@ What clippy or `make imports` can check is not repeated here: run `make lint`.
 - Copy Python's behaviour (statuses, JSON, error texts), not its structure. A difference or an oddity
   kept on purpose gets a `// ponytail:` comment and a line in `docs/PARITY.md`.
 - Read one finished domain of the same kind first, and look for an existing function before adding one.
-- Do not run `cargo fmt`: the crate has never been formatted, it would bury the change.
+- Run `cargo fmt` before a commit: the crate is formatted.
 
 ## Layers
 

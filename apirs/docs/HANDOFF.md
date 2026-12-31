@@ -95,7 +95,6 @@ Discussed, not started unless a point says so. A finished point is removed, the 
 5. **Rust tests** (later): pure functions for the rules, `#[sqlx::test]` (a fresh database per
    test) for services and repositories, mocks only at external boundaries (S3, RabbitMQ, OAuth,
    clock). No database mocks.
-6. `cargo fmt` has never run on the crate: one formatting commit, alone, before the next big change.
 7. **Postgres-side timeouts**: none are set (`lock_timeout`, `statement_timeout`,
    `idle_in_transaction_session_timeout` all `0` on postgres-dev). The app gives up after 5 s on a
    pool acquire (`ACQUIRE_TIMEOUT`) and 10 s per request (`TimeoutLayer`), but Postgres keeps
@@ -148,7 +147,7 @@ Discussed, not started unless a point says so. A finished point is removed, the 
     - `test_edited_closed_war_ignored` (`war_suggested_attackers_test.py`) pins today's behaviour.
     - Keep `w.id <> $2` in `recorded_fights`: the war being viewed must never count.
 24. **Redo the pre-commit** (to do later): `.pre-commit-config.yaml` has rustfmt and clippy hooks for
-    `static-assets` and `rust-vision`, none for `apirs`. To decide then: which of `cargo fmt` (after point 6),
+    `static-assets` and `rust-vision`, none for `apirs`. To decide then: which of `cargo fmt`,
     `make lint`, `make sqlx-check` and `make fmt-sql` run at commit. With point 21, one set of Rust hooks is enough.
 
 ## Harness changes on this branch (api/tests)
