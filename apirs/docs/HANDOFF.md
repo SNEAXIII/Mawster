@@ -18,7 +18,7 @@ make integ TESTS=tests/integration/endpoints/<dir or file> ARGS="-q -rfE"
 ```
 
 `make integ` resets `mawster_rs`, builds, starts the binary on 8012, runs `api/`'s pytest over HTTP.
-The full suite takes ~4 min; redirect to a file and grep `^(FAILED|ERROR)`.
+The full suite takes ~3 min; redirect to a file and grep `^(FAILED|ERROR)`.
 A 500 has its cause in the server log printed in the same output (`grep -a ERROR`).
 
 ### Against the front
@@ -43,6 +43,13 @@ Everything `api/`'s suite can judge over HTTP is ported. The 8 known failures ca
 - `test_fight_over_the_cap_is_rejected`: monkeypatches the cap, the check exists in `war_attack_service`.
 
 The 46 skips are `auth/`, which apirs implements its own way.
+
+## Before the PR can merge
+
+- **CI is red**: `api/`'s integration tests call apirs over HTTP, but the workflow starts neither PostgreSQL nor the
+  Rust binary. It needs both, plus the migrations.
+- **The Python API has no integration test left on this branch**, while it is still the one in production: decide
+  whether the suite must also run against it until the switch.
 
 ## Left
 
@@ -146,6 +153,12 @@ Discussed, not started unless a point says so. A finished point is removed, the 
     - Front first: stop asking for suggestions on an ended war. Then both APIs refuse it (409 proposed).
     - `test_edited_closed_war_ignored` (`war_suggested_attackers_test.py`) pins today's behaviour.
     - Keep `w.id <> $2` in `recorded_fights`: the war being viewed must never count.
+
+24. **Run the suite in parallel** (proposed): `make integ` takes 3 min, one test at a time, because each test truncates
+    the only database. Give each pytest worker its own: N databases copied from a migrated template, N processes on
+    N ports, chosen from the xdist worker id in `utils_db.py` and `utils_client.py`. No test changes.
+    - Watch the connections: each process opens up to 35, PostgreSQL accepts 100 by default.
+    - `JOBS=1` keeps today's mode for debugging.
 
 ## Harness changes on this branch (api/tests)
 
