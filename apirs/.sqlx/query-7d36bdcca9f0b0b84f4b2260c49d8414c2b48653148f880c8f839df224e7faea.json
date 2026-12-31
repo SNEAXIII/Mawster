@@ -1,0 +1,145 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH totals AS (\n            SELECT\n                f.game_account_id,\n                count(DISTINCT f.war_id) AS wars,\n                coalesce(sum(f.ko_count) FILTER (WHERE f.is_normal), 0) AS kos,\n                count(*) FILTER (WHERE f.is_normal) AS fights,\n                sum(\n                    CASE\n                        WHEN\n                            f.is_assist OR (f.is_normal AND f.was_helped)\n                            THEN 0.5\n                        WHEN f.is_normal THEN 1 ELSE 0\n                    END\n                ) AS weighted_fights,\n                count(*) FILTER (WHERE f.is_assist) AS assists,\n                count(*) FILTER (WHERE f.is_normal AND f.was_helped) AS times_helped,\n                count(*) FILTER (\n                    WHERE f.is_normal\n                    AND NOT f.is_assist\n                    AND f.node_number BETWEEN 37 AND 49\n                ) AS miniboss,\n                count(*) FILTER (\n                    WHERE f.is_normal AND NOT f.is_assist AND f.node_number = 50\n                ) AS boss,\n                count(*) FILTER (\n                    WHERE f.is_not_done AND NOT f.is_planning_error AND NOT f.is_assist\n                ) AS not_done\n            FROM player_fight f JOIN war w ON w.id = f.war_id\n            WHERE\n                w.season_id = $1\n                AND w.alliance_id = $2\n                AND w.status = 'ENDED'\n                AND ($3::uuid IS NULL OR w.id = $3)\n            GROUP BY f.game_account_id\n        )\n\n        SELECT\n            g.id,\n            g.game_pseudo,\n            g.alliance_group,\n            t.kos::int AS \"total_kos!\",\n            t.fights::float8 AS \"total_fights!\",\n            t.weighted_fights::float8 AS \"total_fights_weighted!\",\n            t.assists::int AS \"total_assists!\",\n            t.times_helped::int AS \"total_times_helped!\",\n            t.miniboss::int AS \"total_miniboss!\",\n            t.boss::int AS \"total_boss!\",\n            t.not_done::int AS \"total_not_fought!\",\n            ratio_percent(t.kos, t.fights, t.not_done) AS \"ratio!\",\n            t.wars::int AS \"wars_participated!\",\n            t.fights::float8 / t.wars AS avg_fights_per_war,\n            (t.miniboss + t.boss)::float8 / t.wars AS avg_boss_miniboss_per_war,\n            (g.alliance_id IS NOT DISTINCT FROM $2) AS \"is_current_member!\"\n        FROM totals t JOIN game_account g ON g.id = t.game_account_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "game_pseudo",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "game_pseudo"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "alliance_group",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "alliance_group"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "total_kos!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "total_fights!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "total_fights_weighted!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "total_assists!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "total_times_helped!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "total_miniboss!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "total_boss!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "total_not_fought!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "ratio!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "wars_participated!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "avg_fights_per_war",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "avg_boss_miniboss_per_war",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "is_current_member!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "7d36bdcca9f0b0b84f4b2260c49d8414c2b48653148f880c8f839df224e7faea"
+}

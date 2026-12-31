@@ -4,57 +4,13 @@ use sqlx::PgExecutor;
 use uuid::Uuid;
 
 use crate::dto::statistic_dto::{
-    ChampionUsage, ChampionUsageQuery, PlayerSeasonOption, PlayerSeasonStatsResponse,
+    ChampionUsage, ChampionUsageQuery, PlayerSeasonAllianceResponse, PlayerSeasonOption,
+    PlayerSeasonStatsResponse,
 };
 use crate::enums::game::FightStatus;
 
-/// Each not-done fight counts as a fight carrying this many KOs in the ratio.
+/// The KOs a fight not done costs in the ratio: `ratio_percent` (migration 0003) applies it.
 pub const NOT_FOUGHT_KOS: i32 = 3;
-
-const NORMAL: &str = "(p.fight_status <> 'NOT_DONE' AND NOT p.is_planning_error)";
-const NOT_DONE: &str = "(p.fight_status = 'NOT_DONE' AND NOT p.is_planning_error)";
-
-/// `ratio_percent`: 100 with no fight at all, rounded to one decimal.
-fn ratio_sql(kos: &str, fights: &str, not_fought: &str) -> String {
-    format!(
-        "ROUND(  COALESCE((1 - ({kos} + {NOT_FOUGHT_KOS} * {not_fought})::numeric / NULLIF(({fights} + {not_fought})::numeric, 0)) * 100, 100), 1)::float8"
-    )
-}
-
-/// `champion_usage_statement`: fights and KOs per champion used, or faced.
-/// `conditions` binds `$1..`; returns SQL selecting champion_id, champion_name, image_url, fight_count, total_kos.
-fn champion_usage_sql(
-    conditions: &str,
-    deathless: Option<bool>,
-    perspective: &str,
-    defender_includes_assists: bool,
-) -> String {
-    let defender = perspective == "defender";
-    let (group, kos) = if defender {
-        ("p.champion_id", "(p.ko_count + p.assist_ko_count)")
-    } else {
-        (
-            "cu.champion_id",
-            "(CASE WHEN cu.id = p.assist_champion_user_id THEN p.assist_ko_count ELSE p.ko_count END)",
-        )
-    };
-    let fighter = if !defender || defender_includes_assists {
-        "(p.attacker_champion_user_id = cu.id OR p.assist_champion_user_id = cu.id)"
-    } else {
-        "p.attacker_champion_user_id = cu.id"
-    };
-    let deathless = if deathless == Some(true) {
-        format!(" AND {kos} = 0")
-    } else {
-        String::new()
-    };
-    format!(
-        "SELECT {group} AS champion_id, c.name AS champion_name, c.image_url, count(r.id)::int AS fight_count, SUM({kos})::int AS total_kos \
-         FROM war_fight_record r JOIN war_defense_placement p ON p.id = r.war_defense_placement_id JOIN war w ON w.id = p.war_id \
-         JOIN champion_user cu ON {fighter} JOIN champion c ON c.id = {group} JOIN game_account g ON g.id = cu.game_account_id \
-         WHERE p.fight_status <> 'NOT_DONE' AND {conditions}{deathless} GROUP BY {group}, c.name, c.image_url ORDER BY count(r.id) DESC"
-    )
-}
 
 /// Per-player totals over a season's ended wars, `war_id` narrowing to one war.
 pub async fn season_player_stats(
@@ -63,68 +19,118 @@ pub async fn season_player_stats(
     alliance_id: Uuid,
     war_id: Option<Uuid>,
 ) -> sqlx::Result<Vec<PlayerSeasonStatsResponse>> {
-    let scope = "w.season_id = $1 AND w.alliance_id = $2 AND w.status = 'ENDED' AND ($3::uuid IS NULL OR w.id = $3)";
-    let kos = "(COALESCE(att.total_kos, 0) + COALESCE(ast.assist_kos, 0))";
-    let fights = "(COALESCE(att.attack_fights, 0) + COALESCE(ast.assist_normal_fights, 0))";
-    let not_fought = "COALESCE(att.total_not_fought, 0)";
-    let sql = format!(
-        "WITH ast AS (SELECT cu.game_account_id, count(p.id) AS total_assists, (count(p.id) * 0.5)::float8 AS assist_fights, \
-           SUM(CASE WHEN {NORMAL} THEN p.assist_ko_count ELSE 0 END)::int AS assist_kos, \
-           SUM(CASE WHEN {NORMAL} THEN 1.0 ELSE 0 END)::float8 AS assist_normal_fights \
-           FROM champion_user cu JOIN war_defense_placement p ON p.assist_champion_user_id = cu.id JOIN war w ON w.id = p.war_id \
-           WHERE {scope} GROUP BY cu.game_account_id), \
-         att AS (SELECT g.id AS game_account_id, SUM(CASE WHEN {NORMAL} THEN p.ko_count ELSE 0 END)::int AS total_kos, \
-           SUM(CASE WHEN {NORMAL} THEN 1.0 ELSE 0 END)::float8 AS attack_fights, \
-           SUM(CASE WHEN {NORMAL} AND p.assist_champion_user_id IS NOT NULL THEN 0.5 WHEN {NORMAL} THEN 1.0 ELSE 0 END)::float8 AS attack_weighted_fights, \
-           SUM(CASE WHEN {NORMAL} AND p.node_number BETWEEN 37 AND 49 THEN 1 ELSE 0 END)::int AS total_miniboss, \
-           SUM(CASE WHEN {NORMAL} AND p.node_number = 50 THEN 1 ELSE 0 END)::int AS total_boss, \
-           SUM(CASE WHEN {NOT_DONE} THEN 1 ELSE 0 END)::int AS total_not_fought, \
-           SUM(CASE WHEN {NORMAL} AND p.assist_champion_user_id IS NOT NULL THEN 1 ELSE 0 END)::int AS total_times_helped \
-           FROM game_account g JOIN champion_user cu ON cu.game_account_id = g.id \
-           JOIN war_defense_placement p ON p.attacker_champion_user_id = cu.id JOIN war w ON w.id = p.war_id \
-           WHERE {scope} GROUP BY g.id), \
-         pairs AS (SELECT g.id AS game_account_id, w.id AS war_id FROM game_account g JOIN champion_user cu ON cu.game_account_id = g.id \
-           JOIN war_defense_placement p ON p.attacker_champion_user_id = cu.id JOIN war w ON w.id = p.war_id WHERE {scope} \
-           UNION SELECT cu.game_account_id, w.id FROM champion_user cu JOIN war_defense_placement p ON p.assist_champion_user_id = cu.id \
-           JOIN war w ON w.id = p.war_id WHERE {scope}), \
-         wars AS (SELECT game_account_id, count(war_id) AS wars_participated FROM pairs GROUP BY game_account_id) \
-         SELECT g.id, g.game_pseudo, g.alliance_group, {kos}::int AS total_kos, {fights}::float8 AS total_fights, \
-           (COALESCE(att.attack_weighted_fights, 0) + COALESCE(ast.assist_fights, 0))::float8 AS total_fights_weighted, \
-           COALESCE(ast.total_assists, 0)::int AS total_assists, COALESCE(att.total_times_helped, 0)::int AS total_times_helped, \
-           COALESCE(att.total_miniboss, 0)::int AS total_miniboss, COALESCE(att.total_boss, 0)::int AS total_boss, \
-           {not_fought}::int AS total_not_fought, {ratio} AS ratio, wars.wars_participated::int AS wars_participated, \
-           ({fights} / NULLIF(wars.wars_participated, 0))::float8 AS avg_fights_per_war, \
-           ((COALESCE(att.total_miniboss, 0) + COALESCE(att.total_boss, 0))::float8 / NULLIF(wars.wars_participated, 0))::float8 AS avg_boss_miniboss_per_war, \
-           (g.alliance_id IS NOT DISTINCT FROM $2) AS is_current_member \
-         FROM game_account g JOIN wars ON wars.game_account_id = g.id \
-         LEFT JOIN att ON att.game_account_id = g.id LEFT JOIN ast ON ast.game_account_id = g.id",
-        ratio = ratio_sql(kos, fights, not_fought),
-    );
-    sqlx::query_as(sqlx::AssertSqlSafe(sql))
-        .bind(season)
-        .bind(alliance_id)
-        .bind(war_id)
-        .fetch_all(executor)
-        .await
+    sqlx::query_as!(
+        PlayerSeasonStatsResponse,
+        r#"
+        WITH totals AS (
+            SELECT
+                f.game_account_id,
+                count(DISTINCT f.war_id) AS wars,
+                coalesce(sum(f.ko_count) FILTER (WHERE f.is_normal), 0) AS kos,
+                count(*) FILTER (WHERE f.is_normal) AS fights,
+                sum(
+                    CASE
+                        WHEN
+                            f.is_assist OR (f.is_normal AND f.was_helped)
+                            THEN 0.5
+                        WHEN f.is_normal THEN 1 ELSE 0
+                    END
+                ) AS weighted_fights,
+                count(*) FILTER (WHERE f.is_assist) AS assists,
+                count(*) FILTER (WHERE f.is_normal AND f.was_helped) AS times_helped,
+                count(*) FILTER (
+                    WHERE f.is_normal
+                    AND NOT f.is_assist
+                    AND f.node_number BETWEEN 37 AND 49
+                ) AS miniboss,
+                count(*) FILTER (
+                    WHERE f.is_normal AND NOT f.is_assist AND f.node_number = 50
+                ) AS boss,
+                count(*) FILTER (
+                    WHERE f.is_not_done AND NOT f.is_planning_error AND NOT f.is_assist
+                ) AS not_done
+            FROM player_fight f JOIN war w ON w.id = f.war_id
+            WHERE
+                w.season_id = $1
+                AND w.alliance_id = $2
+                AND w.status = 'ENDED'
+                AND ($3::uuid IS NULL OR w.id = $3)
+            GROUP BY f.game_account_id
+        )
+
+        SELECT
+            g.id,
+            g.game_pseudo,
+            g.alliance_group,
+            t.kos::int AS "total_kos!",
+            t.fights::float8 AS "total_fights!",
+            t.weighted_fights::float8 AS "total_fights_weighted!",
+            t.assists::int AS "total_assists!",
+            t.times_helped::int AS "total_times_helped!",
+            t.miniboss::int AS "total_miniboss!",
+            t.boss::int AS "total_boss!",
+            t.not_done::int AS "total_not_fought!",
+            ratio_percent(t.kos, t.fights, t.not_done) AS "ratio!",
+            t.wars::int AS "wars_participated!",
+            t.fights::float8 / t.wars AS avg_fights_per_war,
+            (t.miniboss + t.boss)::float8 / t.wars AS avg_boss_miniboss_per_war,
+            (g.alliance_id IS NOT DISTINCT FROM $2) AS "is_current_member!"
+        FROM totals t JOIN game_account g ON g.id = t.game_account_id
+        "#,
+        season,
+        alliance_id,
+        war_id
+    )
+    .fetch_all(executor)
+    .await
 }
 
+/// Fights and KOs per champion, used by the alliance or faced. A faced node counts once, both KOs included.
 pub async fn alliance_champion_usage(
     executor: impl PgExecutor<'_>,
     alliance_id: Uuid,
     season: Uuid,
     query: &ChampionUsageQuery,
 ) -> sqlx::Result<Vec<ChampionUsage>> {
-    let conditions = "w.alliance_id = $1 AND w.season_id = $2 AND ($3::uuid IS NULL OR cu.game_account_id = $3) \
-        AND ($4::uuid IS NULL OR w.id = $4) AND ($5::int IS NULL OR g.alliance_group = $5)";
-    let sql = champion_usage_sql(conditions, query.deathless, &query.perspective, false);
-    sqlx::query_as(sqlx::AssertSqlSafe(sql))
-        .bind(alliance_id)
-        .bind(season)
-        .bind(query.game_account_id)
-        .bind(query.war_id)
-        .bind(query.alliance_group)
-        .fetch_all(executor)
-        .await
+    sqlx::query_as!(
+        ChampionUsage,
+        r#"
+        SELECT
+            c.id AS champion_id,
+            c.name AS champion_name,
+            c.image_url,
+            count(*)::int AS "fight_count!",
+            sum(CASE WHEN $6 THEN f.node_ko_count ELSE f.ko_count END)::int
+                AS "total_kos!"
+        FROM player_fight f
+        JOIN war_fight_record r ON r.war_defense_placement_id = f.placement_id
+        JOIN war w ON w.id = f.war_id
+        JOIN game_account g ON g.id = f.game_account_id
+        JOIN
+            champion c
+            ON c.id = CASE WHEN $6 THEN f.defender_champion_id ELSE f.champion_id END
+        WHERE
+            NOT f.is_not_done
+            AND w.alliance_id = $1
+            AND w.season_id = $2
+            AND ($3::uuid IS NULL OR f.game_account_id = $3)
+            AND ($4::uuid IS NULL OR w.id = $4)
+            AND ($5::int IS NULL OR g.alliance_group = $5)
+            AND NOT ($6 AND f.is_assist)
+            AND (NOT $7 OR CASE WHEN $6 THEN f.node_ko_count ELSE f.ko_count END = 0)
+        GROUP BY c.id, c.name, c.image_url
+        ORDER BY count(*) DESC
+        "#,
+        alliance_id,
+        season,
+        query.game_account_id,
+        query.war_id,
+        query.alliance_group,
+        query.perspective == "defender",
+        query.deathless == Some(true)
+    )
+    .fetch_all(executor)
+    .await
 }
 
 pub struct WarDeathsRow {
@@ -199,38 +205,50 @@ pub async fn seasons_of_account(
     .await
 }
 
-/// Attacker fights and assists, each at weight 1; not-fought is attacker-only.
-fn fights_cte() -> String {
-    let scope =
-        "cu.game_account_id = $1 AND w.status = 'ENDED' AND ($2::uuid IS NULL OR w.season_id = $2)";
-    format!(
-        "fights AS (SELECT w.id AS war_id, CASE WHEN {NORMAL} THEN p.ko_count ELSE 0 END AS kos, \
-           CASE WHEN {NORMAL} THEN 1.0 ELSE 0 END AS fights, CASE WHEN {NOT_DONE} THEN 1 ELSE 0 END AS not_fought \
-           FROM war_defense_placement p JOIN war w ON w.id = p.war_id JOIN champion_user cu ON cu.id = p.attacker_champion_user_id WHERE {scope} \
-         UNION ALL SELECT w.id, CASE WHEN {NORMAL} THEN p.assist_ko_count ELSE 0 END, CASE WHEN {NORMAL} THEN 1.0 ELSE 0 END, 0 \
-           FROM war_defense_placement p JOIN war w ON w.id = p.war_id JOIN champion_user cu ON cu.id = p.assist_champion_user_id WHERE {scope}), \
-         pairs AS (SELECT DISTINCT war_id FROM fights)"
-    )
+/// One player's totals; an assist weighs 1, like an attack.
+pub struct PlayerCard {
+    pub kos: i64,
+    pub not_done: i64,
+    pub fights: f64,
+    pub ratio: f64,
+    pub wars: i64,
 }
 
-/// `(kos, not fought, fights, ratio, wars)` of the account, `season_id` narrowing to one season.
-pub type CardRow = (Option<i64>, Option<i64>, Option<f64>, Option<f64>, i64);
-
-fn player_ratio() -> String {
-    ratio_sql("SUM(f.kos)", "SUM(f.fights)", "SUM(f.not_fought)")
-}
-
+/// `season_id` narrows to one season.
 pub async fn player_card(
     executor: impl PgExecutor<'_>,
     game_account_id: Uuid,
     season_id: Option<Uuid>,
-) -> sqlx::Result<CardRow> {
-    let ratio = player_ratio();
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "WITH {} SELECT SUM(f.kos)::bigint, SUM(f.not_fought)::bigint, SUM(f.fights)::float8, {ratio}, (SELECT count(*) FROM pairs) FROM fights f",
-        fights_cte()
-    )))
-    .bind(game_account_id).bind(season_id).fetch_one(executor).await
+) -> sqlx::Result<PlayerCard> {
+    sqlx::query_as!(
+        PlayerCard,
+        r#"
+        SELECT
+            t.kos AS "kos!",
+            t.not_done AS "not_done!",
+            t.fights::float8 AS "fights!",
+            ratio_percent(t.kos, t.fights, t.not_done) AS "ratio!",
+            t.wars AS "wars!"
+        FROM (
+            SELECT
+                coalesce(sum(f.ko_count) FILTER (WHERE f.is_normal), 0) AS kos,
+                count(*) FILTER (
+                    WHERE f.is_not_done AND NOT f.is_planning_error AND NOT f.is_assist
+                ) AS not_done,
+                count(*) FILTER (WHERE f.is_normal) AS fights,
+                count(DISTINCT f.war_id) AS wars
+            FROM player_fight f JOIN war w ON w.id = f.war_id
+            WHERE
+                f.game_account_id = $1
+                AND w.status = 'ENDED'
+                AND ($2::uuid IS NULL OR w.season_id = $2)
+        ) t
+        "#,
+        game_account_id,
+        season_id
+    )
+    .fetch_one(executor)
+    .await
 }
 
 pub async fn player_assists(
@@ -256,41 +274,106 @@ pub async fn player_assists(
     .await
 }
 
-/// `(label, ratio, fights)`: by war inside a season, else by season.
-pub async fn player_evolution(
-    executor: impl PgExecutor<'_>,
-    game_account_id: Uuid,
-    season_id: Option<Uuid>,
-) -> sqlx::Result<Vec<(String, Option<f64>, Option<f64>)>> {
-    let ratio = player_ratio();
-    let (label, group, order) = if season_id.is_some() {
-        (
-            "w.opponent_name",
-            "w.id, w.opponent_name",
-            "min(w.created_at)",
-        )
-    } else {
-        ("'S' || s.number::text", "s.id, s.number", "s.number")
-    };
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "WITH {} SELECT {label}, {ratio}, SUM(f.fights)::float8 FROM fights f JOIN war w ON w.id = f.war_id \
-         JOIN season s ON s.id = w.season_id GROUP BY {group} ORDER BY {order} ASC",
-        fights_cte()
-    )))
-    .bind(game_account_id).bind(season_id).fetch_all(executor).await
+pub struct EvolutionPoint {
+    pub label: String,
+    pub ratio: f64,
+    pub fights: f64,
 }
 
-/// `(name, tag)` of the alliances the account fought for.
+/// One point per season, oldest first.
+pub async fn evolution_by_season(
+    executor: impl PgExecutor<'_>,
+    game_account_id: Uuid,
+) -> sqlx::Result<Vec<EvolutionPoint>> {
+    sqlx::query_as!(
+        EvolutionPoint,
+        r#"
+        SELECT
+            'S' || t.number::text AS "label!",
+            ratio_percent(t.kos, t.fights, t.not_done) AS "ratio!",
+            t.fights::float8 AS "fights!"
+        FROM (
+            SELECT
+                s.number,
+                coalesce(sum(f.ko_count) FILTER (WHERE f.is_normal), 0) AS kos,
+                count(*) FILTER (WHERE f.is_normal) AS fights,
+                count(*) FILTER (
+                    WHERE f.is_not_done AND NOT f.is_planning_error AND NOT f.is_assist
+                ) AS not_done
+            FROM player_fight f
+            JOIN war w ON w.id = f.war_id
+            JOIN season s ON s.id = w.season_id
+            WHERE f.game_account_id = $1 AND w.status = 'ENDED'
+            GROUP BY s.id, s.number
+        ) t
+        ORDER BY t.number
+        "#,
+        game_account_id
+    )
+    .fetch_all(executor)
+    .await
+}
+
+/// One point per war of the season, oldest first.
+pub async fn evolution_by_war(
+    executor: impl PgExecutor<'_>,
+    game_account_id: Uuid,
+    season_id: Uuid,
+) -> sqlx::Result<Vec<EvolutionPoint>> {
+    sqlx::query_as!(
+        EvolutionPoint,
+        r#"
+        SELECT
+            t.opponent_name AS "label!",
+            ratio_percent(t.kos, t.fights, t.not_done) AS "ratio!",
+            t.fights::float8 AS "fights!"
+        FROM (
+            SELECT
+                w.opponent_name,
+                w.created_at,
+                coalesce(sum(f.ko_count) FILTER (WHERE f.is_normal), 0) AS kos,
+                count(*) FILTER (WHERE f.is_normal) AS fights,
+                count(*) FILTER (
+                    WHERE f.is_not_done AND NOT f.is_planning_error AND NOT f.is_assist
+                ) AS not_done
+            FROM player_fight f JOIN war w ON w.id = f.war_id
+            WHERE f.game_account_id = $1 AND w.status = 'ENDED' AND w.season_id = $2
+            GROUP BY w.id, w.opponent_name, w.created_at
+        ) t
+        ORDER BY t.created_at
+        "#,
+        game_account_id,
+        season_id
+    )
+    .fetch_all(executor)
+    .await
+}
+
+/// The alliances the account fought for.
 pub async fn player_alliances(
     executor: impl PgExecutor<'_>,
     game_account_id: Uuid,
     season_id: Option<Uuid>,
-) -> sqlx::Result<Vec<(String, String)>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "WITH {} SELECT a.name, a.tag FROM pairs JOIN war w ON w.id = pairs.war_id JOIN alliance a ON a.id = w.alliance_id GROUP BY a.name, a.tag",
-        fights_cte()
-    )))
-    .bind(game_account_id).bind(season_id).fetch_all(executor).await
+) -> sqlx::Result<Vec<PlayerSeasonAllianceResponse>> {
+    sqlx::query_as!(
+        PlayerSeasonAllianceResponse,
+        r"
+        SELECT DISTINCT
+            a.name,
+            a.tag
+        FROM player_fight f
+        JOIN war w ON w.id = f.war_id
+        JOIN alliance a ON a.id = w.alliance_id
+        WHERE
+            f.game_account_id = $1
+            AND w.status = 'ENDED'
+            AND ($2::uuid IS NULL OR w.season_id = $2)
+        ",
+        game_account_id,
+        season_id
+    )
+    .fetch_all(executor)
+    .await
 }
 
 pub struct StreakFight {
@@ -349,6 +432,7 @@ pub async fn streak_fights(
     .await
 }
 
+/// Like the alliance's, but a node the player assisted counts as faced too, and planning errors are out.
 pub async fn player_champion_usage(
     executor: impl PgExecutor<'_>,
     game_account_id: Uuid,
@@ -356,11 +440,35 @@ pub async fn player_champion_usage(
     deathless: Option<bool>,
     perspective: &str,
 ) -> sqlx::Result<Vec<ChampionUsage>> {
-    let conditions = "cu.game_account_id = $1 AND NOT p.is_planning_error AND ($2::uuid IS NULL OR w.season_id = $2)";
-    let sql = champion_usage_sql(conditions, deathless, perspective, true);
-    sqlx::query_as(sqlx::AssertSqlSafe(sql))
-        .bind(game_account_id)
-        .bind(season_id)
-        .fetch_all(executor)
-        .await
+    sqlx::query_as!(
+        ChampionUsage,
+        r#"
+        SELECT
+            c.id AS champion_id,
+            c.name AS champion_name,
+            c.image_url,
+            count(*)::int AS "fight_count!",
+            sum(CASE WHEN $3 THEN f.node_ko_count ELSE f.ko_count END)::int
+                AS "total_kos!"
+        FROM player_fight f
+        JOIN war_fight_record r ON r.war_defense_placement_id = f.placement_id
+        JOIN war w ON w.id = f.war_id
+        JOIN
+            champion c
+            ON c.id = CASE WHEN $3 THEN f.defender_champion_id ELSE f.champion_id END
+        WHERE
+            f.is_normal
+            AND f.game_account_id = $1
+            AND ($2::uuid IS NULL OR w.season_id = $2)
+            AND (NOT $4 OR CASE WHEN $3 THEN f.node_ko_count ELSE f.ko_count END = 0)
+        GROUP BY c.id, c.name, c.image_url
+        ORDER BY count(*) DESC
+        "#,
+        game_account_id,
+        season_id,
+        perspective == "defender",
+        deathless == Some(true)
+    )
+    .fetch_all(executor)
+    .await
 }

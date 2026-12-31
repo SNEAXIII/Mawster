@@ -261,16 +261,6 @@ pub struct UserRow {
     pub last_import_at: Option<DateTime<Utc>>,
 }
 
-const USER_AGGREGATES: &str = "SELECT u.id, u.login, u.role, count(i.id) AS imports_total, \
-    coalesce(sum(CASE WHEN i.status = 'CONFIRMED' THEN 1 ELSE 0 END), 0)::bigint AS imports_confirmed, \
-    coalesce(sum(CASE WHEN i.status = 'CANCELLED' THEN 1 ELSE 0 END), 0)::bigint AS imports_cancelled, \
-    coalesce(sum(CASE WHEN i.status = 'FAILED' THEN 1 ELSE 0 END), 0)::bigint AS imports_failed, \
-    coalesce(sum(i.screens_total), 0)::bigint AS screens_total, \
-    coalesce(sum(CASE WHEN i.share_dataset THEN 1 ELSE 0 END), 0)::bigint AS shared_dataset_imports, \
-    min(i.created_at) AS first_import_at, max(i.created_at) AS last_import_at \
-    FROM vision_import i JOIN game_account g ON g.id = i.game_account_id JOIN \"user\" u ON u.id = g.user_id \
-    WHERE ($1::timestamptz IS NULL OR i.created_at >= $1) GROUP BY u.id, u.login, u.role";
-
 pub async fn importer_count(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<i64> {
     sqlx::query_scalar!(
         r#"
@@ -309,23 +299,82 @@ pub async fn importer_count(executor: impl PgExecutor<'_>, start: Since) -> sqlx
     .await
 }
 
+/// `sort_by` and `sort_order` become one number per user, so that the statement stays the same.
 pub async fn importers(
     executor: impl PgExecutor<'_>,
     start: Since,
     query: &VisionUsersQuery,
 ) -> sqlx::Result<Vec<UserRow>> {
     let direction = if matches!(query.sort_order, SortOrder::Asc) {
-        "ASC"
+        1
     } else {
-        "DESC"
+        -1
     };
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{USER_AGGREGATES} ORDER BY {} {direction}, u.login LIMIT $3 OFFSET $2",
+    sqlx::query_as!(
+        UserRow,
+        r#"
+        SELECT
+            s.id,
+            s.login,
+            s.role AS "role: Role",
+            s.imports_total AS "imports_total!",
+            s.imports_confirmed AS "imports_confirmed!",
+            s.imports_cancelled AS "imports_cancelled!",
+            s.imports_failed AS "imports_failed!",
+            s.screens_total AS "screens_total!",
+            s.shared_dataset_imports AS "shared_dataset_imports!",
+            s.first_import_at,
+            s.last_import_at
+        FROM
+            (
+                SELECT
+                    u.id,
+                    u.login,
+                    u.role,
+                    count(i.id) AS imports_total,
+                    coalesce(
+                        sum(CASE WHEN i.status = 'CONFIRMED' THEN 1 ELSE 0 END), 0
+                    )::bigint AS imports_confirmed,
+                    coalesce(
+                        sum(CASE WHEN i.status = 'CANCELLED' THEN 1 ELSE 0 END), 0
+                    )::bigint AS imports_cancelled,
+                    coalesce(
+                        sum(CASE WHEN i.status = 'FAILED' THEN 1 ELSE 0 END), 0
+                    )::bigint AS imports_failed,
+                    coalesce(sum(i.screens_total), 0)::bigint AS screens_total,
+                    coalesce(
+                        sum(CASE WHEN i.share_dataset THEN 1 ELSE 0 END), 0
+                    )::bigint
+                        AS shared_dataset_imports,
+                    min(i.created_at) AS first_import_at,
+                    max(i.created_at) AS last_import_at
+                FROM vision_import i
+                JOIN game_account g ON g.id = i.game_account_id
+                JOIN "user" u ON u.id = g.user_id
+                WHERE ($1::timestamptz IS NULL OR i.created_at >= $1)
+                GROUP BY u.id, u.login, u.role
+            ) s
+        ORDER BY
+            $4::int
+            * CASE $5::text
+                WHEN 'imports_total' THEN s.imports_total WHEN
+                    'imports_confirmed'
+                    THEN s.imports_confirmed
+                WHEN 'imports_cancelled' THEN s.imports_cancelled WHEN
+                    'imports_failed'
+                    THEN s.imports_failed
+                WHEN 'screens_total' THEN s.screens_total ELSE
+                    extract(EPOCH FROM s.last_import_at)
+            END,
+            s.login
+        LIMIT $3 OFFSET $2
+        "#,
+        start,
+        (query.page - 1) * query.size,
+        query.size,
+        direction,
         user_sort_column(query.sort_by)
-    )))
-    .bind(start)
-    .bind((query.page - 1) * query.size)
-    .bind(query.size)
+    )
     .fetch_all(executor)
     .await
 }

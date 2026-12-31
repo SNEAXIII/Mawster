@@ -44,6 +44,12 @@ pub struct PlayerSeasonOption {
     pub status: SeasonStatus,
 }
 
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+pub struct PlayerSeasonAllianceResponse {
+    pub name: String,
+    pub tag: String,
+}
+
 #[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct ChampionUsageQuery {
     pub game_account_id: Option<Uuid>,

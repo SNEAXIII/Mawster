@@ -5,6 +5,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 use validator::Validate;
 
+use crate::dto::statistic_dto::PlayerSeasonAllianceResponse;
 use crate::enums::game::FightStatus;
 use crate::repositories::{game_account_repository, statistic_repository};
 use crate::services::statistic_service::{ChampionUsage, PERSPECTIVE_RE, attacker};
@@ -57,12 +58,6 @@ pub struct RatioEvolutionPoint {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct PlayerSeasonAllianceResponse {
-    pub name: String,
-    pub tag: String,
-}
-
-#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct PlayerStatsResponse {
     pub card: PlayerStatsCardResponse,
     /// By war inside a season, else by season.
@@ -79,32 +74,33 @@ pub async fn stats(
     guard_can_view(pool, user_id, game_account_id).await?;
     let card = statistic_repository::player_card(pool, game_account_id, season_id).await?;
     let assists = statistic_repository::player_assists(pool, game_account_id, season_id).await?;
-    let evolution =
-        statistic_repository::player_evolution(pool, game_account_id, season_id).await?;
+    let evolution = match season_id {
+        Some(season) => {
+            statistic_repository::evolution_by_war(pool, game_account_id, season).await?
+        }
+        None => statistic_repository::evolution_by_season(pool, game_account_id).await?,
+    };
     let alliances =
         statistic_repository::player_alliances(pool, game_account_id, season_id).await?;
     Ok(PlayerStatsResponse {
         card: PlayerStatsCardResponse {
-            ratio: card.3.unwrap_or(100.0),
-            total_kos: card.0.unwrap_or(0),
-            total_not_fought: card.1.unwrap_or(0),
-            total_fights: card.2.unwrap_or(0.0),
+            ratio: card.ratio,
+            total_kos: card.kos,
+            total_not_fought: card.not_done,
+            total_fights: card.fights,
             total_assists: assists,
-            wars_participated: card.4,
+            wars_participated: card.wars,
             win_streak: win_streak(pool, game_account_id).await?,
         },
         evolution: evolution
             .into_iter()
-            .map(|(label, r, f)| RatioEvolutionPoint {
-                label,
-                ratio: r.unwrap_or(100.0),
-                fights: f.unwrap_or(0.0),
+            .map(|point| RatioEvolutionPoint {
+                label: point.label,
+                ratio: point.ratio,
+                fights: point.fights,
             })
             .collect(),
-        alliances: alliances
-            .into_iter()
-            .map(|(name, tag)| PlayerSeasonAllianceResponse { name, tag })
-            .collect(),
+        alliances,
     })
 }
 
