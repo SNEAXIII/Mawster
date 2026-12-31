@@ -6,9 +6,9 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 
 ## How the suite reaches apirs
 
-- `make integ [TESTS=...] [ARGS=...]` resets `mawster_rs` on the test instance (5403), builds and
-  starts the binary on 8012, then runs `api/`'s pytest against it over HTTP.
-- Fixtures write rows straight into `mawster_rs` through SQLModel.
+- `make integ [TESTS=...] [JOBS=...] [ARGS=...]` resets `mawster_rs` on the test instance (5403), builds, then runs
+  `api/`'s pytest. Each worker copies that database and serves it with its own process, over HTTP.
+- Fixtures write rows straight into the worker's database through SQLModel.
 
 ## Schema
 

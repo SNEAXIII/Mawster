@@ -1,8 +1,10 @@
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 import pytest_asyncio
 
+from tests.utils.utils_apirs import run_apirs
 from tests.utils.utils_db import Session, reset_test_db
 
 
@@ -15,8 +17,14 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             item.add_marker(skip)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def apirs_server() -> Iterator[None]:
+    with run_apirs():
+        yield
+
+
 @pytest.fixture(autouse=True)
-def reset_db() -> None:
+def reset_db(apirs_server: None) -> None:
     reset_test_db()
 
 

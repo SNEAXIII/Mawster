@@ -17,9 +17,9 @@ cd apirs
 make integ TESTS=tests/integration/endpoints/<dir or file> ARGS="-q -rfE"
 ```
 
-`make integ` resets `mawster_rs`, builds, starts the binary on 8012, runs `api/`'s pytest over HTTP.
-The full suite takes ~3 min; redirect to a file and grep `^(FAILED|ERROR)`.
-A 500 has its cause in the server log printed in the same output (`grep -a ERROR`).
+`make integ` resets `mawster_rs`, builds, then runs `api/`'s pytest over HTTP. Each pytest worker copies that database
+and serves it with its own process (`api/tests/utils/utils_apirs.py`): ~30 s for the suite. `JOBS=0` runs a single
+one, to debug. A 500 has its cause in `target/integ/<worker>.log`.
 
 ### Against the front
 
@@ -46,8 +46,8 @@ The 46 skips are `auth/`, which apirs implements its own way.
 
 ## Before the PR can merge
 
-- **CI is red**: `api/`'s integration tests call apirs over HTTP, but the workflow starts neither PostgreSQL nor the
-  Rust binary. It needs both, plus the migrations.
+- **CI is red**: `api/`'s integration tests now start apirs themselves, but the workflow has neither PostgreSQL on
+  5403, nor its migrations, nor the Rust binary. `make integ` shows the three steps.
 - **The Python API has no integration test left on this branch**, while it is still the one in production: decide
   whether the suite must also run against it until the switch.
 
@@ -69,7 +69,7 @@ Rules for layers, SQL, transactions, OpenAPI and names: `../CLAUDE.md`. What is 
 
 - `controllers/mod.rs::ported()` merges the controllers. Audited admin routes:
   `routes!(h).map(|r| audit::<Dto<T>|NoBody>(a, r))`; `AdminUser` / `SuperAdminUser` fill the audit slot.
-- Runtime SQL left: a chosen sort column, the statistics CTEs, the dev table wipe (point 4).
+- Runtime SQL left: a chosen sort column, the dev table wipe (point 4). Statistics read the `player_fight` view.
 - Extractors from `shared::extract`: `Path`, `Query` (serde_html_form, `py_bool`), `Body`,
   `ValidList`, `sanitize_text`, `py_datetime`. Path structs and their range checks: `dto/path_dto.rs`.
 - Errors: `shared::error` helpers (`not_found`, `forbidden`, `conflict`, `bad_request`,
@@ -96,9 +96,8 @@ Discussed, not started unless a point says so. A finished point is removed, the 
    only shared resources. Pilot on seasons, then script the other 22. Repositories stay free
    functions taking the executor: a repository holding its own pool would escape the caller's
    transaction. The alternative is a Unit of Work (Doctrine's EntityManager), not wanted so far.
-4. **Remaining runtime SQL**: `QueryBuilder` stays where the sort column is chosen (champions, fight records,
-   alliance roster) and in `vision_stats::importers`; `dev::delete_all_rows` names tables.
-   Left: the statistics CTEs. A SQL view in an apirs migration, or the CTE repeated in seven literals: user's call.
+4. **Remaining runtime SQL**: `QueryBuilder` where the sort column is chosen (champions, fight records, alliance
+   roster), and `dev::delete_all_rows`, which names tables. `vision_stats::importers` shows how to sort without it.
 5. **Rust tests** (later): pure functions for the rules, `#[sqlx::test]` (a fresh database per
    test) for services and repositories, mocks only at external boundaries (S3, RabbitMQ, OAuth,
    clock). No database mocks.
@@ -154,14 +153,10 @@ Discussed, not started unless a point says so. A finished point is removed, the 
     - `test_edited_closed_war_ignored` (`war_suggested_attackers_test.py`) pins today's behaviour.
     - Keep `w.id <> $2` in `recorded_fights`: the war being viewed must never count.
 
-24. **Run the suite in parallel** (proposed): `make integ` takes 3 min, one test at a time, because each test truncates
-    the only database. Give each pytest worker its own: N databases copied from a migrated template, N processes on
-    N ports, chosen from the xdist worker id in `utils_db.py` and `utils_client.py`. No test changes.
-    - Watch the connections: each process opens up to 35, PostgreSQL accepts 100 by default.
-    - `JOBS=1` keeps today's mode for debugging.
-
 ## Harness changes on this branch (api/tests)
 
-- `utils_client.py` / `conftest.py`: HTTP client on `RUST_API_URL`, `auth/` tests skipped.
-- `utils_db.py`: fixtures write into `mawster_rs`, with `session_replication_role = replica`.
-- Schema: `0001_init-user.sql` (hand-written `user`), `0002_python-schema.sql` (Alembic dump).
+- `utils_apirs.py`: one database and one apirs process per pytest worker.
+- `utils_client.py` / `conftest.py`: HTTP client on that process, `auth/` tests skipped.
+- `utils_db.py`: fixtures write into that database, with `session_replication_role = replica`.
+- Schema: `0001_init-user.sql` (hand-written `user`), `0002_python-schema.sql` (Alembic dump),
+  `0003_player-fight.sql` (the view and the ratio behind the statistics).

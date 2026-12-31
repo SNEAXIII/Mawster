@@ -1,4 +1,3 @@
-import os
 from collections.abc import AsyncGenerator, Sequence
 
 import psycopg
@@ -7,11 +6,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from tests.utils.utils_apirs import DB_URL
+
 IS_ECHO = False
 IS_ECHO_ASYNC = False
 
 # The suite targets apirs: fixtures write into its database, whose schema its sqlx migrations own.
-DB_URL = os.environ.get("RUST_DB_URL", "postgres://user:password@localhost:5403/mawster_rs")
 _SA_URL = DB_URL.replace("postgres://", "postgresql+psycopg://", 1)
 
 # Old name kept: a dozen tests import it.

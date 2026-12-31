@@ -1,4 +1,3 @@
-import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -6,9 +5,8 @@ from httpx import AsyncClient, Response
 
 from src.enums.Roles import Roles
 from src.services.auth.JWTService import JWTService
+from tests.utils.utils_apirs import API_URL as RUST_API_URL
 from tests.utils.utils_constant import USER_ID
-
-RUST_API_URL = os.environ.get("RUST_API_URL", "http://127.0.0.1:8012")
 
 # Module-level shared client set by a fixture to avoid recreating AsyncClient per request
 _SHARED_CLIENT: AsyncClient | None = None

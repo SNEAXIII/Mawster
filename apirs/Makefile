@@ -94,17 +94,14 @@ test: ## Run unit and integration tests against the test instance (5403)
 		DATABASE_URL="$(TEST_DB_URL)" cargo test; \
 	fi
 
-INTEG_PORT ?= 8012
+# 20 workers exhaust PostgreSQL's 100 connections.
+JOBS ?= 12
 TESTS ?= tests/integration
-integ: ## Run api/'s pytest integration suite against apirs (on the test instance)
+integ: ## Run api/'s pytest suite against apirs, on postgres-test: make integ JOBS=0 TESTS=<file> ARGS=<pytest options>
 	@$(NEED_SQLX)
 	DATABASE_URL="$(TEST_DB_URL)" sqlx database reset -y --force
 	cargo build
-	ENV=dev DATABASE_URL="$(TEST_DB_URL)" BIND_ADDR=127.0.0.1:$(INTEG_PORT) target/debug/mawster-api & pid=$$!; \
-	trap "kill $$pid" EXIT; \
-	until curl -so /dev/null http://127.0.0.1:$(INTEG_PORT)/; do kill -0 $$pid || exit 1; sleep 0.2; done; \
-	cd ../api && RUST_API_URL=http://127.0.0.1:$(INTEG_PORT) RUST_DB_URL="$(TEST_DB_URL)" \
-		uv run pytest $(TESTS) -p no:xdist --tb=short $(ARGS)
+	cd ../api && RUST_DB_URL="$(TEST_DB_URL)" uv run pytest $(TESTS) -n $(JOBS) --tb=short $(ARGS)
 
 coverage: ## Per-file coverage table
 	@command -v cargo-llvm-cov >/dev/null 2>&1 || { echo "cargo-llvm-cov is missing -- run: make tools"; exit 1; }
