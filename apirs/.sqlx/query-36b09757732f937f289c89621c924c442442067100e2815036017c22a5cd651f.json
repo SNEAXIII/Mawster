@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            id,\n            game_account_id,\n            champion_id\n        FROM champion_user\n        WHERE game_account_id = ANY($1) AND champion_id = ANY($2)\n        ORDER BY ctid\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "game_account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "game_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "champion_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "champion_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "36b09757732f937f289c89621c924c442442067100e2815036017c22a5cd651f"
+}

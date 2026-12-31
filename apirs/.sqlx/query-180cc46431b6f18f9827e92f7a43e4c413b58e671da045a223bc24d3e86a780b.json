@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            m.id,\n            m.name,\n            m.max_value,\n            m.\"order\",\n            g.id AS \"level_id?\",\n            g.unlocked AS \"unlocked?\",\n            g.attack AS \"attack?\",\n            g.defense AS \"defense?\"\n        FROM mastery m\n        LEFT JOIN\n            game_account_mastery g\n            ON g.mastery_id = m.id AND g.game_account_id = $1\n        ORDER BY m.\"order\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "mastery",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "mastery",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "max_value",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "mastery",
+            "name": "max_value"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "order",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "mastery",
+            "name": "order"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "level_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "game_account_mastery",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "unlocked?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "game_account_mastery",
+            "name": "unlocked"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "attack?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "game_account_mastery",
+            "name": "attack"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "defense?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "game_account_mastery",
+            "name": "defense"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "180cc46431b6f18f9827e92f7a43e4c413b58e671da045a223bc24d3e86a780b"
+}

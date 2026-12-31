@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE requested_upgrade SET\n            requested_stars = $2, requested_rank = $3, requester_game_account_id = $4\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "822a87c12999eeb0dd470057ed844d14120f925cd0a10f69ef74d9d43411b130"
+}

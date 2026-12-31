@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            t.kos AS \"kos!\",\n            t.not_done AS \"not_done!\",\n            t.fights::float8 AS \"fights!\",\n            ratio_percent(t.kos, t.fights, t.not_done) AS \"ratio!\",\n            t.wars AS \"wars!\"\n        FROM (\n            SELECT\n                coalesce(sum(f.ko_count) FILTER (WHERE f.is_normal), 0) AS kos,\n                count(*) FILTER (\n                    WHERE f.is_not_done AND NOT f.is_planning_error AND NOT f.is_assist\n                ) AS not_done,\n                count(*) FILTER (WHERE f.is_normal) AS fights,\n                count(DISTINCT f.war_id) AS wars\n            FROM player_fight f JOIN war w ON w.id = f.war_id\n            WHERE\n                f.game_account_id = $1\n                AND w.status = 'ENDED'\n                AND ($2::uuid IS NULL OR w.season_id = $2)\n        ) t\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kos!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "not_done!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "fights!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "ratio!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "wars!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "d70f42a17ffd5186e0d93f38ce885e7aa5b2d339505e116306ff28e68968f5e1"
+}

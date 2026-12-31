@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM war_ready_battlegroup\n        WHERE war_id = $1 AND battlegroup = $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1737983ab46e9ddc243117aa27efcd57f8c25e4d372d8fff8686bfdb12d6eb84"
+}

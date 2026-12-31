@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT champion_id FROM war_ban\n        WHERE war_id = $1\n        ORDER BY ctid\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "champion_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_ban",
+            "name": "champion_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ff189edb809452e3aba9cfc0453aabc4c244ec25c6a0fd83975d82ac2845b6ab"
+}

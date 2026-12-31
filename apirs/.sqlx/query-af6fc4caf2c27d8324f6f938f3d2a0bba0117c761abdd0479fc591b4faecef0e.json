@@ -1,0 +1,72 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            c.id AS champion_id,\n            c.name AS champion_name,\n            c.image_url,\n            count(*)::int AS \"fight_count!\",\n            sum(CASE WHEN $6 THEN f.node_ko_count ELSE f.ko_count END)::int\n                AS \"total_kos!\"\n        FROM player_fight f\n        JOIN war_fight_record r ON r.war_defense_placement_id = f.placement_id\n        JOIN war w ON w.id = f.war_id\n        JOIN game_account g ON g.id = f.game_account_id\n        JOIN\n            champion c\n            ON c.id = CASE WHEN $6 THEN f.defender_champion_id ELSE f.champion_id END\n        WHERE\n            NOT f.is_not_done\n            AND w.alliance_id = $1\n            AND w.season_id = $2\n            AND ($3::uuid IS NULL OR f.game_account_id = $3)\n            AND ($4::uuid IS NULL OR w.id = $4)\n            AND ($5::int IS NULL OR g.alliance_group = $5)\n            AND NOT ($6 AND f.is_assist)\n            AND (NOT $7 OR CASE WHEN $6 THEN f.node_ko_count ELSE f.ko_count END = 0)\n        GROUP BY c.id, c.name, c.image_url\n        ORDER BY count(*) DESC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "champion_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "champion_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "image_url",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "image_url"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "fight_count!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "total_kos!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "af6fc4caf2c27d8324f6f938f3d2a0bba0117c761abdd0479fc591b4faecef0e"
+}

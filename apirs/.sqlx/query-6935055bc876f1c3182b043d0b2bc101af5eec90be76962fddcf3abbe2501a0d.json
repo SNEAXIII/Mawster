@@ -1,0 +1,87 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            id,\n            alliance_id,\n            format,\n            name,\n            created_at\n        FROM defense_template\n        WHERE id = $1 AND alliance_id = $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "defense_template",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "alliance_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "defense_template",
+            "name": "alliance_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "format",
+        "type_info": {
+          "Custom": {
+            "name": "seasonformat",
+            "kind": {
+              "Enum": [
+                "REGULAR",
+                "BIG_THING"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "defense_template",
+            "name": "format"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "defense_template",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "defense_template",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6935055bc876f1c3182b043d0b2bc101af5eec90be76962fddcf3abbe2501a0d"
+}

@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO\n        champion (\n            id,\n            name,\n            champion_class,\n            image_url,\n            alias,\n            is_7_stars_available,\n            is_ascendable,\n            has_prefight\n        )\n        VALUES ($1, $2, $3, $4, $5, COALESCE($6, true), $7, $8)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Bool",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "861220255bcedf33aa1bcda1c5e52e2532ab5463246d119c8fd2305977310b07"
+}

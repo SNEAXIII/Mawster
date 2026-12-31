@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(p.id) AS \"value!\"\n        FROM vision_prediction p\n        JOIN vision_job j ON j.id = p.job_id\n        WHERE j.import_id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1a005485c2d2f97f0a3a463afa661d47b47be24e10a013800fb904306a7a6f66"
+}

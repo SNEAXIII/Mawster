@@ -3,6 +3,7 @@
 Mawster — MCOC (Marvel Contest of Champions) alliance management tool.
 
 - **Backend** (`api/`): FastAPI + SQLModel + PostgreSQL (async), Python 3.14, **uv**
+- **Rust backend** (`apirs/`): port of `api/` in progress, axum + sqlx — read `apirs/CLAUDE.md` first
 - **Frontend** (`front/`): Next.js App Router, React 19, Tailwind CSS 4, shadcn/ui
 - **Auth**: Discord OAuth2 → NextAuth 5 → backend JWT (HS256), sent as `Authorization: Bearer`
 - **i18n**: `useI18n()` — `front/app/i18n/locales/en.ts` & `fr.ts`
@@ -34,7 +35,8 @@ file for review-level corrections.
 `eslint-disable` you meet.
 
 **Never run by hand what `.pre-commit-config.yaml` already runs** — ruff (check + format),
-raises-arity, zizmor, oxlint, prettier, app and cypress `tsc`.
+raises-arity, zizmor, oxlint, prettier, app and cypress `tsc`, rustfmt and clippy, the SQL format of `apirs/`.
+A hook must run on Windows too (no `make`, no `bash`) and never `git add`: pre-commit could lose unstaged work.
 
 **E2E** runs in CI only (`scripts/e2e/e2e_parallel.py` is CI-only). To debug one spec by hand,
 the user runs `make e2e-open` (Cypress UI) — never launch it yourself.
@@ -71,8 +73,8 @@ loading); auth via `Depends(AuthService.get_current_user_in_jwt)`; raise `HTTPEx
 
 ## Testing
 
-**Backend**: unit in `api/tests/unit/`, integration in `api/tests/integration/endpoints/` — on
-in-memory SQLite, one per xdist worker, not PostgreSQL. Update tests alongside code changes.
+**Backend**: unit in `api/tests/unit/`. Integration in `api/tests/integration/endpoints/` calls the Rust API
+over HTTP, on PostgreSQL: run it with `make integ` from `apirs/`. Update tests alongside code changes.
 
 **E2E** — setup helpers live in `front/cypress/support/e2e.ts`:
 
@@ -108,18 +110,18 @@ in-memory SQLite, one per xdist worker, not PostgreSQL. Update tests alongside c
 ### Commit types
 
 release-please reads them for the version bump and `CHANGELOG.md`. **Pick the type by what a player
-sees, never by which files you touched.**
+sees, never by which files you touched** — except a major change, which counts on any side.
 
 | Type | Bump | Use for |
 | --- | --- | --- |
 | `feat:` | minor | something a player can now do |
 | `fix:` | patch | something a player saw broken |
-| `feat!:` / `BREAKING CHANGE:` | **major** | an irreversible migration, or data loss — nothing else |
+| `feat!:` / `BREAKING CHANGE:` | **major** | an irreversible migration, data loss, or a major code / tooling / infra change (a rewrite, a new runtime, a stack swap) |
 | `ci:` `chore:` `build:` `refactor:` `test:` `docs:` `style:` | none, hidden | everything else |
 
-**Never `feat(ci):` or `fix(docker):`** — a scope does not downgrade a type. Pipelines, Docker,
-lockfiles, tooling, fixtures, E2E selectors and lint config are `ci:` or `chore:`. API signature
-changes are not breaking: the front deploys in lockstep. Squash-merge PRs — a merge commit makes
+**Never `feat(ci):` or `fix(docker):`** — a scope does not downgrade a type. Routine pipeline,
+Docker, lockfile, tooling, fixture, E2E selector and lint config changes are `ci:` or `chore:`.
+API signature changes are not breaking: the front deploys in lockstep. Squash-merge PRs — a merge commit makes
 release-please count every entry twice.
 
 ### Git safety

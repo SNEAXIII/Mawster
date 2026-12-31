@@ -1,0 +1,63 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            war_id,\n            attacker_champion_user_id,\n            fight_status\n        FROM war_defense_placement\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "war_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_defense_placement",
+            "name": "war_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "attacker_champion_user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_defense_placement",
+            "name": "attacker_champion_user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "fight_status",
+        "type_info": {
+          "Custom": {
+            "name": "fightstatus",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "COMPLETED",
+                "NOT_DONE"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "war_defense_placement",
+            "name": "fight_status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "a6fdbf63a2756dfe41bcccaf2fbe761ca259c2f033629ae63c48c9eeb5f1afb0"
+}

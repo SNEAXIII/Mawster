@@ -1,0 +1,136 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            c.id AS champion_id,\n            c.name AS champion_name,\n            c.alias AS champion_alias,\n            c.champion_class,\n            c.image_url,\n            i.node_number,\n            i.ko_count,\n            s.number AS season_number,\n            i.created_at\n        FROM war_fight_record_import i\n        JOIN champion c ON c.id = i.champion_id\n        JOIN season s ON s.id = i.season_id\n        WHERE\n            i.alliance_id = $1\n            AND i.defender_champion_id = $2\n            AND s.format = $3\n        ORDER BY i.ctid\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "champion_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "champion_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "champion_alias",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "alias"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "champion_class",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "champion_class"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "image_url",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "image_url"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "node_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_fight_record_import",
+            "name": "node_number"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "ko_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_fight_record_import",
+            "name": "ko_count"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "season_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "season",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "war_fight_record_import",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "seasonformat",
+            "kind": {
+              "Enum": [
+                "REGULAR",
+                "BIG_THING"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9e146556e6cd8587403a1c7995ca4d4c93caa41d4d0cd43455aa2d7e682089c9"
+}

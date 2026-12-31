@@ -1,0 +1,63 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            s.id AS season_id,\n            s.number,\n            s.status\n        FROM season s\n        WHERE\n            s.id IN (\n                SELECT w.season_id\n                FROM war w\n                JOIN war_defense_placement p ON p.war_id = w.id\n                JOIN\n                    champion_user cu\n                    ON\n                        cu.id = p.attacker_champion_user_id\n                        OR cu.id = p.assist_champion_user_id\n                WHERE cu.game_account_id = $1 AND w.status = 'ENDED'\n            )\n        ORDER BY s.number DESC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "season_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "season",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "season",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status",
+        "type_info": {
+          "Custom": {
+            "name": "seasonstatus",
+            "kind": {
+              "Enum": [
+                "UPCOMING",
+                "ACTIVE",
+                "ENDED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "season",
+            "name": "status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b7f925372c891c8f37c1b8334836eb90ae480264431cea5fc5f06adee71d48f3"
+}

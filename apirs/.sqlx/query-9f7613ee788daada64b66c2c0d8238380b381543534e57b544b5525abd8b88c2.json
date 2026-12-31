@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE war_fight_record r SET rank = cu.rank, ascension = cu.ascension\n        FROM war_defense_placement p\n        JOIN champion_user cu ON cu.id = p.attacker_champion_user_id\n        WHERE p.id = $1 AND r.war_defense_placement_id = p.id\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9f7613ee788daada64b66c2c0d8238380b381543534e57b544b5525abd8b88c2"
+}

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            EXISTS(\n                SELECT 1 FROM alliance_visitor\n                WHERE game_account_id = $1 AND alliance_id = ANY($2)\n            ) AS \"value!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3d1936bec88313339cfc929cc3a39fd4d7b5435993310359d018aceb2918aa8b"
+}

@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            n.id,\n            n.node_number,\n            n.content,\n            (\n                SELECT count(*) FROM note_report r\n                WHERE r.note_id = n.id AND r.status = 'PENDING'\n            ) AS \"reports!\"\n        FROM war_fight_note n\n        WHERE n.war_id = $1 AND n.battlegroup = $2 AND n.deleted_at IS NULL\n        ORDER BY n.ctid\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_fight_note",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "node_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_fight_note",
+            "name": "node_number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "content",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "war_fight_note",
+            "name": "content"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "reports!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "3d6528b2b659ec69bd611bc94ff22ad0a0eb73ec7e6a3aacca6b731aa3165e4a"
+}

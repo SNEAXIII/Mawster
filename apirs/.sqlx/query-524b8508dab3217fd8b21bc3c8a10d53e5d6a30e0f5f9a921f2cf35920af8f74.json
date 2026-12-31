@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT DISTINCT v.alliance_id\n        FROM alliance_visitor v\n        JOIN game_account g ON g.id = v.game_account_id\n        WHERE g.user_id = $1 AND g.deleted_at IS NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "alliance_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "alliance_visitor",
+            "name": "alliance_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "524b8508dab3217fd8b21bc3c8a10d53e5d6a30e0f5f9a921f2cf35920af8f74"
+}

@@ -1,0 +1,138 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            c.name AS champion_name,\n            c.champion_class,\n            c.image_url,\n            r.id,\n            r.champion_user_id,\n            r.requester_game_account_id,\n            g.game_pseudo AS requester_pseudo,\n            r.requested_stars::text\n            || 'r'\n            || r.requested_rank::text AS \"requested_rarity!\",\n            cu.stars::text || 'r' || cu.rank::text AS \"current_rarity!\",\n            r.created_at,\n            r.done_at\n        FROM requested_upgrade r\n        JOIN champion_user cu ON cu.id = r.champion_user_id\n        JOIN champion c ON c.id = cu.champion_id\n        JOIN game_account g ON g.id = r.requester_game_account_id\n        WHERE cu.game_account_id = $1 AND r.done_at IS NULL\n        ORDER BY r.ctid\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "champion_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "champion_class",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "champion_class"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "image_url",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "image_url"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requested_upgrade",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "champion_user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requested_upgrade",
+            "name": "champion_user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "requester_game_account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requested_upgrade",
+            "name": "requester_game_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "requester_pseudo",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "game_pseudo"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "requested_rarity!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "current_rarity!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "requested_upgrade",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "done_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "requested_upgrade",
+            "name": "done_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      false,
+      true
+    ]
+  },
+  "hash": "5046071d327a04f65c72d0642ea51a3a9a63d695579ef6b0e7791ae1961a13a1"
+}

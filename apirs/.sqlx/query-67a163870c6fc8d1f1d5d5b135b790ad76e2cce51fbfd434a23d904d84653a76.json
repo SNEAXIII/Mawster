@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(id) AS \"value!\"\n        FROM \"user\"\n        WHERE\n            CASE $1::text\n                WHEN 'deleted' THEN deleted_at IS NOT NULL WHEN\n                    'disabled'\n                    THEN deleted_at IS NULL AND disabled_at IS NOT NULL\n                WHEN 'enabled' THEN deleted_at IS NULL AND disabled_at IS NULL ELSE TRUE\n            END\n            AND ($2::role IS NULL OR role = $2)\n            AND ($3::text IS NULL OR login ILIKE $3)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        {
+          "Custom": {
+            "name": "role",
+            "kind": {
+              "Enum": [
+                "SUPER_ADMIN",
+                "ADMIN",
+                "USER"
+              ]
+            }
+          }
+        },
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "67a163870c6fc8d1f1d5d5b135b790ad76e2cce51fbfd434a23d904d84653a76"
+}

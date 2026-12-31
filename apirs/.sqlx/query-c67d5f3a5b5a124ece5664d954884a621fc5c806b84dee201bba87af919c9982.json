@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO\n        defense_plan (\n            id,\n            created_at,\n            alliance_id,\n            battlegroup,\n            format,\n            name,\n            source_template_id\n        )\n        VALUES ($1, now(), $2, $3, $4, $5, $6)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        {
+          "Custom": {
+            "name": "seasonformat",
+            "kind": {
+              "Enum": [
+                "REGULAR",
+                "BIG_THING"
+              ]
+            }
+          }
+        },
+        "Varchar",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c67d5f3a5b5a124ece5664d954884a621fc5c806b84dee201bba87af919c9982"
+}

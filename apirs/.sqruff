@@ -1,0 +1,4 @@
+; The SQL of the sqlx macros: `make fmt-sql` and the pre-commit hook.
+[sqruff]
+dialect = postgres
+rules = layout,capitalisation

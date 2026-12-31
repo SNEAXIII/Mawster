@@ -1,0 +1,137 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            e.id,\n            e.created_at,\n            e.user_id,\n            u.login AS \"user_login?\",\n            e.role AS \"role: Role\",\n            e.method,\n            e.route,\n            e.status_code,\n            e.details::jsonb AS details\n        FROM admin_audit_entry e\n        LEFT JOIN \"user\" u ON u.id = e.user_id\n        WHERE\n            ($1::text[] IS NULL OR e.route = ANY($1))\n            AND ($2::text IS NULL OR e.method = $2)\n            AND CASE $3::text\n                WHEN 'success' THEN e.status_code < 400 WHEN\n                    'refused'\n                    THEN e.status_code IN (401, 403)\n                WHEN\n                    'error'\n                    THEN e.status_code >= 400 AND e.status_code NOT IN (401, 403)\n                ELSE TRUE\n            END\n            AND ($4::uuid IS NULL OR e.user_id = $4)\n            AND ($5::timestamptz IS NULL OR e.created_at >= $5)\n            AND ($6::timestamptz IS NULL OR e.created_at <= $6)\n        ORDER BY e.created_at DESC, e.id DESC\n        LIMIT $8 OFFSET $7\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "admin_audit_entry",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "admin_audit_entry",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "admin_audit_entry",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "user_login?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "login"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "role: Role",
+        "type_info": {
+          "Custom": {
+            "name": "role",
+            "kind": {
+              "Enum": [
+                "SUPER_ADMIN",
+                "ADMIN",
+                "USER"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "admin_audit_entry",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "method",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "admin_audit_entry",
+            "name": "method"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "route",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "admin_audit_entry",
+            "name": "route"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "status_code",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "admin_audit_entry",
+            "name": "status_code"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "details",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Text",
+        "Text",
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "865f86b9cbab4fb95cc27d58638c4fee9531fceafbcdf09ce025353151c0026b"
+}

@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            (created_at AT TIME ZONE 'UTC')::date AS \"day!\",\n            count(id) AS \"imports!\",\n            coalesce(sum(screens_total), 0)::bigint AS \"screens!\",\n            coalesce(sum(CASE WHEN status = 'CONFIRMED' THEN 1 ELSE 0 END), 0)::bigint\n                AS \"confirmed!\"\n        FROM vision_import\n        WHERE ($1::timestamptz IS NULL OR created_at >= $1)\n        GROUP BY 1\n        ORDER BY 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "imports!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "screens!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "confirmed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "467270efe46d4ad9a1bb031ada92b7f3281b4b5d3a83783260d966db441501a5"
+}

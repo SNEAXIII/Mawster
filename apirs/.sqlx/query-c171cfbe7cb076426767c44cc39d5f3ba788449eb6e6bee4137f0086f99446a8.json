@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM alliance_strategist\n        WHERE id = (\n            SELECT id FROM alliance_strategist\n            WHERE alliance_id = $1 AND game_account_id = $2 LIMIT 1\n        )\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c171cfbe7cb076426767c44cc39d5f3ba788449eb6e6bee4137f0086f99446a8"
+}

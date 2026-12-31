@@ -1,0 +1,1026 @@
+//! `/alliances/{alliance_id}/wars/*`.
+
+use crate::dto::attacker_suggestion_dto::{SuggestedAttackersQuery, SuggestedAttackersResponse};
+use crate::dto::path_dto::{
+    WarBattlegroupPath, WarNodePath, WarPath, WarPrefightPath, WarSynergyPath,
+};
+use crate::dto::war_placement_dto::WarPlacementResponse;
+use crate::services::attacker_suggestion_service;
+use crate::shared::openapi::{ErrorResponse, Tagged, ValidationErrorResponse};
+use axum::Json;
+use axum::extract::{FromRequestParts, State};
+use axum::http::request::Parts;
+use http::StatusCode;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+use uuid::Uuid;
+
+use crate::extractors::current_user_extractor::CurrentUser;
+use crate::services::access_service::{self, Rank};
+use crate::services::war_attack_service::{
+    self, AvailableAttackerResponse, AvailableAttackersQuery, AvailablePrefightAttackerResponse,
+    AvailablePrefightQuery, WarAttackerAssignRequest, WarBoostUpdateRequest, WarKoUpdateRequest,
+    WarPrefightCreateRequest, WarPrefightResponse, WarSynergyCreateRequest, WarSynergyResponse,
+};
+use crate::services::war_service::{
+    self, War, WarBgReadyRequest, WarBgReadyResponse, WarClearAttackersResponse,
+    WarClearBgResponse, WarCreateRequest, WarDefenseSummaryResponse, WarEndRequest,
+    WarOpponentDeathsRequest, WarPlacementCreateRequest, WarResponse,
+};
+use crate::shared::error::{ApiError, ApiResult};
+use crate::shared::extract::{Body, Path, Query};
+use crate::state::AppState;
+
+/// `WarDep`: resolved with the other dependencies, so its 404 wins over a 422 on the path or body.
+pub struct WarDep(pub War);
+
+impl FromRequestParts<AppState> for WarDep {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let Path(path) = Path::<WarPath>::from_request_parts(parts, state).await?;
+        Ok(Self(
+            war_service::get(&state.pool, path.war_id, path.alliance_id).await?,
+        ))
+    }
+}
+
+const TAG: &str = "War";
+
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(create, list))
+        .routes(routes!(current))
+        .routes(routes!(update))
+        .routes(routes!(opponent_deaths))
+        .routes(routes!(end))
+        .routes(routes!(defense))
+        .routes(routes!(place))
+        .routes(routes!(remove_defender))
+        .routes(routes!(clear_bg))
+        .routes(routes!(clear_attackers))
+        .routes(routes!(ready))
+        .routes(routes!(available_attackers))
+        .routes(routes!(available_prefight))
+        .routes(routes!(assign_attacker, remove_attacker))
+        .routes(routes!(update_ko))
+        .routes(routes!(update_assist_ko))
+        .routes(routes!(update_boosts))
+        .routes(routes!(toggle_completed))
+        .routes(routes!(toggle_not_done))
+        .routes(routes!(toggle_planning_error))
+        .routes(routes!(assign_assist, remove_assist))
+        .routes(routes!(synergies, add_synergy))
+        .routes(routes!(remove_synergy))
+        .routes(routes!(prefights, add_prefight))
+        .routes(routes!(remove_prefight))
+        .routes(routes!(get_suggested_attackers))
+        .tagged(TAG)
+}
+
+/// Start a war against an opponent, with optional bans.
+#[utoipa::path(
+    post,
+    path = "/alliances/{alliance_id}/wars",
+    request_body = WarCreateRequest,
+    responses(
+        (status = 201, description = "War", body = WarResponse),
+        (status = 403, description = "Member below officer rank", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance or banned champion, or caller not in it", body = ErrorResponse),
+        (status = 409, description = "An active war already exists", body = ErrorResponse),
+        (status = 422, description = "Invalid body, too many or duplicate bans", body = ValidationErrorResponse),
+    ),
+)]
+async fn create(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+    Body(body): Body<WarCreateRequest>,
+) -> ApiResult<(StatusCode, Json<WarResponse>)> {
+    let account =
+        access_service::guard_rank_account(&state.pool, alliance_id, user.id, Rank::Officer)
+            .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            war_service::create(
+                &state.pool,
+                alliance_id,
+                &body.opponent_name,
+                account.id,
+                &body.banned_champion_ids,
+            )
+            .await?,
+        ),
+    ))
+}
+
+/// Every war of the alliance, newest first.
+#[utoipa::path(
+    get,
+    path = "/alliances/{alliance_id}/wars",
+    responses(
+        (status = 200, description = "Wars", body = Vec<WarResponse>),
+        (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance or war", body = ErrorResponse),
+    ),
+)]
+async fn list(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+) -> ApiResult<Json<Vec<WarResponse>>> {
+    access_service::guard_visitor(&state.pool, alliance_id, user.id).await?;
+    Ok(Json(war_service::list(&state.pool, alliance_id).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/alliances/{alliance_id}/wars/current",
+    responses(
+        (status = 200, description = "The active war", body = WarResponse),
+        (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance, or no active war", body = ErrorResponse),
+    ),
+)]
+async fn current(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+) -> ApiResult<Json<WarResponse>> {
+    access_service::guard_visitor(&state.pool, alliance_id, user.id).await?;
+    Ok(Json(war_service::current(&state.pool, alliance_id).await?))
+}
+
+/// Change opponent and bans while the war is open.
+#[utoipa::path(
+    patch,
+    path = "/alliances/{alliance_id}/wars/{war_id}",
+    params(WarPath),
+    request_body = WarCreateRequest,
+    responses(
+        (status = 200, description = "War", body = WarResponse),
+        (status = 403, description = "Member below officer rank", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance or war, or caller not in it", body = ErrorResponse),
+        (status = 409, description = "War closed", body = ErrorResponse),
+        (status = 422, description = "Invalid body, too many or duplicate bans", body = ValidationErrorResponse),
+    ),
+)]
+async fn update(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(path): Path<WarPath>,
+    Body(body): Body<WarCreateRequest>,
+) -> ApiResult<Json<WarResponse>> {
+    access_service::guard_rank_account(&state.pool, path.alliance_id, user.id, Rank::Officer)
+        .await?;
+    Ok(Json(
+        war_service::update(
+            &state.pool,
+            path.war_id,
+            path.alliance_id,
+            &body.opponent_name,
+            &body.banned_champion_ids,
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/alliances/{alliance_id}/wars/{war_id}/opponent-deaths",
+    params(WarPath),
+    request_body = WarOpponentDeathsRequest,
+    responses(
+        (status = 200, description = "War", body = WarResponse),
+        (status = 403, description = "Member below strategist rank", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance or war, or caller not in it", body = ErrorResponse),
+        (status = 409, description = "War closed", body = ErrorResponse),
+    ),
+)]
+async fn opponent_deaths(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(path): Path<WarPath>,
+    Body(body): Body<WarOpponentDeathsRequest>,
+) -> ApiResult<Json<WarResponse>> {
+    access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Strategist).await?;
+    Ok(Json(
+        war_service::set_opponent_deaths(
+            &state.pool,
+            path.war_id,
+            path.alliance_id,
+            body.opponent_deaths,
+        )
+        .await?,
+    ))
+}
+
+/// Close the war with its result; the fights become knowledge-base records.
+#[utoipa::path(
+    post,
+    path = "/alliances/{alliance_id}/wars/{war_id}/end",
+    params(WarPath),
+    request_body = WarEndRequest,
+    responses(
+        (status = 200, description = "War", body = WarResponse),
+        (status = 403, description = "Member below officer rank", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance or war, or caller not in it", body = ErrorResponse),
+        (status = 409, description = "War already closed", body = ErrorResponse),
+        (status = 422, description = "Invalid body, or elo change missing or of the wrong sign", body = ValidationErrorResponse),
+    ),
+)]
+async fn end(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(path): Path<WarPath>,
+    Body(body): Body<WarEndRequest>,
+) -> ApiResult<Json<WarResponse>> {
+    access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Officer).await?;
+    Ok(Json(
+        war_service::end(&state.pool, path.war_id, path.alliance_id, &body).await?,
+    ))
+}
+
+/// The battlegroup's map: placements, progress and readiness.
+#[utoipa::path(
+    get,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}",
+    params(WarBattlegroupPath),
+    responses(
+        (status = 200, description = "War defense", body = WarDefenseSummaryResponse),
+        (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance or war", body = ErrorResponse),
+        (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
+    ),
+)]
+async fn defense(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarBattlegroupPath>,
+) -> ApiResult<Json<WarDefenseSummaryResponse>> {
+    access_service::guard_visitor(&state.pool, path.alliance_id, user.id).await?;
+    Ok(Json(
+        war_service::war_defense(&state.pool, &war, path.battlegroup.get()).await?,
+    ))
+}
+
+/// Put a defender on a node.
+#[utoipa::path(
+    post,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/place",
+    params(WarBattlegroupPath),
+    request_body = WarPlacementCreateRequest,
+    responses(
+        (status = 201, description = "Placement", body = WarPlacementResponse),
+        (status = 403, description = "Member below strategist rank", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance, war or champion", body = ErrorResponse),
+        (status = 409, description = "War closed or its season over", body = ErrorResponse),
+        (status = 422, description = "Invalid body, battlegroup or node", body = ValidationErrorResponse),
+    ),
+)]
+async fn place(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarBattlegroupPath>,
+    Body(body): Body<WarPlacementCreateRequest>,
+) -> ApiResult<(StatusCode, Json<WarPlacementResponse>)> {
+    let account = access_service::guard_rank_account(
+        &state.pool,
+        path.alliance_id,
+        user.id,
+        Rank::Strategist,
+    )
+    .await?;
+    war_service::guard_can_edit_map(&state.pool, &war, user.id).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            war_service::place_defender(
+                &state.pool,
+                &war,
+                path.battlegroup.get(),
+                &body,
+                account.id,
+            )
+            .await?,
+        ),
+    ))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/node/{node_number}",
+    params(WarNodePath),
+    responses(
+        (status = 204, description = "Defender removed"),
+        (status = 403, description = "Member below strategist rank", body = ErrorResponse),
+        (status = 404, description = "Unknown war, or no defender on this node", body = ErrorResponse),
+        (status = 409, description = "War closed or its season over", body = ErrorResponse),
+        (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
+    ),
+)]
+async fn remove_defender(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarNodePath>,
+) -> ApiResult<StatusCode> {
+    access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Strategist).await?;
+    war_service::guard_can_edit_map(&state.pool, &war, user.id).await?;
+    war_service::remove_defender(&state.pool, &war, path.battlegroup.get(), path.node_number)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Remove every defender of the battlegroup.
+#[utoipa::path(
+    delete,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/clear",
+    params(WarBattlegroupPath),
+    responses(
+        (status = 200, description = "Count removed", body = WarClearBgResponse),
+        (status = 403, description = "Member below strategist rank", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance or war, or caller not in it", body = ErrorResponse),
+        (status = 409, description = "War closed or its season over", body = ErrorResponse),
+        (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
+    ),
+)]
+async fn clear_bg(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarBattlegroupPath>,
+) -> ApiResult<Json<WarClearBgResponse>> {
+    access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Strategist).await?;
+    Ok(Json(WarClearBgResponse {
+        deleted: war_service::clear_bg(&state.pool, &war, path.battlegroup.get()).await?,
+    }))
+}
+
+/// Unassign every attacker whose fight is not completed.
+#[utoipa::path(
+    delete,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/attackers",
+    params(WarBattlegroupPath),
+    responses(
+        (status = 200, description = "Count cleared", body = WarClearAttackersResponse),
+        (status = 403, description = "Member below strategist rank", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance or war, or caller not in it", body = ErrorResponse),
+        (status = 409, description = "War closed or its season over", body = ErrorResponse),
+        (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
+    ),
+)]
+async fn clear_attackers(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarBattlegroupPath>,
+) -> ApiResult<Json<WarClearAttackersResponse>> {
+    access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Strategist).await?;
+    Ok(Json(WarClearAttackersResponse {
+        cleared: war_service::clear_unfinished_attackers(&state.pool, &war, path.battlegroup.get())
+            .await?,
+    }))
+}
+
+#[utoipa::path(
+    put,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/ready",
+    params(WarBattlegroupPath),
+    request_body = WarBgReadyRequest,
+    responses(
+        (status = 200, description = "Readiness", body = WarBgReadyResponse),
+        (status = 403, description = "Member below strategist rank", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance or war, or caller not in it", body = ErrorResponse),
+        (status = 409, description = "War closed", body = ErrorResponse),
+        (status = 422, description = "Invalid body or battlegroup", body = ValidationErrorResponse),
+    ),
+)]
+async fn ready(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarBattlegroupPath>,
+    Body(body): Body<WarBgReadyRequest>,
+) -> ApiResult<Json<WarBgReadyResponse>> {
+    access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Strategist).await?;
+    Ok(Json(WarBgReadyResponse {
+        ready: war_service::set_ready(&state.pool, &war, path.battlegroup.get(), body.ready)
+            .await?,
+    }))
+}
+
+/// Roster copies the battlegroup can still send.
+#[utoipa::path(
+    get,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/available-attackers",
+    params(WarBattlegroupPath, AvailableAttackersQuery),
+    responses(
+        (status = 200, description = "Attackers", body = Vec<AvailableAttackerResponse>),
+        (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance or war", body = ErrorResponse),
+        (status = 422, description = "Invalid query or battlegroup", body = ValidationErrorResponse),
+    ),
+)]
+async fn available_attackers(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarBattlegroupPath>,
+    Query(query): Query<AvailableAttackersQuery>,
+) -> ApiResult<Json<Vec<AvailableAttackerResponse>>> {
+    access_service::guard_visitor(&state.pool, path.alliance_id, user.id).await?;
+    Ok(Json(
+        war_attack_service::available_attackers(
+            &state.pool,
+            path.alliance_id,
+            path.battlegroup.get(),
+            &war,
+            &query,
+        )
+        .await?,
+    ))
+}
+
+/// Copies with a pre-fight ability, one per player and champion.
+#[utoipa::path(
+    get,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/available-prefight-attackers",
+    params(WarBattlegroupPath, AvailablePrefightQuery),
+    responses(
+        (status = 200, description = "Pre-fight attackers", body = Vec<AvailablePrefightAttackerResponse>),
+        (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance or war", body = ErrorResponse),
+        (status = 422, description = "Invalid query or battlegroup", body = ValidationErrorResponse),
+    ),
+)]
+async fn available_prefight(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarBattlegroupPath>,
+    Query(query): Query<AvailablePrefightQuery>,
+) -> ApiResult<Json<Vec<AvailablePrefightAttackerResponse>>> {
+    access_service::guard_visitor(&state.pool, path.alliance_id, user.id).await?;
+    Ok(Json(
+        war_attack_service::available_prefight(
+            &state.pool,
+            path.alliance_id,
+            path.battlegroup.get(),
+            &war,
+            &query,
+        )
+        .await?,
+    ))
+}
+
+/// `guard_member` then `guard_can_edit_map`: the guard of every attacker-side write.
+async fn guard_member_can_edit(
+    state: &AppState,
+    war: &War,
+    alliance_id: Uuid,
+    user_id: Uuid,
+) -> ApiResult<()> {
+    access_service::guard_member(&state.pool, alliance_id, user_id).await?;
+    war_service::guard_can_edit_map(&state.pool, war, user_id).await
+}
+
+async fn guard_strategist_can_edit(
+    state: &AppState,
+    war: &War,
+    alliance_id: Uuid,
+    user_id: Uuid,
+) -> ApiResult<()> {
+    access_service::guard_rank(&state.pool, alliance_id, user_id, Rank::Strategist).await?;
+    war_service::guard_can_edit_map(&state.pool, war, user_id).await
+}
+
+#[utoipa::path(
+    post,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/node/{node_number}/attacker",
+    params(WarNodePath),
+    request_body = WarAttackerAssignRequest,
+    responses(
+        (status = 200, description = "Placement", body = WarPlacementResponse),
+        (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance, war or node", body = ErrorResponse),
+        (status = 409, description = "Fight locked, banned, on defense, lanes or quota exceeded", body = ErrorResponse),
+        (status = 422, description = "No defender, node off the map, or invalid body", body = ValidationErrorResponse),
+    ),
+)]
+async fn assign_attacker(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarNodePath>,
+    Body(body): Body<WarAttackerAssignRequest>,
+) -> ApiResult<Json<WarPlacementResponse>> {
+    guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
+    Ok(Json(
+        war_attack_service::assign_attacker(
+            &state.pool,
+            &war,
+            path.alliance_id,
+            path.battlegroup.get(),
+            path.node_number,
+            body.champion_user_id,
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/node/{node_number}/attacker",
+    params(WarNodePath),
+    responses(
+        (status = 200, description = "Placement", body = WarPlacementResponse),
+        (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
+        (status = 404, description = "Unknown war, node, or no attacker", body = ErrorResponse),
+        (status = 409, description = "Fight locked or completed", body = ErrorResponse),
+        (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
+    ),
+)]
+async fn remove_attacker(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarNodePath>,
+) -> ApiResult<Json<WarPlacementResponse>> {
+    guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
+    Ok(Json(
+        war_attack_service::remove_attacker(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/node/{node_number}/ko",
+    params(WarNodePath),
+    request_body = WarKoUpdateRequest,
+    responses(
+        (status = 200, description = "Placement", body = WarPlacementResponse),
+        (status = 400, description = "No attacker on this node", body = ErrorResponse),
+        (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance, war or node", body = ErrorResponse),
+        (status = 409, description = "Fight locked", body = ErrorResponse),
+        (status = 422, description = "Invalid body, or KO total over the maximum", body = ValidationErrorResponse),
+    ),
+)]
+async fn update_ko(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarNodePath>,
+    Body(body): Body<WarKoUpdateRequest>,
+) -> ApiResult<Json<WarPlacementResponse>> {
+    guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
+    Ok(Json(
+        war_attack_service::update_ko(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+            body.ko_count,
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/node/{node_number}/assist/ko",
+    params(WarNodePath),
+    request_body = WarKoUpdateRequest,
+    responses(
+        (status = 200, description = "Placement", body = WarPlacementResponse),
+        (status = 400, description = "No assistor on this node", body = ErrorResponse),
+        (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance, war or node", body = ErrorResponse),
+        (status = 409, description = "Fight locked", body = ErrorResponse),
+        (status = 422, description = "Invalid body, or KO total over the maximum", body = ValidationErrorResponse),
+    ),
+)]
+async fn update_assist_ko(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarNodePath>,
+    Body(body): Body<WarKoUpdateRequest>,
+) -> ApiResult<Json<WarPlacementResponse>> {
+    guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
+    Ok(Json(
+        war_attack_service::update_assist_ko(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+            body.ko_count,
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(
+    put,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/node/{node_number}/boosts",
+    params(WarNodePath),
+    request_body = WarBoostUpdateRequest,
+    responses(
+        (status = 200, description = "Placement", body = WarPlacementResponse),
+        (status = 400, description = "No attacker on this node", body = ErrorResponse),
+        (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance, war or node", body = ErrorResponse),
+        (status = 409, description = "Fight locked", body = ErrorResponse),
+    ),
+)]
+async fn update_boosts(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarNodePath>,
+    Body(body): Body<WarBoostUpdateRequest>,
+) -> ApiResult<Json<WarPlacementResponse>> {
+    guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
+    Ok(Json(
+        war_attack_service::update_boosts(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+            &body,
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/node/{node_number}/complete",
+    params(WarNodePath),
+    responses(
+        (status = 200, description = "Placement", body = WarPlacementResponse),
+        (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance, war or node", body = ErrorResponse),
+        (status = 409, description = "Fight marked as not done", body = ErrorResponse),
+        (status = 422, description = "No attacker on this node", body = ValidationErrorResponse),
+    ),
+)]
+async fn toggle_completed(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarNodePath>,
+) -> ApiResult<Json<WarPlacementResponse>> {
+    guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
+    Ok(Json(
+        war_attack_service::toggle_completed(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/node/{node_number}/fight-not-done",
+    params(WarNodePath),
+    responses(
+        (status = 200, description = "Placement", body = WarPlacementResponse),
+        (status = 403, description = "Member below strategist rank, or map locked", body = ErrorResponse),
+        (status = 404, description = "Unknown war or node", body = ErrorResponse),
+        (status = 409, description = "Fight marked as planning error", body = ErrorResponse),
+        (status = 422, description = "No attacker on this node", body = ValidationErrorResponse),
+    ),
+)]
+async fn toggle_not_done(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarNodePath>,
+) -> ApiResult<Json<WarPlacementResponse>> {
+    guard_strategist_can_edit(&state, &war, path.alliance_id, user.id).await?;
+    Ok(Json(
+        war_attack_service::toggle_not_done(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/node/{node_number}/planning-error",
+    params(WarNodePath),
+    responses(
+        (status = 200, description = "Placement", body = WarPlacementResponse),
+        (status = 403, description = "Member below strategist rank, or map locked", body = ErrorResponse),
+        (status = 404, description = "Unknown war or node", body = ErrorResponse),
+        (status = 409, description = "Fight marked as not done", body = ErrorResponse),
+        (status = 422, description = "No attacker on this node", body = ValidationErrorResponse),
+    ),
+)]
+async fn toggle_planning_error(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarNodePath>,
+) -> ApiResult<Json<WarPlacementResponse>> {
+    guard_strategist_can_edit(&state, &war, path.alliance_id, user.id).await?;
+    Ok(Json(
+        war_attack_service::toggle_planning_error(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/node/{node_number}/assist",
+    params(WarNodePath),
+    request_body = WarAttackerAssignRequest,
+    responses(
+        (status = 200, description = "Placement", body = WarPlacementResponse),
+        (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance, war or node", body = ErrorResponse),
+        (status = 409, description = "Same player as the attacker, or fight locked", body = ErrorResponse),
+        (status = 422, description = "No attacker on this node, or invalid body", body = ValidationErrorResponse),
+    ),
+)]
+async fn assign_assist(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarNodePath>,
+    Body(body): Body<WarAttackerAssignRequest>,
+) -> ApiResult<Json<WarPlacementResponse>> {
+    guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
+    Ok(Json(
+        war_attack_service::assign_assist(
+            &state.pool,
+            &war,
+            path.alliance_id,
+            path.battlegroup.get(),
+            path.node_number,
+            body.champion_user_id,
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/node/{node_number}/assist",
+    params(WarNodePath),
+    responses(
+        (status = 200, description = "Placement", body = WarPlacementResponse),
+        (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
+        (status = 404, description = "Unknown war or node, or no assist", body = ErrorResponse),
+        (status = 409, description = "Fight locked", body = ErrorResponse),
+    ),
+)]
+async fn remove_assist(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarNodePath>,
+) -> ApiResult<Json<WarPlacementResponse>> {
+    guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
+    Ok(Json(
+        war_attack_service::remove_assist(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/synergy",
+    params(WarBattlegroupPath),
+    responses(
+        (status = 200, description = "Synergy providers", body = Vec<WarSynergyResponse>),
+        (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance or war", body = ErrorResponse),
+        (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
+    ),
+)]
+async fn synergies(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarBattlegroupPath>,
+) -> ApiResult<Json<Vec<WarSynergyResponse>>> {
+    access_service::guard_visitor(&state.pool, path.alliance_id, user.id).await?;
+    Ok(Json(
+        war_attack_service::synergies(&state.pool, &war, path.alliance_id, path.battlegroup.get())
+            .await?,
+    ))
+}
+
+/// Bring a champion for its synergy with a node attacker.
+#[utoipa::path(
+    post,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/synergy",
+    params(WarBattlegroupPath),
+    request_body = WarSynergyCreateRequest,
+    responses(
+        (status = 201, description = "Synergy provider", body = WarSynergyResponse),
+        (status = 403, description = "Not the caller's champion, or map locked", body = ErrorResponse),
+        (status = 404, description = "Unknown war or champion", body = ErrorResponse),
+        (status = 409, description = "Same champion as the target, or already a provider", body = ErrorResponse),
+        (status = 422, description = "Target not an attacker, or invalid body", body = ValidationErrorResponse),
+    ),
+)]
+async fn add_synergy(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarBattlegroupPath>,
+    Body(body): Body<WarSynergyCreateRequest>,
+) -> ApiResult<(StatusCode, Json<WarSynergyResponse>)> {
+    guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            war_attack_service::add_synergy(
+                &state.pool,
+                &war,
+                path.alliance_id,
+                path.battlegroup.get(),
+                &body,
+            )
+            .await?,
+        ),
+    ))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/synergy/{synergy_id}",
+    params(WarSynergyPath),
+    responses(
+        (status = 204, description = "Removed"),
+        (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
+        (status = 404, description = "Unknown synergy", body = ErrorResponse),
+    ),
+)]
+async fn remove_synergy(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarSynergyPath>,
+) -> ApiResult<StatusCode> {
+    guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
+    war_attack_service::remove_synergy(
+        &state.pool,
+        war.id,
+        path.battlegroup.get(),
+        path.synergy_id,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/prefight",
+    params(WarBattlegroupPath),
+    responses(
+        (status = 200, description = "Pre-fight entries", body = Vec<WarPrefightResponse>),
+        (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance or war", body = ErrorResponse),
+        (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
+    ),
+)]
+async fn prefights(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarBattlegroupPath>,
+) -> ApiResult<Json<Vec<WarPrefightResponse>>> {
+    access_service::guard_visitor(&state.pool, path.alliance_id, user.id).await?;
+    Ok(Json(
+        war_attack_service::prefights(&state.pool, &war, path.alliance_id, path.battlegroup.get())
+            .await?,
+    ))
+}
+
+/// Bring a pre-fight champion on a node.
+#[utoipa::path(
+    post,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/prefight",
+    params(WarBattlegroupPath),
+    request_body = WarPrefightCreateRequest,
+    responses(
+        (status = 201, description = "Pre-fight entry", body = WarPrefightResponse),
+        (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
+        (status = 404, description = "Unknown war, champion or account", body = ErrorResponse),
+        (status = 409, description = "Already assigned on this node, or a recorded copy is free", body = ErrorResponse),
+        (status = 422, description = "No pre-fight ability, no defender or attacker on the node, or invalid body", body = ValidationErrorResponse),
+    ),
+)]
+async fn add_prefight(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarBattlegroupPath>,
+    Body(body): Body<WarPrefightCreateRequest>,
+) -> ApiResult<(StatusCode, Json<WarPrefightResponse>)> {
+    guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            war_attack_service::add_prefight(
+                &state.pool,
+                &war,
+                path.alliance_id,
+                path.battlegroup.get(),
+                &body,
+            )
+            .await?,
+        ),
+    ))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/prefight/{prefight_id}",
+    params(WarPrefightPath),
+    responses(
+        (status = 204, description = "Removed"),
+        (status = 403, description = "Caller not a member, or map locked for them", body = ErrorResponse),
+        (status = 404, description = "Unknown pre-fight entry", body = ErrorResponse),
+    ),
+)]
+async fn remove_prefight(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarPrefightPath>,
+) -> ApiResult<StatusCode> {
+    guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
+    war_attack_service::remove_prefight(
+        &state.pool,
+        war.id,
+        path.battlegroup.get(),
+        path.prefight_id,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/alliances/{alliance_id}/wars/{war_id}/bg/{battlegroup}/node/{node_number}/suggested-attackers",
+    params(WarNodePath, SuggestedAttackersQuery),
+    responses(
+        (status = 200, description = "Champions already sent against the defender, best first", body = SuggestedAttackersResponse),
+        (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
+        (status = 404, description = "Unknown alliance or war", body = ErrorResponse),
+        (status = 422, description = "Invalid query or battlegroup, node off the map, or no defender on it", body = ValidationErrorResponse),
+    ),
+)]
+async fn get_suggested_attackers(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarNodePath>,
+    Query(query): Query<SuggestedAttackersQuery>,
+) -> ApiResult<Json<SuggestedAttackersResponse>> {
+    access_service::guard_visitor(&state.pool, path.alliance_id, user.id).await?;
+    let suggestions = attacker_suggestion_service::get_one_fight_suggestion(
+        &state.pool,
+        &war,
+        path.battlegroup.get(),
+        path.node_number,
+        query.all_nodes,
+    )
+    .await?;
+    Ok(Json(suggestions))
+}

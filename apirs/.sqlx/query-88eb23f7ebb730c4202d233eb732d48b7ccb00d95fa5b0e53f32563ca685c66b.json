@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            error AS \"error!\",\n            count(id) AS \"count!\"\n        FROM vision_job\n        WHERE\n            status = 'FAILED'\n            AND error IS NOT NULL\n            AND ($1::timestamptz IS NULL OR created_at >= $1)\n        GROUP BY error\n        ORDER BY count(id) DESC\n        LIMIT 5\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "error!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "vision_job",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "88eb23f7ebb730c4202d233eb732d48b7ccb00d95fa5b0e53f32563ca685c66b"
+}

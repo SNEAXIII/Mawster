@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE alliance_invitation SET status = 'DECLINED', responded_at = now()\n        WHERE\n            game_account_id = $1 AND status = 'PENDING' AND id <> $2 AND type = 'MEMBER'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "970110e8a82f2f976629bcabe516977b0557073d4698344e0a3dc5196973d4c8"
+}

@@ -25,6 +25,12 @@
         "repo": "SNEAXIII/sneaxiii-plugins"
       },
       "autoUpdate": true
+    },
+    "ponytail": {
+      "source": {
+        "source": "github",
+        "repo": "DietrichGebert/ponytail"
+      }
     }
   }
 }

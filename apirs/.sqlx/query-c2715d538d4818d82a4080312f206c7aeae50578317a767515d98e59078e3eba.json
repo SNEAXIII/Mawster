@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO\n        war_fight_note_revision (\n            id, note_id, content, edited_by_game_account_id, is_deletion, edited_at\n        )\n        VALUES ($1, $2, $3, $4, false, now())\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c2715d538d4818d82a4080312f206c7aeae50578317a767515d98e59078e3eba"
+}

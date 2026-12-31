@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE defense_plan_node SET champion_user_id = NULL\n        WHERE champion_user_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3cf71105cecdf13aa8e9e3da8de25b8a4cd3807dc05b22e62a8cfcd6b9121d25"
+}

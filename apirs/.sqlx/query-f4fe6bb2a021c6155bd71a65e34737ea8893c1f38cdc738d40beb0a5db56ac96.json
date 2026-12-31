@@ -1,0 +1,255 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            n.plan_id,\n            n.id,\n            n.node_number,\n            n.champion_user_id,\n            n.placed_by_id,\n            pb.game_pseudo AS \"placed_by_pseudo?\",\n            c.id AS champion_id,\n            c.name AS champion_name,\n            c.alias AS champion_alias,\n            c.champion_class,\n            c.image_url AS champion_image_url,\n            c.is_ascendable AS champion_is_ascendable,\n            cu.game_account_id AS \"cu_game_account_id?\",\n            g.game_pseudo AS \"cu_pseudo?\",\n            cu.stars AS \"cu_stars?\",\n            cu.rank AS \"cu_rank?\",\n            cu.signature AS \"cu_signature?\",\n            cu.ascension AS \"cu_ascension?\",\n            cu.attack_preference AS \"cu_attack_preference?\"\n        FROM defense_plan_node n JOIN champion c ON c.id = n.champion_id\n        LEFT JOIN champion_user cu ON cu.id = n.champion_user_id\n        LEFT JOIN game_account g ON g.id = cu.game_account_id\n        LEFT JOIN game_account pb ON pb.id = n.placed_by_id\n        WHERE n.plan_id = ANY($1)\n        ORDER BY n.ctid\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "plan_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "defense_plan_node",
+            "name": "plan_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "defense_plan_node",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "node_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "defense_plan_node",
+            "name": "node_number"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "champion_user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "defense_plan_node",
+            "name": "champion_user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "placed_by_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "defense_plan_node",
+            "name": "placed_by_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "placed_by_pseudo?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "game_pseudo"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "champion_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "champion_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "champion_alias",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "alias"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "champion_class",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "champion_class"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "champion_image_url",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "image_url"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "champion_is_ascendable",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "is_ascendable"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "cu_game_account_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "game_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "cu_pseudo?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "game_pseudo"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "cu_stars?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "stars"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "cu_rank?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "rank"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "cu_signature?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "signature"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "cu_ascension?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "ascension"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "cu_attack_preference?",
+        "type_info": {
+          "Custom": {
+            "name": "attackpreference",
+            "kind": {
+              "Enum": [
+                "PREFERRED",
+                "NEUTRAL",
+                "DETESTED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "attack_preference"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f4fe6bb2a021c6155bd71a65e34737ea8893c1f38cdc738d40beb0a5db56ac96"
+}

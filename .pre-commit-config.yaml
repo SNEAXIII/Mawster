@@ -90,3 +90,44 @@ repos:
         language: system
         pass_filenames: false
         files: ^rust-vision/(.*\.rs|Cargo\.(toml|lock))$
+
+      # The apirs hooks call no make nor bash, for Windows. pre-commit installs both SQL tools itself:
+      # sqlx-inline-fmt takes the query out of the macro, sqruff formats it.
+      - id: sqlx-fmt-apirs
+        name: SQL format (apirs)
+        entry: sqlx-inline-fmt --formatter "sqruff --config apirs/.sqruff fix"
+        language: rust
+        additional_dependencies: ['cli:sqlx-inline-fmt:0.3.0', 'cli:sqruff:0.45.0']
+        require_serial: true
+        files: ^apirs/src/.*\.rs$
+
+      - id: cargo-fmt-apirs
+        name: rustfmt (apirs)
+        entry: cargo fmt --manifest-path apirs/Cargo.toml
+        language: system
+        pass_filenames: false
+        files: ^apirs/.*\.rs$
+
+      # Same rules as `make imports`.
+      - id: imports-apirs
+        name: no renamed import, no crate path in a string (apirs)
+        entry: '^[ \t]*(pub(\([a-z]+\))? )?use [^;]* as (?!_\b)|"crate::'
+        language: pygrep
+        args: [--multiline]
+        files: ^apirs/src/.*\.rs$
+
+      # After the SQL format: the cache is keyed by the exact text of each query.
+      - id: sqlx-prepare-apirs
+        name: sqlx prepare (apirs)
+        entry: python scripts/sqlx_prepare.py
+        language: python
+        pass_filenames: false
+        files: ^apirs/(src/(repositories/.*|shared/audit)\.rs|migrations/.*)$
+
+      # Offline: no database needed, and a query missing from .sqlx fails here.
+      - id: cargo-clippy-apirs
+        name: clippy (apirs)
+        entry: cargo clippy --manifest-path apirs/Cargo.toml --config "env.SQLX_OFFLINE='true'" --all-targets -- -D warnings
+        language: system
+        pass_filenames: false
+        files: ^apirs/(.*\.rs|Cargo\.(toml|lock)|clippy\.toml|\.sqlx/.*)$

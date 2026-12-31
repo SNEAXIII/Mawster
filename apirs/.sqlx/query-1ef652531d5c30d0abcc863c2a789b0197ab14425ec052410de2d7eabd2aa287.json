@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            t.opponent_name AS \"label!\",\n            ratio_percent(t.kos, t.fights, t.not_done) AS \"ratio!\",\n            t.fights::float8 AS \"fights!\"\n        FROM (\n            SELECT\n                w.opponent_name,\n                w.created_at,\n                coalesce(sum(f.ko_count) FILTER (WHERE f.is_normal), 0) AS kos,\n                count(*) FILTER (WHERE f.is_normal) AS fights,\n                count(*) FILTER (\n                    WHERE f.is_not_done AND NOT f.is_planning_error AND NOT f.is_assist\n                ) AS not_done\n            FROM player_fight f JOIN war w ON w.id = f.war_id\n            WHERE f.game_account_id = $1 AND w.status = 'ENDED' AND w.season_id = $2\n            GROUP BY w.id, w.opponent_name, w.created_at\n        ) t\n        ORDER BY t.created_at\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "label!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "opponent_name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "ratio!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "fights!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "1ef652531d5c30d0abcc863c2a789b0197ab14425ec052410de2d7eabd2aa287"
+}

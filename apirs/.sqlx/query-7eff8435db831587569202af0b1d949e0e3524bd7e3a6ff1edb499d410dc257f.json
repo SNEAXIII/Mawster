@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE game_account SET alliance_id = NULL, alliance_group = NULL\n        WHERE alliance_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7eff8435db831587569202af0b1d949e0e3524bd7e3a6ff1edb499d410dc257f"
+}

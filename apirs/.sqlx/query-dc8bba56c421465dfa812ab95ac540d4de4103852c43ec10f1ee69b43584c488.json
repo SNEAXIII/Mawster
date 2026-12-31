@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM alliance_visitor\n        WHERE alliance_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dc8bba56c421465dfa812ab95ac540d4de4103852c43ec10f1ee69b43584c488"
+}

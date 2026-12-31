@@ -1,11 +1,11 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from httpx import ASGITransport, AsyncClient, Response
+from httpx import AsyncClient, Response
 
-from main import app
 from src.enums.Roles import Roles
 from src.services.auth.JWTService import JWTService
+from tests.utils.utils_apirs import API_URL as RUST_API_URL
 from tests.utils.utils_constant import USER_ID
 
 # Module-level shared client set by a fixture to avoid recreating AsyncClient per request
@@ -23,11 +23,12 @@ async def get_test_client() -> AsyncGenerator[AsyncClient]:
     if _SHARED_CLIENT is not None:
         yield _SHARED_CLIENT
         return
-    async with AsyncClient(
-        transport=ASGITransport(app=app, raise_app_exceptions=False),
-        base_url="http://test",
-    ) as client:
+    async with make_client() as client:
         yield client
+
+
+def make_client() -> AsyncClient:
+    return AsyncClient(base_url=RUST_API_URL)
 
 
 def create_auth_headers(

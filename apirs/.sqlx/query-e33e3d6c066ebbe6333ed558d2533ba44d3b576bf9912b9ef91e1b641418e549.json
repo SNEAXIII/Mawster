@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT tablename::text AS \"tablename!\"\n        FROM pg_tables\n        WHERE schemaname = 'public' AND tablename <> '_sqlx_migrations'\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tablename!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e33e3d6c066ebbe6333ed558d2533ba44d3b576bf9912b9ef91e1b641418e549"
+}

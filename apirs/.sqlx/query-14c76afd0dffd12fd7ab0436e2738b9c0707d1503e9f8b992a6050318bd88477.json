@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO\n        defense_plan_node (\n            id, plan_id, node_number, champion_id, champion_user_id, placed_by_id\n        )\n        VALUES ($1, $2, $3, $4, $5, $6)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "14c76afd0dffd12fd7ab0436e2738b9c0707d1503e9f8b992a6050318bd88477"
+}

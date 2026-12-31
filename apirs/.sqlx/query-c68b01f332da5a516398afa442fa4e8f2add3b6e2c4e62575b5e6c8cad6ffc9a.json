@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO\n        ascension_request (id, created_at, champion_id, requester_user_id)\n        VALUES ($1, now(), $2, $3) ON CONFLICT DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c68b01f332da5a516398afa442fa4e8f2add3b6e2c4e62575b5e6c8cad6ffc9a"
+}

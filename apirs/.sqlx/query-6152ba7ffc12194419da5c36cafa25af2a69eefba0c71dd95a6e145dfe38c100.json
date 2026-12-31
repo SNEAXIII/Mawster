@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO\n        war_fight_record_import (\n            id,\n            created_at,\n            alliance_id,\n            season_id,\n            node_number,\n            champion_id,\n            defender_champion_id,\n            ko_count,\n            imported_by_id\n        )\n        VALUES ($1, now(), $2, $3, $4, $5, $6, $7, $8)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6152ba7ffc12194419da5c36cafa25af2a69eefba0c71dd95a6e145dfe38c100"
+}

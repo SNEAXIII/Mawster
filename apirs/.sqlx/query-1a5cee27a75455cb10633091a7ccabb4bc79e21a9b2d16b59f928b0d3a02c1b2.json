@@ -1,0 +1,123 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            s.id,\n            s.login,\n            s.role AS \"role: Role\",\n            s.imports_total AS \"imports_total!\",\n            s.imports_confirmed AS \"imports_confirmed!\",\n            s.imports_cancelled AS \"imports_cancelled!\",\n            s.imports_failed AS \"imports_failed!\",\n            s.screens_total AS \"screens_total!\",\n            s.shared_dataset_imports AS \"shared_dataset_imports!\",\n            s.first_import_at,\n            s.last_import_at\n        FROM\n            (\n                SELECT\n                    u.id,\n                    u.login,\n                    u.role,\n                    count(i.id) AS imports_total,\n                    coalesce(\n                        sum(CASE WHEN i.status = 'CONFIRMED' THEN 1 ELSE 0 END), 0\n                    )::bigint AS imports_confirmed,\n                    coalesce(\n                        sum(CASE WHEN i.status = 'CANCELLED' THEN 1 ELSE 0 END), 0\n                    )::bigint AS imports_cancelled,\n                    coalesce(\n                        sum(CASE WHEN i.status = 'FAILED' THEN 1 ELSE 0 END), 0\n                    )::bigint AS imports_failed,\n                    coalesce(sum(i.screens_total), 0)::bigint AS screens_total,\n                    coalesce(\n                        sum(CASE WHEN i.share_dataset THEN 1 ELSE 0 END), 0\n                    )::bigint\n                        AS shared_dataset_imports,\n                    min(i.created_at) AS first_import_at,\n                    max(i.created_at) AS last_import_at\n                FROM vision_import i\n                JOIN game_account g ON g.id = i.game_account_id\n                JOIN \"user\" u ON u.id = g.user_id\n                WHERE ($1::timestamptz IS NULL OR i.created_at >= $1)\n                GROUP BY u.id, u.login, u.role\n            ) s\n        ORDER BY\n            $4::int\n            * CASE $5::text\n                WHEN 'imports_total' THEN s.imports_total WHEN\n                    'imports_confirmed'\n                    THEN s.imports_confirmed\n                WHEN 'imports_cancelled' THEN s.imports_cancelled WHEN\n                    'imports_failed'\n                    THEN s.imports_failed\n                WHEN 'screens_total' THEN s.screens_total ELSE\n                    extract(EPOCH FROM s.last_import_at)\n            END,\n            s.login\n        LIMIT $3 OFFSET $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "login",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "login"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "role: Role",
+        "type_info": {
+          "Custom": {
+            "name": "role",
+            "kind": {
+              "Enum": [
+                "SUPER_ADMIN",
+                "ADMIN",
+                "USER"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "imports_total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "imports_confirmed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "imports_cancelled!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "imports_failed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "screens_total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "shared_dataset_imports!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "first_import_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "last_import_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8",
+        "Int8",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "1a5cee27a75455cb10633091a7ccabb4bc79e21a9b2d16b59f928b0d3a02c1b2"
+}

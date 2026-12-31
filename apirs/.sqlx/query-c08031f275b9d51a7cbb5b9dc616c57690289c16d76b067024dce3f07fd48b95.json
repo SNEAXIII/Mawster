@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            cu.game_account_id,\n            p.attacker_champion_user_id AS \"attacker_champion_user_id!\",\n            p.node_number\n        FROM war_defense_placement p\n        JOIN champion_user cu ON cu.id = p.attacker_champion_user_id\n        WHERE p.war_id = $1 AND p.battlegroup = $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "game_account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "champion_user",
+            "name": "game_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "attacker_champion_user_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_defense_placement",
+            "name": "attacker_champion_user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "node_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_defense_placement",
+            "name": "node_number"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "c08031f275b9d51a7cbb5b9dc616c57690289c16d76b067024dce3f07fd48b95"
+}

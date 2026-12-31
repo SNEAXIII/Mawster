@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE note_report SET status = $2, resolved_by_id = $3, resolved_at = now()\n        WHERE note_id = $1 AND status = 'PENDING'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "notereportstatus",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "RESOLVED",
+                "DISMISSED"
+              ]
+            }
+          }
+        },
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3a3d297db445662dac74f4e2f806cf1fba193310a7fb6db5eab92ce271b5b79f"
+}

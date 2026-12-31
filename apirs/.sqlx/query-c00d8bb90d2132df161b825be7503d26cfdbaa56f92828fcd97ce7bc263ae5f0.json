@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE game_account SET is_primary = false\n        WHERE user_id = $1 AND id <> $2 AND is_primary\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c00d8bb90d2132df161b825be7503d26cfdbaa56f92828fcd97ce7bc263ae5f0"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM champion_saga_role\n        WHERE champion_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d53ea28d76f9dfc1e0d82089b9bf03768ba2230a6fc61e55a926c5e09a0e9789"
+}
