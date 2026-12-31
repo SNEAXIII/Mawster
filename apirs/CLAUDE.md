@@ -10,7 +10,6 @@ What clippy or `make imports` can check is not repeated here: run `make lint`.
 - Copy Python's behaviour (statuses, JSON, error texts), not its structure. A difference or an oddity
   kept on purpose gets a `// ponytail:` comment and a line in `docs/PARITY.md`.
 - Read one finished domain of the same kind first, and look for an existing function before adding one.
-- Run `cargo fmt` before a commit: the crate is formatted.
 
 ## Layers
 
@@ -44,7 +43,8 @@ controller -> service -> repository, never backwards.
 - Checked macros: `query_as!` into a named struct, `query_scalar!` for one value. Never a tuple.
 - `AS "x!"` when Postgres cannot prove non-null (count, EXISTS), `AS "x?"` for an outer join.
 - `QueryBuilder` only when the statement itself changes at runtime. Values are always bound.
-- After any query change: `make fmt-sql FILES=<file>`, `make prepare`, and commit `.sqlx/`.
+- After any query change: `make fmt-sql FILES=<file>`, then `make prepare`, and commit `.sqlx/`. The hook
+  formats too, but a query it changes needs a new `make prepare`.
 - `LIMIT` before `OFFSET`: the SQL formatter cannot parse the other order.
 - No query inside a loop: load by batch with `= ANY($1)`, then read from a `HashMap`.
 - Load a row once per request and pass it down (`&War`, `SeasonFormat`).

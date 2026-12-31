@@ -146,9 +146,6 @@ Discussed, not started unless a point says so. A finished point is removed, the 
     - Front first: stop asking for suggestions on an ended war. Then both APIs refuse it (409 proposed).
     - `test_edited_closed_war_ignored` (`war_suggested_attackers_test.py`) pins today's behaviour.
     - Keep `w.id <> $2` in `recorded_fights`: the war being viewed must never count.
-24. **Redo the pre-commit** (to do later): `.pre-commit-config.yaml` has rustfmt and clippy hooks for
-    `static-assets` and `rust-vision`, none for `apirs`. To decide then: which of `cargo fmt`,
-    `make lint`, `make sqlx-check` and `make fmt-sql` run at commit. With point 21, one set of Rust hooks is enough.
 
 ## Harness changes on this branch (api/tests)
 

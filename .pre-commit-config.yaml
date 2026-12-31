@@ -90,3 +90,26 @@ repos:
         language: system
         pass_filenames: false
         files: ^rust-vision/(.*\.rs|Cargo\.(toml|lock))$
+
+      # Before rustfmt: it re-indents the queries inside the macros. Slow only on a crate-wide change.
+      - id: sqlx-fmt-apirs
+        name: SQL format (apirs)
+        entry: bash -c 'exec make -s -C apirs fmt-sql FILES="${*#apirs/}"' --
+        language: system
+        require_serial: true
+        files: ^apirs/src/.*\.rs$
+
+      - id: cargo-fmt-apirs
+        name: rustfmt (apirs)
+        entry: cargo fmt --manifest-path apirs/Cargo.toml
+        language: system
+        pass_filenames: false
+        files: ^apirs/.*\.rs$
+
+      # Offline: no database needed, and a query missing from .sqlx fails here (`make prepare`).
+      - id: cargo-clippy-apirs
+        name: clippy (apirs)
+        entry: env SQLX_OFFLINE=true make -s -C apirs lint
+        language: system
+        pass_filenames: false
+        files: ^apirs/(.*\.rs|Cargo\.(toml|lock)|clippy\.toml|\.sqlx/.*)$
