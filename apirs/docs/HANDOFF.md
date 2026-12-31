@@ -140,11 +140,6 @@ Discussed, not started unless a point says so. A finished point is removed, the 
     - The map size still depends on the season format: `assert_node_on_map` stays in the service.
     - Keep the 422 and its `errors: {battlegroup: ...}` key: `Path` reports every failure under `path`.
     - Ids (`AllianceId`, `WarId`...) could follow; not decided, it reaches every query.
-16. **Read the war format once per request** (to do): `war_format` runs a query on every call for a
-    running war, and the checks each call it themselves. `assign_attacker` reads it three times (itself,
-    `assert_can_attack`, `assert_quota`). Load it at the top of the service, then pass `SeasonFormat` down.
-    - No cache: the query is tiny, and a stale format would apply the previous season's rules.
-    - `suggested-attackers` reads it three times too, through the checks it shares with `assign_attacker`.
 17. **Split the flat response structs** (to do): `WarPlacementResponse` (`war_service.rs`) lists 47 fields
     that are really a few objects: coords, champion, note, fight state, attacker, assistor.
     - First, same JSON: one struct per group under `#[serde(flatten)]`, each built by its own `From`.
@@ -153,7 +148,9 @@ Discussed, not started unless a point says so. A finished point is removed, the 
       both. It changes the contract, so the front, Cypress and the pytest suite move with it.
 18. **Hunt duplication, function by function** (to do): go through every service and repository. Known so far:
     - Same row loaded twice in one request: `placement_dtos` and `progress` each `load` the war for the
-      defense page. Load it once and pass `&War`, like the format in point 16.
+      defense page. Load it once and pass `&War`.
+    - `entry_dtos` reads the war format itself, only when an entry has no roster copy: a second read for
+      `add_synergy` and `add_prefight`, none for the lists. Kept so that the lists do not pay for it.
 19. **Access errors documented by the extractor** (to do, with point 13): each `Alliance*` type gets a
     `utoipa::IntoResponses` enum for its 403 and 404, listed in `responses(...)` instead of the copied lines.
     - A status appears once per route: a type giving a 404 excludes a second one with another text.

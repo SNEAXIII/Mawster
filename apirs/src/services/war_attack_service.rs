@@ -184,8 +184,8 @@ async fn taken_attackers(pool: &PgPool, war_id: Uuid, bg: i32, exclude_node: Opt
     Ok(taken)
 }
 
-async fn assert_quota(pool: &PgPool, war: &War, bg: i32, account: Uuid, slot: Uuid, exclude_node: Option<i32>) -> ApiResult<()> {
-    let max = for_format(war_service::war_format(pool, Some(war)).await?).max_attackers_per_member;
+async fn assert_quota(pool: &PgPool, war: &War, format: SeasonFormat, bg: i32, account: Uuid, slot: Uuid, exclude_node: Option<i32>) -> ApiResult<()> {
+    let max = for_format(format).max_attackers_per_member;
     let taken = taken_attackers(pool, war.id, bg, exclude_node).await?;
     let mut used = taken.get(&account).cloned().unwrap_or_default();
     used.insert(slot);
@@ -221,24 +221,22 @@ fn assert_not_banned(war: &War, champion_id: Uuid) -> ApiResult<()> {
     Ok(())
 }
 
-async fn assert_can_attack(pool: &PgPool, war: &War, alliance_id: Uuid, bg: i32, copy: &RosterCopy, exclude_node: Option<i32>) -> ApiResult<()> {
+async fn assert_can_attack(pool: &PgPool, war: &War, format: SeasonFormat, alliance_id: Uuid, bg: i32, copy: &RosterCopy, exclude_node: Option<i32>) -> ApiResult<()> {
     assert_not_banned(war, copy.champion_id)?;
-    let format = war_service::war_format(pool, Some(war)).await?;
     if defender_ids(pool, alliance_id, format, bg).await?.contains(&copy.id) {
         return Err(conflict("This champion is already placed in the alliance defense"));
     }
-    assert_quota(pool, war, bg, copy.game_account_id, copy.id, exclude_node).await
+    assert_quota(pool, war, format, bg, copy.game_account_id, copy.id, exclude_node).await
 }
 
-async fn assert_can_bring_unrecorded(pool: &PgPool, war: &War, alliance_id: Uuid, bg: i32, account: Uuid, champion_id: Uuid) -> ApiResult<()> {
+async fn assert_can_bring_unrecorded(pool: &PgPool, war: &War, format: SeasonFormat, alliance_id: Uuid, bg: i32, account: Uuid, champion_id: Uuid) -> ApiResult<()> {
     assert_not_banned(war, champion_id)?;
-    let format = war_service::war_format(pool, Some(war)).await?;
     let on_defense = defender_ids(pool, alliance_id, format, bg).await?;
     let copies = war_attack_repository::copies_of(pool, account, champion_id).await?;
     if copies.iter().any(|c| !on_defense.contains(c)) {
         return Err(conflict("This player has a recorded copy of this champion available — use it"));
     }
-    assert_quota(pool, war, bg, account, champion_id, None).await
+    assert_quota(pool, war, format, bg, account, champion_id, None).await
 }
 
 fn assert_not_completed(placement: &Placement) -> ApiResult<()> {
@@ -248,8 +246,8 @@ fn assert_not_completed(placement: &Placement) -> ApiResult<()> {
     Ok(())
 }
 
-pub async fn assert_node_on_map(pool: &PgPool, war: &War, node: i32) -> ApiResult<()> {
-    let count = for_format(war_service::war_format(pool, Some(war)).await?).node_count;
+pub fn assert_node_on_map(format: SeasonFormat, node: i32) -> ApiResult<()> {
+    let count = for_format(format).node_count;
     if !(1..=count).contains(&node) {
         return Err(unprocessable(format!("Node number must be between 1 and {count} for the current format")));
     }
@@ -313,9 +311,9 @@ pub async fn attacker_availability(
     alliance_id: Uuid,
     bg: i32,
     war: &War,
+    format: SeasonFormat,
     query: &AvailableAttackersQuery,
 ) -> ApiResult<Vec<AttackerAvailability>> {
-    let format = war_service::war_format(pool, Some(war)).await?;
     let limits = for_format(format);
     let members = war_attack_repository::bg_members(pool, alliance_id, bg, query.attacker_id).await?;
     let on_defense = defender_ids(pool, alliance_id, format, bg).await?;
@@ -395,7 +393,8 @@ pub async fn available_attackers(
     war: &War,
     query: &AvailableAttackersQuery,
 ) -> ApiResult<Vec<AvailableAttackerResponse>> {
-    let entries = attacker_availability(pool, alliance_id, bg, war, query).await?;
+    let format = war_service::war_format(pool, Some(war)).await?;
+    let entries = attacker_availability(pool, alliance_id, bg, war, format, query).await?;
     let saga = roster_service::current_saga(pool).await?;
 
     let mut available = Vec::new();
@@ -502,7 +501,8 @@ pub async fn available_prefight(pool: &PgPool, alliance_id: Uuid, bg: i32, war: 
 
 pub async fn assign_attacker(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32, node: i32, cu_id: Uuid) -> ApiResult<WarPlacementResponse> {
     let war = war_service::load(pool, war_id).await?;
-    assert_node_on_map(pool, &war, node).await?;
+    let format = war_service::war_format(pool, Some(&war)).await?;
+    assert_node_on_map(format, node)?;
     let placement = war_repository::find_placement(pool, war_id, bg, node)
         .await?
         .ok_or_else(|| unprocessable("This node has no defender — place a defender first"))?;
@@ -512,8 +512,7 @@ pub async fn assign_attacker(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg:
     }
     let copy = load_copy(pool, cu_id, CHAMPION_USER_NOT_FOUND).await?;
     assert_in_bg(copy.alliance_id, copy.alliance_group, alliance_id, bg)?;
-    assert_can_attack(pool, &war, alliance_id, bg, &copy, Some(node)).await?;
-    let format = war_service::war_format(pool, Some(&war)).await?;
+    assert_can_attack(pool, &war, format, alliance_id, bg, &copy, Some(node)).await?;
     let attacked = nodes_by_account(pool, war_id, bg, "attacker").await?;
     let others: HashSet<i32> = attacked.get(&copy.game_account_id).cloned().unwrap_or_default().into_iter().filter(|n| *n != node).collect();
     if format == SeasonFormat::Regular {
@@ -813,9 +812,10 @@ pub async fn add_synergy(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32
         return Err(unprocessable("Target champion is not assigned as a node attacker in this war+BG"));
     }
     let war = war_service::load(pool, war_id).await?;
+    let format = war_service::war_format(pool, Some(&war)).await?;
     match &copy {
-        Some(copy) => assert_can_attack(pool, &war, alliance_id, bg, copy, None).await?,
-        None => assert_can_bring_unrecorded(pool, &war, alliance_id, bg, account, champion_id).await?,
+        Some(copy) => assert_can_attack(pool, &war, format, alliance_id, bg, copy, None).await?,
+        None => assert_can_bring_unrecorded(pool, &war, format, alliance_id, bg, account, champion_id).await?,
     }
     let id = Uuid::now_v7();
     let inserted = war_attack_repository::insert_synergy(pool, id, (war_id, bg), account, (body.champion_user_id, champion_id), body.target_champion_user_id).await;
@@ -836,7 +836,8 @@ pub async fn remove_synergy(pool: &PgPool, war_id: Uuid, bg: i32, id: Uuid) -> A
 
 pub async fn add_prefight(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32, body: &WarPrefightCreateRequest) -> ApiResult<WarPrefightResponse> {
     let war = war_service::load(pool, war_id).await?;
-    assert_node_on_map(pool, &war, body.target_node_number).await?;
+    let format = war_service::war_format(pool, Some(&war)).await?;
+    assert_node_on_map(format, body.target_node_number)?;
     let (account, alliance, group, champion_id, has_prefight, copy) = if let Some(cu_id) = body.champion_user_id {
         let copy = load_copy(pool, cu_id, CHAMPION_USER_NOT_FOUND).await?;
         (copy.game_account_id, copy.alliance_id, copy.alliance_group, copy.champion_id, copy.has_prefight, Some(copy))
@@ -864,10 +865,10 @@ pub async fn add_prefight(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i3
         return Err(unprocessable("Target node has no attacker assigned"));
     }
     match &copy {
-        Some(copy) => assert_can_attack(pool, &war, alliance_id, bg, copy, None).await?,
-        None => assert_can_bring_unrecorded(pool, &war, alliance_id, bg, account, champion_id).await?,
+        Some(copy) => assert_can_attack(pool, &war, format, alliance_id, bg, copy, None).await?,
+        None => assert_can_bring_unrecorded(pool, &war, format, alliance_id, bg, account, champion_id).await?,
     }
-    if war_service::war_format(pool, Some(&war)).await? == SeasonFormat::Regular {
+    if format == SeasonFormat::Regular {
         let providers = provider_nodes_by_account(pool, war_id, bg).await?;
         let node = body.target_node_number;
         let others: HashSet<i32> = providers.get(&account).cloned().unwrap_or_default().into_iter().filter(|n| *n != node).collect();

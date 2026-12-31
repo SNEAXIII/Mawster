@@ -34,13 +34,13 @@ pub async fn get_one_fight_suggestion(
     node: i32,
     all_nodes: bool,
 ) -> ApiResult<SuggestedAttackersResponse> {
-    war_attack_service::assert_node_on_map(pool, war, node).await?;
+    let format = war_service::war_format(pool, Some(war)).await?;
+    war_attack_service::assert_node_on_map(format, node)?;
     let Some(placement) = war_repository::find_placement(pool, war.id, bg, node).await? else {
         return Err(unprocessable(
             "This node has no defender — place a defender first",
         ));
     };
-    let format = war_service::war_format(pool, Some(war)).await?;
     let mut fights = counted_fights(pool, war, placement.champion_id, format).await?;
     // Before the filter: having fought the defender on any node is enough.
     let fought = accounts_by_champion(&fights);
@@ -56,7 +56,7 @@ pub async fn get_one_fight_suggestion(
     let items = if fights.is_empty() {
         Vec::new()
     } else {
-        suggestions(pool, war, bg, node, fights, &fought).await?
+        suggestions(pool, war, format, bg, node, fights, &fought).await?
     };
     Ok(SuggestedAttackersResponse {
         items,
@@ -209,6 +209,7 @@ fn from_import(fight: ImportedFight) -> CountedFight {
 async fn suggestions(
     pool: &PgPool,
     war: &War,
+    format: SeasonFormat,
     bg: i32,
     node: i32,
     fights: Vec<CountedFight>,
@@ -219,7 +220,7 @@ async fn suggestions(
         ..Default::default()
     };
     let entries =
-        war_attack_service::attacker_availability(pool, war.alliance_id, bg, war, &query).await?;
+        war_attack_service::attacker_availability(pool, war.alliance_id, bg, war, format, &query).await?;
     let saga = roster_service::current_saga(pool).await?;
 
     let mut copies: HashMap<Uuid, Vec<AttackerAvailability>> = HashMap::new();
