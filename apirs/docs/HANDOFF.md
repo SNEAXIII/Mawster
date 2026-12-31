@@ -46,8 +46,10 @@ The 46 skips are `auth/`, which apirs implements its own way.
 
 ## Before the PR can merge
 
-- **CI is red**: `api/`'s integration tests now start apirs themselves, but the workflow has neither PostgreSQL on
-  5403, nor its migrations, nor the Rust binary. `make integ` shows the three steps.
+- **CI is red**: `api/`'s integration tests now start apirs themselves, but the workflow (`_test.yaml`) has neither
+  PostgreSQL on 5403, nor its migrations, nor the Rust binary. `make integ` shows the three steps.
+  - The runner has 4 vCPUs: set `JOBS` there on its own, around 4 to 6, after measuring.
+  - Building the Rust is likely the longest part: cache it.
 - **The Python API has no integration test left on this branch**, while it is still the one in production: decide
   whether the suite must also run against it until the switch.
 
@@ -111,6 +113,9 @@ Discussed, not started unless a point says so. A finished point is removed, the 
 5. **Rust tests** (later): pure functions for the rules, `#[sqlx::test]` (a fresh database per
    test) for services and repositories, mocks only at external boundaries (S3, RabbitMQ, OAuth,
    clock). No database mocks.
+   The pytest fixtures use `api/src`'s SQLModel entities, enums and JWT: a feature that exists only in Rust gets its
+   tests in Rust, and before `api/` is deleted, what the suite needs from it moves next to the tests. The old tests
+   are then rewritten feature by feature, never all at once. First candidate: `matchup_ranking`, pure functions.
 7. **Postgres-side timeouts**: none are set (`lock_timeout`, `statement_timeout`,
    `idle_in_transaction_session_timeout` all `0` on postgres-dev). The app gives up after 5 s on a
    pool acquire (`ACQUIRE_TIMEOUT`) and 10 s per request (`TimeoutLayer`), but Postgres keeps
@@ -162,6 +167,19 @@ Discussed, not started unless a point says so. A finished point is removed, the 
     - Front first: stop asking for suggestions on an ended war. Then both APIs refuse it (409 proposed).
     - `test_edited_closed_war_ignored` (`war_suggested_attackers_test.py`) pins today's behaviour.
     - Keep `w.id <> $2` in `recorded_fights`: the war being viewed must never count.
+
+24. **Faster suite** (user's idea, nothing measured yet but the workers). On the dev machine, 20 logical CPUs:
+
+    | Workers | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 14 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | Seconds | 93 | 68 | 58 | 49 | 43 | 39 | 37 | 35 | 33 | 31 | 30 | 27 |
+
+    20 fails on PostgreSQL's 100 connections. To try, in this order:
+    - Profile first: time spent in the table reset, the fixture commits and the HTTP calls.
+    - PostgreSQL with `fsync=off`, `full_page_writes=off`, `synchronous_commit=off`.
+    - Truncate only the tables a test filled (`reset_test_db`).
+    - Several PostgreSQL, or a higher `max_connections`: only useful past 15 workers.
+    - Measure on 4 CPUs too (`taskset -c 0-3`, a throwaway container with `--cpuset-cpus 0-3`), to choose for the CI.
 
 ## Harness changes on this branch (api/tests)
 
