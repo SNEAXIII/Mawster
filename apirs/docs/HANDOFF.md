@@ -118,12 +118,10 @@ Discussed, not started unless a point says so. A finished point is removed, the 
     valid by construction, but handlers unwrap them with `.get()` and services still take `i32`. Pass the types down.
     - The map size still depends on the season format: `assert_node_on_map` stays in the service.
     - Ids (`AllianceId`, `WarId`...) could follow; not decided, it reaches every query.
-17. **Split the flat response structs** (to do): `WarPlacementResponse` (`war_service.rs`) lists 47 fields
-    that are really a few objects: coords, champion, note, fight state, attacker, assistor.
-    - First, same JSON: one struct per group under `#[serde(flatten)]`, each built by its own `From`.
-      Never flatten an `Option<Struct>`: `None` drops the keys instead of sending `null`.
-    - After phase 1, nested JSON: `attacker` and `assistor` as `Option<FighterResponse>`, one struct for
-      both. It changes the contract, so the front, Cypress and the pytest suite move with it.
+17. **Nested placement JSON** (after phase 1): `WarPlacementResponse` (`dto/war_placement_dto.rs`) is split by subject
+    in Rust but still flat on the wire. Send `attacker` and `assistor` as `Option<FighterResponse>`, one struct for
+    both. It changes the contract, so the front, Cypress and the pytest suite move with it.
+    - `WarFightRecordResponse` (44 fields, `fight_record_service.rs`) is flat too: same treatment.
 18. **What the duplication hunt left** (2026-12-31): kept on purpose.
     - A service that only forwards stays when a controller calls it: controllers never touch a repository.
     - `entry_dtos` reads the war format itself, only when an entry has no roster copy: a second read for

@@ -10,6 +10,7 @@ use uuid::Uuid;
 use validator::{Validate, ValidationError};
 
 use crate::dto::attacker_suggestion_dto::AttackerUnavailableReason;
+use crate::dto::war_placement_dto::WarPlacementResponse;
 use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat};
 use crate::models::game_account_model::AccountPseudo;
 use crate::repositories::champion_repository;
@@ -19,7 +20,7 @@ use crate::services::game_account_service;
 use crate::services::roster_service::{self, CHAMPION_USER_NOT_FOUND};
 use crate::services::season_service::for_format;
 use crate::services::war_service::{
-    self, Placement, War, WarPlacementResponse, assert_attacker_unlocked, placement_response,
+    self, Placement, War, assert_attacker_unlocked, placement_response,
     get_placement, sync_node,
 };
 use crate::shared::error::{ApiResult, bad_request, conflict, forbidden, not_found, unprocessable};

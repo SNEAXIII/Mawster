@@ -10,7 +10,10 @@ use uuid::Uuid;
 use validator::Validate;
 
 use crate::dto::champion_dto::ChampionResponse;
-use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat, WarBoost, WarStatus, rarity};
+use crate::dto::war_placement_dto::{
+    PlacementAssistor, PlacementAttacker, PlacementDefender, PlacementFight, PlacementNote, WarPlacementResponse,
+};
+use crate::enums::game::{FightStatus, SeasonFormat, WarStatus};
 use crate::models::champion_model::Champion;
 use crate::models::war_model::Fighter;
 use crate::repositories::champion_repository;
@@ -365,69 +368,8 @@ pub async fn assert_attacker_unlocked(pool: &PgPool, war: &War, placement: &Plac
     Ok(())
 }
 
-#[derive(Default)]
-pub struct NoteInfo {
-    pub content: Option<String>,
-    pub id: Option<Uuid>,
-    pub blocked: bool,
-}
-
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-#[allow(clippy::struct_excessive_bools, reason = "the wire shape of api/'s WarPlacementResponse")]
-pub struct WarPlacementResponse {
-    pub battlegroup: i32,
-    pub node_number: i32,
-    pub champion_name: String,
-    pub champion_class: String,
-    pub image_url: Option<String>,
-    pub champion_id: Uuid,
-    pub is_saga_attacker: bool,
-    pub is_saga_defender: bool,
-    pub id: Uuid,
-    pub war_id: Uuid,
-    pub rarity: String,
-    pub ascension: i32,
-    pub placed_by_pseudo: Option<String>,
-    pub created_at: DateTime<Utc>,
-    /// `null` while the note is blocked by reports.
-    pub note: Option<String>,
-    pub note_id: Option<Uuid>,
-    pub note_blocked: bool,
-    pub ko_count: i32,
-    pub fight_status: FightStatus,
-    pub is_planning_error: bool,
-    pub war_boost: Option<WarBoost>,
-    pub has_defense_boost: bool,
-    pub has_power_boost: bool,
-    pub has_specials_boost: bool,
-    pub attacker_champion_user_id: Option<Uuid>,
-    pub attacker_champion_id: Option<Uuid>,
-    pub attacker_game_account_id: Option<Uuid>,
-    pub attacker_pseudo: Option<String>,
-    pub attacker_champion_name: Option<String>,
-    pub attacker_champion_class: Option<String>,
-    pub attacker_image_url: Option<String>,
-    pub attacker_rarity: Option<String>,
-    pub attacker_ascension: Option<i32>,
-    pub assistor_game_account_id: Option<Uuid>,
-    pub assistor_pseudo: Option<String>,
-    pub assistor_champion_name: Option<String>,
-    pub assistor_champion_class: Option<String>,
-    pub assistor_image_url: Option<String>,
-    pub assistor_rarity: Option<String>,
-    pub assistor_ascension: Option<i32>,
-    pub attacker_attack_preference: Option<AttackPreference>,
-    pub attacker_is_saga_attacker: Option<bool>,
-    pub attacker_is_saga_defender: Option<bool>,
-    /// An ended war's fight by a player who left the battlegroup.
-    pub is_attacker_locked: bool,
-    pub is_assisted: bool,
-    pub assistor_champion_user_id: Option<Uuid>,
-    pub assist_ko_count: i32,
-}
-
 /// `WarPlacementResponse`, saga roles and the attacker lock filled in.
-pub async fn placement_dtos<S: BuildHasher + Sync>(pool: &PgPool, war: &War, placements: &[Placement], notes: &HashMap<i32, NoteInfo, S>) -> ApiResult<Vec<WarPlacementResponse>> {
+pub async fn placement_dtos<S: BuildHasher + Sync>(pool: &PgPool, war: &War, placements: &[Placement], notes: &HashMap<i32, PlacementNote, S>) -> ApiResult<Vec<WarPlacementResponse>> {
     if placements.is_empty() {
         return Ok(Vec::new());
     }
@@ -446,62 +388,24 @@ pub async fn placement_dtos<S: BuildHasher + Sync>(pool: &PgPool, war: &War, pla
         .flatten()
         .collect();
     let fighters = fighters(pool, &cu_ids).await?;
+    let roles = |champion_id: &Uuid| saga.get(champion_id).copied().unwrap_or_default();
     let mut out = Vec::with_capacity(placements.len());
     for placement in placements {
         let champion = champions.get(&placement.champion_id);
         let attacker = placement.attacker_champion_user_id.and_then(|id| fighters.get(&id));
         let assistor = placement.assist_champion_user_id.and_then(|id| fighters.get(&id));
-        let (sa, sd) = saga.get(&placement.champion_id).copied().unwrap_or_default();
-        let note = notes.get(&placement.node_number);
-        let attacker_saga = attacker.map(|a| saga.get(&a.champion_id).copied().unwrap_or_default());
         out.push(WarPlacementResponse {
-            battlegroup: placement.battlegroup,
-            node_number: placement.node_number,
-            champion_name: champion.map_or_else(String::new, |c| c.name.clone()),
-            champion_class: champion.map_or_else(String::new, |c| c.champion_class.clone()),
-            image_url: champion.and_then(|c| c.image_url.clone()),
-            champion_id: placement.champion_id,
-            is_saga_attacker: sa,
-            is_saga_defender: sd,
             id: placement.id,
             war_id: placement.war_id,
-            rarity: rarity(placement.stars, placement.rank),
-            ascension: placement.ascension,
+            battlegroup: placement.battlegroup,
+            node_number: placement.node_number,
             placed_by_pseudo: placement.placed_by_id.and_then(|id| pseudos.get(&id).cloned()),
             created_at: placement.created_at,
-            note: note.and_then(|n| n.content.clone()),
-            note_id: note.and_then(|n| n.id),
-            note_blocked: note.is_some_and(|n| n.blocked),
-            ko_count: placement.ko_count,
-            fight_status: placement.fight_status,
-            is_planning_error: placement.is_planning_error,
-            war_boost: placement.war_boost,
-            has_defense_boost: placement.has_defense_boost,
-            has_power_boost: placement.has_power_boost,
-            has_specials_boost: placement.has_specials_boost,
-            attacker_champion_user_id: placement.attacker_champion_user_id,
-            attacker_champion_id: attacker.map(|a| a.champion_id),
-            attacker_game_account_id: attacker.map(|f| f.game_account_id),
-            attacker_pseudo: attacker.map(|f| f.pseudo.clone()),
-            attacker_champion_name: attacker.map(|f| f.champion_name.clone()),
-            attacker_champion_class: attacker.map(|f| f.champion_class.clone()),
-            attacker_image_url: attacker.and_then(|f| f.image_url.clone()),
-            attacker_rarity: attacker.map(|f| rarity(f.stars, f.rank)),
-            attacker_ascension: attacker.map(|f| f.ascension),
-            assistor_game_account_id: assistor.map(|f| f.game_account_id),
-            assistor_pseudo: assistor.map(|f| f.pseudo.clone()),
-            assistor_champion_name: assistor.map(|f| f.champion_name.clone()),
-            assistor_champion_class: assistor.map(|f| f.champion_class.clone()),
-            assistor_image_url: assistor.and_then(|f| f.image_url.clone()),
-            assistor_rarity: assistor.map(|f| rarity(f.stars, f.rank)),
-            assistor_ascension: assistor.map(|f| f.ascension),
-            attacker_attack_preference: attacker.map(|a| a.attack_preference),
-            attacker_is_saga_attacker: attacker_saga.map(|s| s.0),
-            attacker_is_saga_defender: attacker_saga.map(|s| s.1),
-            is_attacker_locked: locked(war, placement, attacker),
-            is_assisted: placement.assist_champion_user_id.is_some(),
-            assistor_champion_user_id: placement.assist_champion_user_id,
-            assist_ko_count: placement.assist_ko_count,
+            defender: PlacementDefender::new(placement, champion, roles(&placement.champion_id)),
+            note: notes.get(&placement.node_number).cloned().unwrap_or_default(),
+            fight: PlacementFight::new(placement, locked(war, placement, attacker)),
+            attacker: attacker.map_or_default(|fighter| PlacementAttacker::new(fighter, roles(&fighter.champion_id))),
+            assistor: assistor.map_or_default(PlacementAssistor::from),
         });
     }
     Ok(out)
@@ -546,7 +450,7 @@ pub async fn war_defense(pool: &PgPool, war: &War, battlegroup: i32) -> ApiResul
     let mut by_node = HashMap::new();
     for note in notes {
         let blocked = note.reports >= AUTO_BLOCK_THRESHOLD;
-        by_node.insert(note.node_number, NoteInfo { content: (!blocked).then_some(note.content), id: Some(note.id), blocked });
+        by_node.insert(note.node_number, PlacementNote { content: (!blocked).then_some(note.content), id: Some(note.id), blocked });
     }
     let ready = war_repository::bg_ready(pool, war_id, battlegroup).await?;
     Ok(WarDefenseSummaryResponse {

@@ -1,6 +1,7 @@
 //! `/alliances/{alliance_id}/wars/*`.
 
 use crate::dto::path_dto::{WarBattlegroupPath, WarNodePath, WarPath, WarPrefightPath, WarSynergyPath};
+use crate::dto::war_placement_dto::WarPlacementResponse;
 use crate::dto::attacker_suggestion_dto::{SuggestedAttackersQuery, SuggestedAttackersResponse};
 use crate::services::attacker_suggestion_service;
 use crate::shared::openapi::{ErrorResponse, Tagged, ValidationErrorResponse};
@@ -22,7 +23,7 @@ use crate::services::war_attack_service::{
 use crate::services::war_service::{
     self, War, WarBgReadyRequest, WarBgReadyResponse, WarClearAttackersResponse,
     WarClearBgResponse, WarCreateRequest, WarDefenseSummaryResponse, WarEndRequest,
-    WarOpponentDeathsRequest, WarPlacementCreateRequest, WarPlacementResponse, WarResponse,
+    WarOpponentDeathsRequest, WarPlacementCreateRequest, WarResponse,
 };
 use crate::shared::error::{ApiError, ApiResult};
 use crate::shared::extract::{Body, Path, Query};
