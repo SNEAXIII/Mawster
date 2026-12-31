@@ -3,6 +3,7 @@
 Mawster — MCOC (Marvel Contest of Champions) alliance management tool.
 
 - **Backend** (`api/`): FastAPI + SQLModel + PostgreSQL (async), Python 3.14, **uv**
+- **Rust backend** (`apirs/`): port of `api/` in progress, axum + sqlx — read `apirs/CLAUDE.md` first
 - **Frontend** (`front/`): Next.js App Router, React 19, Tailwind CSS 4, shadcn/ui
 - **Auth**: Discord OAuth2 → NextAuth 5 → backend JWT (HS256), sent as `Authorization: Bearer`
 - **i18n**: `useI18n()` — `front/app/i18n/locales/en.ts` & `fr.ts`
@@ -71,8 +72,8 @@ loading); auth via `Depends(AuthService.get_current_user_in_jwt)`; raise `HTTPEx
 
 ## Testing
 
-**Backend**: unit in `api/tests/unit/`, integration in `api/tests/integration/endpoints/` — on
-in-memory SQLite, one per xdist worker, not PostgreSQL. Update tests alongside code changes.
+**Backend**: unit in `api/tests/unit/`. Integration in `api/tests/integration/endpoints/` calls the Rust API
+over HTTP, on PostgreSQL: run it with `make integ` from `apirs/`. Update tests alongside code changes.
 
 **E2E** — setup helpers live in `front/cypress/support/e2e.ts`:
 

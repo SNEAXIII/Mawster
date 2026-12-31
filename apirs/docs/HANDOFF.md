@@ -34,24 +34,18 @@ roster add works, no non-2xx. Known gaps: Discord/Google login and `/auth/refres
 Python JSON body, apirs reads a cookie, so the session drops after the 30 min access token),
 and vision browser uploads (presigned URLs point at the fake `s3.test`).
 
-## State (full run 2026-12-30, before the final ranking: 1413 passed, 17 failed, 46 skipped)
+## State (full run 2026-12-31: 1422 passed, 8 failed, 46 skipped)
 
-`api/` gained routes and tests since every route was ported on 2026-12-23. The 12 known failures:
+Everything `api/`'s suite can judge over HTTP is ported. The 8 known failures cannot pass here:
 
-- 4 to port: champion search ignoring punctuation.
-- 8 untestable over HTTP: monkeypatched Python, `NaN` / surrogate bodies (see `PARITY.md`).
+- 7 in `admin_audit_test.py`: 5 monkeypatch Python, 2 send `NaN` or a lone surrogate (see `PARITY.md`).
+  The audit's behaviour when it fails to write is therefore unproven in Rust: cover it with point 5.
+- `test_fight_over_the_cap_is_rejected`: monkeypatches the cap, the check exists in `war_attack_service`.
 
 The 46 skips are `auth/`, which apirs implements its own way.
 
-### Done: `suggested-attackers`
-
-All 31 of its tests pass (2026-12-31). Its fight-list test reads `/fight-records`, which takes `assisted` and
-`exclude_war_id` since then. The ranking is in `services/matchup_ranking.rs`, as pure functions.
-Python: `AttackerSuggestionService.py`, `_matchup_success.py`, and its tests in `matchup_success_test.py`.
-
 ## Left
 
-- The 4 failures to port above.
 - Vision backends: `services/vision_infra.rs` is in-memory only. Real RustFS (S3, presigned URLs
   signed on the public endpoint) and RabbitMQ (`vision.jobs` publish, `vision.results` consumer
   feeding a port of `VisionResultService.handle`), then `VisionReaperService`.
@@ -73,14 +67,14 @@ Rules for layers, SQL, transactions, OpenAPI and names: `../CLAUDE.md`. What is 
 - Extractors from `shared::extract`: `Path`, `Query` (serde_html_form, `py_bool`), `Json`,
   `ValidList`, `battlegroup()` / `node_number()` range checks, `sanitize_text`, `py_datetime`.
 - Errors: `shared::error` helpers (`not_found`, `forbidden`, `conflict`, `bad_request`,
-  `http_error`, `war_service::unprocessable`) render `{"message": ...}` like `api/main.py`.
+  `http_error`, `unprocessable`) render `{"message": ...}` like `api/main.py`.
 - Alliance ranks: `access_service::{guard_rank, guard_rank_account, guard_visitor,
   guard_member, is_visitor, rank_refusal}` (403 for members/visitors, 404 for outsiders).
 - Enums: `enums::game` (`db_enum!`: DB label = Python name, wire = Python value).
 
 ## Open decisions (2026-12-29)
 
-Discussed, not started unless a point says so.
+Discussed, not started unless a point says so. A finished point is removed, the others keep their number.
 
 1. **Calls on the pool inside an open transaction**: reads only today, so no bug, but each holds a
    second connection. Move them before `pool.begin()`:
@@ -104,7 +98,7 @@ Discussed, not started unless a point says so.
    only shared resources. Pilot on seasons, then script the other 22. Repositories stay free
    functions taking the executor: a repository holding its own pool would escape the caller's
    transaction. The alternative is a Unit of Work (Doctrine's EntityManager), not wanted so far.
-4. **Remaining runtime SQL (28 sites)**: static in disguise (audit insert, `PLACEMENT_INSERT`,
+4. **Remaining runtime SQL**: static in disguise (audit insert, `PLACEMENT_INSERT`,
    `top_errors`); a `match` with one macro per variant (`toggle`, `has_rank_row`, `account_nodes`,
    warn/mute filters, purge scope); optional filters as `($n IS NULL OR col = $n)` instead of
    `QueryBuilder`. Statistics CTEs: a SQL view in an apirs migration, or the CTE repeated in seven
@@ -119,16 +113,14 @@ Discussed, not started unless a point says so.
    waiting and keeps the locks: a stuck transaction makes writers queue, each holding one of the
    35 connections, until unrelated requests fail too. Proposed on every pool connection in
    `shared/db.rs`: `lock_timeout` 3 s, `statement_timeout` 9 s, idle-in-transaction 30 s.
-8. **Redundant `params(...)` in `#[utoipa::path]`**: done where `Path<(...)>` is spelled out (106
-   routes): utoipa reads the types from the handler, `params` keeps only descriptions and queries.
-   Left: the 24 routes on `BgPath`, `NodePath` or `NotePath` (the macro cannot see through an alias)
-   need an `IntoParams` struct. The generated OpenAPI must not change, parameter order aside.
+8. **`IntoParams` structs for the aliased paths** (to do): the 24 routes on `BgPath`, `NodePath` or `NotePath`
+   still list their types in `params(...)`, because utoipa cannot see through an alias. The generated OpenAPI
+   must not change, parameter order aside.
 9. **Path tuples are matched by position** (to do): in `Path((alliance_id, _war_id, bg, id))`,
    swapping two `Uuid` still compiles and reads the wrong segment, `id` does not say which one it is
    (`prefight_id`), and unused segments must be bound (`_war_id`). A struct matches by name: move
    the multi-segment routes to the `IntoParams` structs of point 8. Until then, name each variable
    after its URL segment.
-10. to 12. Naming and import rules: done, now in `../CLAUDE.md`.
 13. **Alliance access as extractors** (decided): the right a route needs shows in its signature, like
     `AdminUser`. One type per level (`AllianceVisitor`, `AllianceMember`, `AllianceStrategist`...) in
     `extractors/`, wrapping `CurrentUser` and returning the user; never take both, the user would be
@@ -152,7 +144,7 @@ Discussed, not started unless a point says so.
     running war, and the checks each call it themselves. `assign_attacker` reads it three times (itself,
     `assert_can_attack`, `assert_quota`). Load it at the top of the service, then pass `SeasonFormat` down.
     - No cache: the query is tiny, and a stale format would apply the previous season's rules.
-    - `suggested-attackers` starts that way, as `AttackerSuggestionService.py` does.
+    - `suggested-attackers` reads it three times too, through the checks it shares with `assign_attacker`.
 17. **Split the flat response structs** (to do): `WarPlacementResponse` (`war_service.rs`) lists 47 fields
     that are really a few objects: coords, champion, note, fight state, attacker, assistor.
     - First, same JSON: one struct per group under `#[serde(flatten)]`, each built by its own `From`.
