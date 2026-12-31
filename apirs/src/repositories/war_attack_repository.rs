@@ -9,14 +9,33 @@ use crate::models::game_account_model::AccountPseudo;
 use crate::dto::war_dto::WarBoostUpdateRequest;
 use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat};
 
-/// `(account, node)` of the battlegroup's attackers (default), `assist`s or `prefight`s.
-pub async fn account_nodes(executor: impl PgExecutor<'_>, war_id: Uuid, bg: i32, column: &str) -> sqlx::Result<Vec<(Uuid, i32)>> {
-    let sql = match column {
-        "assist" => "SELECT cu.game_account_id, p.node_number FROM war_defense_placement p JOIN champion_user cu ON cu.id = p.assist_champion_user_id WHERE p.war_id = $1 AND p.battlegroup = $2",
-        "prefight" => "SELECT game_account_id, target_node_number FROM war_prefight_attacker WHERE war_id = $1 AND battlegroup = $2",
-        _ => "SELECT cu.game_account_id, p.node_number FROM war_defense_placement p JOIN champion_user cu ON cu.id = p.attacker_champion_user_id WHERE p.war_id = $1 AND p.battlegroup = $2",
-    };
-    sqlx::query_as(sql).bind(war_id).bind(bg).fetch_all(executor).await
+/// A node a player takes part in.
+pub struct AccountNode {
+    pub game_account_id: Uuid,
+    pub node_number: i32,
+}
+
+pub async fn attacked_nodes(executor: impl PgExecutor<'_>, war_id: Uuid, battlegroup: i32) -> sqlx::Result<Vec<AccountNode>> {
+    sqlx::query_as!(
+        AccountNode,
+        r#"SELECT cu.game_account_id, p.node_number FROM war_defense_placement p JOIN champion_user cu ON cu.id = p.attacker_champion_user_id WHERE p.war_id = $1 AND p.battlegroup = $2"#,
+        war_id,
+        battlegroup
+    )
+    .fetch_all(executor)
+    .await
+}
+
+/// Nodes each player attacks, assists or sends a prefight to.
+pub async fn provided_nodes(executor: impl PgExecutor<'_>, war_id: Uuid, battlegroup: i32) -> sqlx::Result<Vec<AccountNode>> {
+    sqlx::query_as!(
+        AccountNode,
+        r#"SELECT cu.game_account_id AS "game_account_id!", p.node_number AS "node_number!" FROM war_defense_placement p JOIN champion_user cu ON cu.id IN (p.attacker_champion_user_id, p.assist_champion_user_id) WHERE p.war_id = $1 AND p.battlegroup = $2 UNION SELECT game_account_id, target_node_number FROM war_prefight_attacker WHERE war_id = $1 AND battlegroup = $2"#,
+        war_id,
+        battlegroup
+    )
+    .fetch_all(executor)
+    .await
 }
 
 pub struct Attack {

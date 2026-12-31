@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM admin_audit_entry WHERE created_at < $1 AND role IN ('ADMIN', 'SUPER_ADMIN')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0fd9394fdf2eb719052b4dcc4ea2e58095e4bd3837c064b8c02d1a0f735c7eae"
+}

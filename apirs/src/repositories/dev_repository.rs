@@ -101,28 +101,31 @@ pub async fn insert_attacker(transaction: &mut PgConnection, game_account_id: Uu
     Ok(id)
 }
 
-const PLACEMENT_INSERT: &str = "INSERT INTO war_defense_placement (id, created_at, war_id, battlegroup, node_number, champion_id, \
-    stars, rank, ascension, attacker_champion_user_id, ko_count, assist_ko_count, has_defense_boost, has_power_boost, \
-    has_specials_boost, is_planning_error, fight_status) \
-    VALUES ($1, now(), $2, $3, $4, $5, 7, 3, 0, $6, $7, 0, false, false, false, false, 'PENDING')";
-
-/// The `index`-th seeded fight: battlegroup and node from the index, a KO count cycling 1..3, 0.
-pub async fn insert_fought_placement(
+/// A pending fight between two 7r3.
+pub async fn insert_placement(
     executor: impl PgExecutor<'_>,
     placement: Uuid,
     war_id: Uuid,
-    index: i64,
+    (battlegroup, node): (i32, i32),
     defender: Uuid,
     attacker: Uuid,
+    ko_count: i32,
 ) -> sqlx::Result<()> {
-        sqlx::query(PLACEMENT_INSERT)
-            .bind(placement).bind(war_id)
-            .bind(i32::try_from(index / 50 + 1).unwrap_or(i32::MAX))
-            .bind(i32::try_from(index % 50 + 1).unwrap_or(i32::MAX))
-            .bind(defender).bind(attacker)
-            .bind(i32::try_from((index + 1) % 4).unwrap_or(0))
-            .execute(executor)
-            .await?;
+    sqlx::query!(
+        "INSERT INTO war_defense_placement (id, created_at, war_id, battlegroup, node_number, champion_id, \
+         stars, rank, ascension, attacker_champion_user_id, ko_count, assist_ko_count, has_defense_boost, has_power_boost, \
+         has_specials_boost, is_planning_error, fight_status) \
+         VALUES ($1, now(), $2, $3, $4, $5, 7, 3, 0, $6, $7, 0, false, false, false, false, 'PENDING')",
+        placement,
+        war_id,
+        battlegroup,
+        node,
+        defender,
+        attacker,
+        ko_count
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
@@ -150,22 +153,6 @@ pub async fn set_node_attacker(executor: impl PgExecutor<'_>, war_id: Uuid, batt
     .execute(executor)
     .await
     .map(|r| r.rows_affected() > 0)
-}
-
-pub async fn insert_attacked_placement(
-    executor: impl PgExecutor<'_>,
-    war_id: Uuid,
-    battlegroup: i32,
-    node: i32,
-    champion: Uuid,
-    attacker: Uuid,
-) -> sqlx::Result<()> {
-            sqlx::query(PLACEMENT_INSERT)
-                .bind(Uuid::now_v7()).bind(war_id).bind(battlegroup).bind(node)
-                .bind(champion).bind(attacker).bind(0)
-                .execute(executor)
-                .await?;
-    Ok(())
 }
 
 pub async fn insert_mastery(executor: impl PgExecutor<'_>, id: Uuid, name: &str, max_value: i32, order: i32) -> sqlx::Result<()> {

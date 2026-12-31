@@ -334,7 +334,7 @@ pub async fn audit_entries(pool: &PgPool, query: &AuditQuery) -> ApiResult<Pagin
             method: r.method,
             route: r.route,
             status_code: r.status_code,
-            details: r.details.map(|d| d.0),
+            details: r.details,
         })
         .collect();
     let pages = ((total + query.size - 1) / query.size).max(1);

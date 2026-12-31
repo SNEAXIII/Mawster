@@ -9,7 +9,6 @@ use crate::dto::vision_stats_dto::{ImportsQuery, UserSortField, VisionUsersQuery
 use crate::enums::game::{VisionImportStatus, VisionJobStatus};
 use crate::enums::role::Role;
 
-const SINCE: &str = "($1::timestamptz IS NULL OR created_at >= $1)";
 
 type Since = Option<DateTime<Utc>>;
 
@@ -132,14 +131,18 @@ pub async fn daily(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<
     .await
 }
 
-const TOP_ERRORS_LIMIT: i64 = 5;
+pub struct JobError {
+    pub error: String,
+    pub count: i64,
+}
 
-pub async fn top_errors(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Vec<(String, i64)>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT error, count(id) AS n FROM vision_job WHERE status = 'FAILED' AND error IS NOT NULL AND {SINCE} \
-         GROUP BY error ORDER BY n DESC LIMIT {TOP_ERRORS_LIMIT}"
-    )))
-    .bind(start)
+/// The five most frequent.
+pub async fn top_errors(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Vec<JobError>> {
+    sqlx::query_as!(
+        JobError,
+        r#"SELECT error AS "error!", count(id) AS "count!" FROM vision_job WHERE status = 'FAILED' AND error IS NOT NULL AND ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY error ORDER BY count(id) DESC LIMIT 5"#,
+        start
+    )
     .fetch_all(executor)
     .await
 }

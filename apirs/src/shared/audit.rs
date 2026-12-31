@@ -167,17 +167,17 @@ async fn record(
     status: u16,
     details: Option<&Value>,
 ) -> sqlx::Result<()> {
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO admin_audit_entry (id, created_at, user_id, role, method, route, status_code, details) \
          VALUES ($1, now(), $2, $3, $4, $5, $6, $7::text::json)",
+        Uuid::now_v7(),
+        user.map(|(id, _)| id),
+        user.map(|(_, role)| role) as Option<Role>,
+        method,
+        route,
+        i32::from(status),
+        details.map(|value| pyjson::dumps(value, true))
     )
-    .bind(Uuid::now_v7())
-    .bind(user.map(|(id, _)| id))
-    .bind(user.map(|(_, role)| role))
-    .bind(method)
-    .bind(route)
-    .bind(i32::from(status))
-    .bind(details.map(|value| pyjson::dumps(value, true)))
     .execute(pool)
     .await?;
     Ok(())

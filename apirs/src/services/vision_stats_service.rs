@@ -168,7 +168,7 @@ async fn daily(pool: &PgPool, days: i64, start: Option<DateTime<Utc>>) -> sqlx::
 
 async fn top_errors(pool: &PgPool, start: Option<DateTime<Utc>>) -> sqlx::Result<Vec<VisionJobErrorStat>> {
     let rows = vision_stats_repository::top_errors(pool, start).await?;
-    Ok(rows.into_iter().map(|(error, count)| VisionJobErrorStat { error, count }).collect())
+    Ok(rows.into_iter().map(|row| VisionJobErrorStat { error: row.error, count: row.count }).collect())
 }
 
 

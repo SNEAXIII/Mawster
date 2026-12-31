@@ -13,7 +13,7 @@ use crate::dto::attacker_suggestion_dto::AttackerUnavailableReason;
 use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat};
 use crate::models::game_account_model::AccountPseudo;
 use crate::repositories::champion_repository;
-use crate::repositories::war_attack_repository::{self, AttackerCopy, Entry, RosterCopy};
+use crate::repositories::war_attack_repository::{self, AccountNode, AttackerCopy, Entry, RosterCopy};
 use crate::repositories::war_repository;
 use crate::services::game_account_service;
 use crate::services::roster_service::{self, CHAMPION_USER_NOT_FOUND};
@@ -149,23 +149,20 @@ fn assert_lanes_compatible(others: &HashSet<i32>, node: i32) -> ApiResult<()> {
     Ok(())
 }
 
-async fn nodes_by_account(pool: &PgPool, war_id: Uuid, bg: i32, column: &'static str) -> sqlx::Result<HashMap<Uuid, HashSet<i32>>> {
-    let rows = war_attack_repository::account_nodes(pool, war_id, bg, column).await?;
-    let mut map: HashMap<Uuid, HashSet<i32>> = HashMap::new();
-    for (account, node) in rows {
-        map.entry(account).or_default().insert(node);
+fn by_account(rows: Vec<AccountNode>) -> HashMap<Uuid, HashSet<i32>> {
+    let mut nodes: HashMap<Uuid, HashSet<i32>> = HashMap::new();
+    for row in rows {
+        nodes.entry(row.game_account_id).or_default().insert(row.node_number);
     }
-    Ok(map)
+    nodes
+}
+
+async fn nodes_by_account(pool: &PgPool, war_id: Uuid, bg: i32) -> sqlx::Result<HashMap<Uuid, HashSet<i32>>> {
+    Ok(by_account(war_attack_repository::attacked_nodes(pool, war_id, bg).await?))
 }
 
 async fn provider_nodes_by_account(pool: &PgPool, war_id: Uuid, bg: i32) -> sqlx::Result<HashMap<Uuid, HashSet<i32>>> {
-    let mut merged: HashMap<Uuid, HashSet<i32>> = HashMap::new();
-    for kind in ["attacker", "prefight", "assist"] {
-        for (account, nodes) in nodes_by_account(pool, war_id, bg, kind).await? {
-            merged.entry(account).or_default().extend(nodes);
-        }
-    }
-    Ok(merged)
+    Ok(by_account(war_attack_repository::provided_nodes(pool, war_id, bg).await?))
 }
 
 /// Copies (or unrecorded champions) each account already brings to this battlegroup.
@@ -321,7 +318,7 @@ pub async fn attacker_availability(
 
     let mut teams = taken_attackers(pool, war.id, bg, query.node_number).await?;
     let mut attacked = if query.node_number.is_some() {
-        nodes_by_account(pool, war.id, bg, "attacker").await?
+        nodes_by_account(pool, war.id, bg).await?
     } else {
         HashMap::new()
     };
@@ -513,7 +510,7 @@ pub async fn assign_attacker(pool: &PgPool, war: &War, alliance_id: Uuid, bg: i3
     let copy = load_copy(pool, cu_id, CHAMPION_USER_NOT_FOUND).await?;
     assert_in_bg(copy.alliance_id, copy.alliance_group, alliance_id, bg)?;
     assert_can_attack(pool, war, format, alliance_id, bg, &copy, Some(node)).await?;
-    let attacked = nodes_by_account(pool, war.id, bg, "attacker").await?;
+    let attacked = nodes_by_account(pool, war.id, bg).await?;
     let others: HashSet<i32> = attacked.get(&copy.game_account_id).cloned().unwrap_or_default().into_iter().filter(|n| *n != node).collect();
     if format == SeasonFormat::Regular {
         assert_lanes_compatible(&others, node)?;

@@ -62,8 +62,7 @@ Rules for layers, SQL, transactions, OpenAPI and names: `../CLAUDE.md`. What is 
 
 - `controllers/mod.rs::ported()` merges the controllers. Audited admin routes:
   `routes!(h).map(|r| audit::<Dto<T>|NoBody>(a, r))`; `AdminUser` / `SuperAdminUser` fill the audit slot.
-- Runtime SQL left: `QueryBuilder` filters, a chosen sort column or scope, the statistics CTEs, the
-  dev table wipe (point 4).
+- Runtime SQL left: a chosen sort column, the statistics CTEs, the dev table wipe (point 4).
 - Extractors from `shared::extract`: `Path`, `Query` (serde_html_form, `py_bool`), `Body`,
   `ValidList`, `sanitize_text`, `py_datetime`. Path structs and their range checks: `dto/path_dto.rs`.
 - Errors: `shared::error` helpers (`not_found`, `forbidden`, `conflict`, `bad_request`,
@@ -90,11 +89,9 @@ Discussed, not started unless a point says so. A finished point is removed, the 
    only shared resources. Pilot on seasons, then script the other 22. Repositories stay free
    functions taking the executor: a repository holding its own pool would escape the caller's
    transaction. The alternative is a Unit of Work (Doctrine's EntityManager), not wanted so far.
-4. **Remaining runtime SQL**: static in disguise (audit insert, `PLACEMENT_INSERT`,
-   `top_errors`); a `match` with one macro per variant (`toggle`, `has_rank_row`, `account_nodes`,
-   warn/mute filters, purge scope); optional filters as `($n IS NULL OR col = $n)` instead of
-   `QueryBuilder`. Statistics CTEs: a SQL view in an apirs migration, or the CTE repeated in seven
-   literals — user's call. Only `dev::delete_all_rows` (table names) must stay runtime.
+4. **Remaining runtime SQL**: `QueryBuilder` stays where the sort column is chosen (champions, fight records,
+   alliance roster) and in `vision_stats::importers`; `dev::delete_all_rows` names tables.
+   Left: the statistics CTEs. A SQL view in an apirs migration, or the CTE repeated in seven literals: user's call.
 5. **Rust tests** (later): pure functions for the rules, `#[sqlx::test]` (a fresh database per
    test) for services and repositories, mocks only at external boundaries (S3, RabbitMQ, OAuth,
    clock). No database mocks.

@@ -94,8 +94,8 @@ pub async fn stats(pool: &PgPool, user_id: Uuid, game_account_id: Uuid, season_i
 async fn win_streak(pool: &PgPool, game_account_id: Uuid) -> sqlx::Result<i64> {
     let rows = statistic_repository::streak_fights(pool, game_account_id).await?;
     let mut streak = 0;
-    for (ko, status) in rows {
-        if ko > 0 || status == FightStatus::NotDone {
+    for fight in rows {
+        if fight.ko_count > 0 || fight.status == FightStatus::NotDone {
             break;
         }
         streak += 1;

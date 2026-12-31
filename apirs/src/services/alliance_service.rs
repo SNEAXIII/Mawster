@@ -277,7 +277,7 @@ pub async fn add_officer(pool: &PgPool, alliance_id: Uuid, game_account_id: Uuid
     if account.alliance_id != Some(alliance_id) {
         return Err(bad_request("Game account must be a member of the alliance to become an officer"));
     }
-    if alliance_repository::has_rank_row(pool, true, alliance_id, game_account_id).await? {
+    if alliance_repository::is_officer(pool, alliance_id, game_account_id).await? {
         return Err(conflict("Game account is already an officer of this alliance"));
     }
     let mut transaction = pool.begin().await?;
@@ -301,10 +301,10 @@ pub async fn add_strategist(pool: &PgPool, alliance_id: Uuid, game_account_id: U
     if account.alliance_id != Some(alliance_id) {
         return Err(bad_request("Game account must be a member of the alliance to become a strategist"));
     }
-    if alliance_repository::has_rank_row(pool, true, alliance_id, game_account_id).await? {
+    if alliance_repository::is_officer(pool, alliance_id, game_account_id).await? {
         return Err(conflict("An officer already outranks a strategist"));
     }
-    if alliance_repository::has_rank_row(pool, false, alliance_id, game_account_id).await? {
+    if alliance_repository::is_strategist(pool, alliance_id, game_account_id).await? {
         return Err(conflict("Game account is already a strategist of this alliance"));
     }
     alliance_repository::insert_strategist(pool, alliance_id, game_account_id).await?;

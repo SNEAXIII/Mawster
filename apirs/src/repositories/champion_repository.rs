@@ -120,12 +120,26 @@ pub enum ChampionFlag {
 
 /// Flip one boolean column and return its new value.
 pub async fn toggle(executor: impl PgExecutor<'_>, id: Uuid, flag: ChampionFlag) -> sqlx::Result<bool> {
-    let sql = match flag {
-        ChampionFlag::Ascendable => "UPDATE champion SET is_ascendable = NOT is_ascendable WHERE id = $1 RETURNING is_ascendable",
-        ChampionFlag::SevenStars => "UPDATE champion SET is_7_stars_available = NOT is_7_stars_available WHERE id = $1 RETURNING is_7_stars_available",
-        ChampionFlag::Prefight => "UPDATE champion SET has_prefight = NOT has_prefight WHERE id = $1 RETURNING has_prefight",
-    };
-    sqlx::query_scalar(sql).bind(id).fetch_one(executor).await
+    match flag {
+        ChampionFlag::Ascendable => {
+            sqlx::query_scalar!("UPDATE champion SET is_ascendable = NOT is_ascendable WHERE id = $1 RETURNING is_ascendable", id)
+                .fetch_one(executor)
+                .await
+        }
+        ChampionFlag::SevenStars => {
+            sqlx::query_scalar!(
+                "UPDATE champion SET is_7_stars_available = NOT is_7_stars_available WHERE id = $1 RETURNING is_7_stars_available",
+                id
+            )
+            .fetch_one(executor)
+            .await
+        }
+        ChampionFlag::Prefight => {
+            sqlx::query_scalar!("UPDATE champion SET has_prefight = NOT has_prefight WHERE id = $1 RETURNING has_prefight", id)
+                .fetch_one(executor)
+                .await
+        }
+    }
 }
 
 pub async fn set_ascendable(executor: impl PgExecutor<'_>, champion_id: Uuid) -> sqlx::Result<()> {

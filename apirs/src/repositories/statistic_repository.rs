@@ -210,18 +210,20 @@ pub async fn player_alliances(
     .bind(game_account_id).bind(season_id).fetch_all(executor).await
 }
 
-/// `(kos, status)` of every fight of the account, latest first; an assist only when it took a KO.
-pub async fn streak_fights(executor: impl PgExecutor<'_>, game_account_id: Uuid) -> sqlx::Result<Vec<(i32, FightStatus)>> {
-    let scope = "cu.game_account_id = $1 AND w.status = 'ENDED' AND w.season_id IS NOT NULL AND NOT p.is_planning_error";
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT ko, status FROM ( \
-           SELECT p.ko_count AS ko, p.fight_status AS status, w.created_at, w.id AS war_id, p.node_number FROM war_defense_placement p \
-           JOIN war w ON w.id = p.war_id JOIN champion_user cu ON cu.id = p.attacker_champion_user_id WHERE {scope} \
-           UNION ALL SELECT p.assist_ko_count, p.fight_status, w.created_at, w.id, p.node_number FROM war_defense_placement p \
-           JOIN war w ON w.id = p.war_id JOIN champion_user cu ON cu.id = p.assist_champion_user_id WHERE {scope} AND p.assist_ko_count > 0 \
-         ) f ORDER BY created_at DESC, war_id DESC, node_number DESC"
-    )))
-    .bind(game_account_id).fetch_all(executor).await
+pub struct StreakFight {
+    pub ko_count: i32,
+    pub status: FightStatus,
+}
+
+/// Every fight of the account, latest first; an assist only when it took a KO.
+pub async fn streak_fights(executor: impl PgExecutor<'_>, game_account_id: Uuid) -> sqlx::Result<Vec<StreakFight>> {
+    sqlx::query_as!(
+        StreakFight,
+        r#"SELECT f.ko_count AS "ko_count!", f.status AS "status!: FightStatus" FROM (SELECT p.ko_count, p.fight_status AS status, w.created_at, w.id AS war_id, p.node_number FROM war_defense_placement p JOIN war w ON w.id = p.war_id JOIN champion_user cu ON cu.id = p.attacker_champion_user_id WHERE cu.game_account_id = $1 AND w.status = 'ENDED' AND w.season_id IS NOT NULL AND NOT p.is_planning_error UNION ALL SELECT p.assist_ko_count, p.fight_status, w.created_at, w.id, p.node_number FROM war_defense_placement p JOIN war w ON w.id = p.war_id JOIN champion_user cu ON cu.id = p.assist_champion_user_id WHERE cu.game_account_id = $1 AND w.status = 'ENDED' AND w.season_id IS NOT NULL AND NOT p.is_planning_error AND p.assist_ko_count > 0) f ORDER BY f.created_at DESC, f.war_id DESC, f.node_number DESC"#,
+        game_account_id
+    )
+    .fetch_all(executor)
+    .await
 }
 
 pub async fn player_champion_usage(

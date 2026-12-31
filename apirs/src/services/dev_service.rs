@@ -402,9 +402,12 @@ async fn insert_fight_records(pool: &PgPool, war_id: Uuid, game_account_id: Uuid
     let mut transaction = pool.begin().await?;
     let attackers = [dev_repository::insert_attacker(&mut transaction, game_account_id, first).await?, dev_repository::insert_attacker(&mut transaction, game_account_id, second).await?];
     for index in 0..count.min(MAX_FIGHTS_PER_WAR) {
+        let index = i32::try_from(index).unwrap_or(i32::MAX);
+        let position = (index / 50 + 1, index % 50 + 1);
+        let ko_count = (index + 1) % 4;
         let (attacker, defender) = if index % 2 == 0 { (attackers[0], second) } else { (attackers[1], first) };
         let placement = Uuid::now_v7();
-        dev_repository::insert_fought_placement(&mut *transaction, placement, war_id, index, defender, attacker).await?;
+        dev_repository::insert_placement(&mut *transaction, placement, war_id, position, defender, attacker, ko_count).await?;
         dev_repository::insert_fight_record(&mut *transaction, placement).await?;
     }
     transaction.commit().await?;
@@ -426,7 +429,8 @@ pub async fn bulk_fill_war_attackers(pool: &PgPool, body: &BulkFillWarAttackersR
         let attacker = dev_repository::insert_attacker(&mut transaction, body.game_account_id, champion).await?;
         let updated = dev_repository::set_node_attacker(&mut *transaction, body.war_id, body.battlegroup, node, attacker).await?;
         if !updated {
-            dev_repository::insert_attacked_placement(&mut *transaction, body.war_id, body.battlegroup, node, champion, attacker).await?;
+            let position = (body.battlegroup, node);
+            dev_repository::insert_placement(&mut *transaction, Uuid::now_v7(), body.war_id, position, champion, attacker, 0).await?;
         }
     }
     transaction.commit().await?;

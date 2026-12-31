@@ -289,14 +289,24 @@ pub async fn leave(executor: impl PgExecutor<'_>, game_account_id: Uuid) -> sqlx
     Ok(())
 }
 
-/// True if the account holds an officer (`officer`) or a strategist row in the alliance.
-pub async fn has_rank_row(executor: impl PgExecutor<'_>, officer: bool, alliance_id: Uuid, game_account_id: Uuid) -> sqlx::Result<bool> {
-    let sql = if officer {
-        "SELECT EXISTS(SELECT 1 FROM alliance_officer WHERE alliance_id = $1 AND game_account_id = $2)"
-    } else {
-        "SELECT EXISTS(SELECT 1 FROM alliance_strategist WHERE alliance_id = $1 AND game_account_id = $2)"
-    };
-    sqlx::query_scalar(sql).bind(alliance_id).bind(game_account_id).fetch_one(executor).await
+pub async fn is_officer(executor: impl PgExecutor<'_>, alliance_id: Uuid, game_account_id: Uuid) -> sqlx::Result<bool> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS(SELECT 1 FROM alliance_officer WHERE alliance_id = $1 AND game_account_id = $2) AS "value!""#,
+        alliance_id,
+        game_account_id
+    )
+    .fetch_one(executor)
+    .await
+}
+
+pub async fn is_strategist(executor: impl PgExecutor<'_>, alliance_id: Uuid, game_account_id: Uuid) -> sqlx::Result<bool> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS(SELECT 1 FROM alliance_strategist WHERE alliance_id = $1 AND game_account_id = $2) AS "value!""#,
+        alliance_id,
+        game_account_id
+    )
+    .fetch_one(executor)
+    .await
 }
 
 pub async fn delete_strategist(executor: impl PgExecutor<'_>, alliance_id: Uuid, game_account_id: Uuid) -> sqlx::Result<()> {

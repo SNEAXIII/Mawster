@@ -2,47 +2,44 @@
 
 use chrono::{DateTime, NaiveDateTime, Utc};
 use serde_json::Value;
-use sqlx::{PgExecutor, Postgres, QueryBuilder};
+use sqlx::PgExecutor;
 use uuid::Uuid;
 
 use crate::dto::admin_dto::{AllianceSnapshotStatResponse, AuditQuery, AuditResult, PurgeScope, UserAdminViewSingleUser, UsersQuery};
 use crate::enums::game::LoginEventKind;
 use crate::enums::role::Role;
 
-fn push_user_filters(sql: &mut QueryBuilder<Postgres>, query: &UsersQuery) {
-    sql.push(" WHERE true");
-    match query.status.as_deref() {
-        Some("deleted") => {
-            sql.push(" AND deleted_at IS NOT NULL");
-        }
-        Some("disabled") => {
-            sql.push(" AND deleted_at IS NULL AND disabled_at IS NOT NULL");
-        }
-        Some("enabled") => {
-            sql.push(" AND deleted_at IS NULL AND disabled_at IS NULL");
-        }
-        _ => {}
-    }
-    if let Some(role) = query.role {
-        sql.push(" AND role = ").push_bind(role);
-    }
-    if let Some(search) = query.search.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
-        sql.push(" AND login ILIKE ").push_bind(format!("%{search}%"));
-    }
+/// `%search%` on the login, `None` when there is nothing to search.
+fn login_pattern(query: &UsersQuery) -> Option<String> {
+    let search = query.search.as_deref()?.trim();
+    (!search.is_empty()).then(|| format!("%{search}%"))
 }
 
+/// An unknown `status` filters nothing.
 pub async fn count_users(executor: impl PgExecutor<'_>, query: &UsersQuery) -> sqlx::Result<i64> {
-    let mut count = QueryBuilder::<Postgres>::new("SELECT count(id) FROM \"user\"");
-    push_user_filters(&mut count, query);
-    count.build_query_scalar().fetch_one(executor).await
+    sqlx::query_scalar!(
+        r#"SELECT count(id) AS "value!" FROM "user" WHERE CASE $1::text WHEN 'deleted' THEN deleted_at IS NOT NULL WHEN 'disabled' THEN deleted_at IS NULL AND disabled_at IS NOT NULL WHEN 'enabled' THEN deleted_at IS NULL AND disabled_at IS NULL ELSE true END AND ($2::role IS NULL OR role = $2) AND ($3::text IS NULL OR login ILIKE $3)"#,
+        query.status,
+        query.role as Option<Role>,
+        login_pattern(query)
+    )
+    .fetch_one(executor)
+    .await
 }
 
 pub async fn users_page(executor: impl PgExecutor<'_>, query: &UsersQuery) -> sqlx::Result<Vec<UserAdminViewSingleUser>> {
-    let mut sql = QueryBuilder::<Postgres>::new("SELECT login, role, id, created_at, last_login_date, disabled_at, deleted_at FROM \"user\"");
-    push_user_filters(&mut sql, query);
     // ponytail: no ORDER BY in Python: pages are in heap order, unstable across updates.
-    sql.push(" ORDER BY ctid OFFSET ").push_bind((query.page - 1) * query.size).push(" LIMIT ").push_bind(query.size);
-    sql.build_query_as().fetch_all(executor).await
+    sqlx::query_as!(
+        UserAdminViewSingleUser,
+        r#"SELECT login, role AS "role: Role", id, created_at, last_login_date, disabled_at, deleted_at FROM "user" WHERE CASE $1::text WHEN 'deleted' THEN deleted_at IS NOT NULL WHEN 'disabled' THEN deleted_at IS NULL AND disabled_at IS NOT NULL WHEN 'enabled' THEN deleted_at IS NULL AND disabled_at IS NULL ELSE true END AND ($2::role IS NULL OR role = $2) AND ($3::text IS NULL OR login ILIKE $3) ORDER BY ctid OFFSET $4 LIMIT $5"#,
+        query.status,
+        query.role as Option<Role>,
+        login_pattern(query),
+        (query.page - 1) * query.size,
+        query.size
+    )
+    .fetch_all(executor)
+    .await
 }
 
 /// What an admin action needs to know about its target.
@@ -151,45 +148,29 @@ pub async fn local_now(executor: impl PgExecutor<'_>, tz: &str) -> sqlx::Result<
     sqlx::query_scalar!(r#"SELECT now() AT TIME ZONE $1 AS "local!""#, tz).fetch_one(executor).await
 }
 
+const fn result_label(result: AuditResult) -> &'static str {
+    match result {
+        AuditResult::Success => "success",
+        AuditResult::Refused => "refused",
+        AuditResult::Error => "error",
+    }
+}
+
 /// `routes`: the audited routes a router filter expands to, `None` for every route.
-fn push_audit_filters(sql: &mut QueryBuilder<Postgres>, routes: Option<&[String]>, query: &AuditQuery) {
-    sql.push(" WHERE true");
-    if let Some(routes) = routes {
-        sql.push(" AND e.route = ANY(").push_bind(routes.to_vec()).push(")");
-    }
-    if let Some(method) = &query.method {
-        sql.push(" AND e.method = ").push_bind(method.clone());
-    }
-    match query.result {
-        Some(AuditResult::Success) => {
-            sql.push(" AND e.status_code < 400");
-        }
-        Some(AuditResult::Refused) => {
-            sql.push(" AND e.status_code IN (401, 403)");
-        }
-        Some(AuditResult::Error) => {
-            sql.push(" AND e.status_code >= 400 AND e.status_code NOT IN (401, 403)");
-        }
-        None => {}
-    }
-    if let Some(user_id) = query.user_id {
-        sql.push(" AND e.user_id = ").push_bind(user_id);
-    }
-    if let Some(date_from) = query.date_from {
-        sql.push(" AND e.created_at >= ").push_bind(date_from);
-    }
-    if let Some(date_to) = query.date_to {
-        sql.push(" AND e.created_at <= ").push_bind(date_to);
-    }
-}
-
 pub async fn count_audit(executor: impl PgExecutor<'_>, routes: Option<&[String]>, query: &AuditQuery) -> sqlx::Result<i64> {
-    let mut count = QueryBuilder::<Postgres>::new("SELECT count(*) FROM admin_audit_entry e");
-    push_audit_filters(&mut count, routes, query);
-    count.build_query_scalar().fetch_one(executor).await
+    sqlx::query_scalar!(
+        r#"SELECT count(*) AS "value!" FROM admin_audit_entry e WHERE ($1::text[] IS NULL OR e.route = ANY($1)) AND ($2::text IS NULL OR e.method = $2) AND CASE $3::text WHEN 'success' THEN e.status_code < 400 WHEN 'refused' THEN e.status_code IN (401, 403) WHEN 'error' THEN e.status_code >= 400 AND e.status_code NOT IN (401, 403) ELSE true END AND ($4::uuid IS NULL OR e.user_id = $4) AND ($5::timestamptz IS NULL OR e.created_at >= $5) AND ($6::timestamptz IS NULL OR e.created_at <= $6)"#,
+        routes,
+        query.method,
+        query.result.map(result_label),
+        query.user_id,
+        query.date_from,
+        query.date_to
+    )
+    .fetch_one(executor)
+    .await
 }
 
-#[derive(sqlx::FromRow)]
 pub struct AuditRow {
     pub id: Uuid,
     pub created_at: DateTime<Utc>,
@@ -199,17 +180,24 @@ pub struct AuditRow {
     pub method: String,
     pub route: String,
     pub status_code: i32,
-    pub details: Option<sqlx::types::Json<Value>>,
+    pub details: Option<Value>,
 }
 
 pub async fn audit_page(executor: impl PgExecutor<'_>, routes: Option<&[String]>, query: &AuditQuery) -> sqlx::Result<Vec<AuditRow>> {
-    let mut sql = QueryBuilder::<Postgres>::new(
-        "SELECT e.id, e.created_at, e.user_id, u.login AS user_login, e.role, e.method, e.route, e.status_code, e.details::jsonb AS details \
-         FROM admin_audit_entry e LEFT JOIN \"user\" u ON u.id = e.user_id",
-    );
-    push_audit_filters(&mut sql, routes, query);
-    sql.push(" ORDER BY e.created_at DESC, e.id DESC OFFSET ").push_bind((query.page - 1) * query.size).push(" LIMIT ").push_bind(query.size);
-    sql.build_query_as().fetch_all(executor).await
+    sqlx::query_as!(
+        AuditRow,
+        r#"SELECT e.id, e.created_at, e.user_id, u.login AS "user_login?", e.role AS "role: Role", e.method, e.route, e.status_code, e.details::jsonb AS details FROM admin_audit_entry e LEFT JOIN "user" u ON u.id = e.user_id WHERE ($1::text[] IS NULL OR e.route = ANY($1)) AND ($2::text IS NULL OR e.method = $2) AND CASE $3::text WHEN 'success' THEN e.status_code < 400 WHEN 'refused' THEN e.status_code IN (401, 403) WHEN 'error' THEN e.status_code >= 400 AND e.status_code NOT IN (401, 403) ELSE true END AND ($4::uuid IS NULL OR e.user_id = $4) AND ($5::timestamptz IS NULL OR e.created_at >= $5) AND ($6::timestamptz IS NULL OR e.created_at <= $6) ORDER BY e.created_at DESC, e.id DESC OFFSET $7 LIMIT $8"#,
+        routes,
+        query.method,
+        query.result.map(result_label),
+        query.user_id,
+        query.date_from,
+        query.date_to,
+        (query.page - 1) * query.size,
+        query.size
+    )
+    .fetch_all(executor)
+    .await
 }
 
 pub struct AuditedAccount {
@@ -228,14 +216,18 @@ pub async fn audited_accounts(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec
 
 /// Delete one caller scope's entries older than `before`; how many went.
 pub async fn purge(executor: impl PgExecutor<'_>, before: DateTime<Utc>, scope: PurgeScope) -> sqlx::Result<u64> {
-    let scope = match scope {
-        PurgeScope::Anonymous => "role IS NULL",
-        PurgeScope::Users => "role = 'USER'",
-        PurgeScope::Admins => "role IN ('ADMIN', 'SUPER_ADMIN')",
+    let result = match scope {
+        PurgeScope::Anonymous => {
+            sqlx::query!("DELETE FROM admin_audit_entry WHERE created_at < $1 AND role IS NULL", before).execute(executor).await?
+        }
+        PurgeScope::Users => {
+            sqlx::query!("DELETE FROM admin_audit_entry WHERE created_at < $1 AND role = 'USER'", before).execute(executor).await?
+        }
+        PurgeScope::Admins => {
+            sqlx::query!("DELETE FROM admin_audit_entry WHERE created_at < $1 AND role IN ('ADMIN', 'SUPER_ADMIN')", before)
+                .execute(executor)
+                .await?
+        }
     };
-    Ok(sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM admin_audit_entry WHERE created_at < $1 AND {scope}")))
-        .bind(before)
-        .execute(executor)
-        .await?
-        .rows_affected())
+    Ok(result.rows_affected())
 }
