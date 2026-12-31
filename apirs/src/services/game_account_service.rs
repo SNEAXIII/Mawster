@@ -10,7 +10,9 @@ use crate::dto::game_account_dto::{
 };
 use crate::models::game_account_model::GameAccount;
 use crate::repositories::game_account_repository;
-use crate::shared::error::{ApiError, ApiResult, bad_request, conflict, forbidden, http_error, not_found};
+use crate::shared::error::{
+    ApiError, ApiResult, bad_request, conflict, forbidden, http_error, not_found,
+};
 
 pub const MAX_GAME_ACCOUNTS_PER_USER: i64 = 10;
 pub const RESTORE_WINDOW_DAYS: i64 = 7;
@@ -62,7 +64,8 @@ pub async fn create(
 ) -> ApiResult<GameAccountResponse> {
     let mut transaction = pool.begin().await?;
     // A deleted account keeps its slot while it can still be restored.
-    let existing = game_account_repository::lock_slots(&mut *transaction, user_id, restore_cutoff()).await?;
+    let existing =
+        game_account_repository::lock_slots(&mut *transaction, user_id, restore_cutoff()).await?;
     if i64::try_from(existing.len()).unwrap_or(i64::MAX) >= MAX_GAME_ACCOUNTS_PER_USER {
         return Err(bad_request(format!(
             "Maximum {MAX_GAME_ACCOUNTS_PER_USER} game accounts allowed per user"
@@ -71,7 +74,9 @@ pub async fn create(
     if !existing.iter().any(Option::is_none) {
         is_primary = true;
     }
-    let account = game_account_repository::insert(&mut *transaction, user_id, game_pseudo, is_primary).await?;
+    let account =
+        game_account_repository::insert(&mut *transaction, user_id, game_pseudo, is_primary)
+            .await?;
     if is_primary {
         unset_other_primaries(&mut *transaction, user_id, account.id).await?;
     }
@@ -79,7 +84,11 @@ pub async fn create(
     Ok(GameAccountResponse::new(account, None))
 }
 
-async fn unset_other_primaries<'e>(executor: impl PgExecutor<'e>, user_id: Uuid, primary_id: Uuid) -> sqlx::Result<()> {
+async fn unset_other_primaries<'e>(
+    executor: impl PgExecutor<'e>,
+    user_id: Uuid,
+    primary_id: Uuid,
+) -> sqlx::Result<()> {
     // ponytail: Python also clears the flag on the user's *deleted* accounts; harmless, kept.
     game_account_repository::unset_other_primaries(executor, user_id, primary_id).await
 }
@@ -122,7 +131,9 @@ pub async fn update(
 ) -> ApiResult<GameAccount> {
     let mut transaction = pool.begin().await?;
     // ponytail: unsetting is_primary on the only primary leaves the user with none.
-    let updated = game_account_repository::update(&mut *transaction, account.id, game_pseudo, is_primary).await?;
+    let updated =
+        game_account_repository::update(&mut *transaction, account.id, game_pseudo, is_primary)
+            .await?;
     if is_primary {
         unset_other_primaries(&mut *transaction, account.user_id, account.id).await?;
     }
@@ -150,10 +161,14 @@ pub async fn delete(pool: &PgPool, account: &GameAccount) -> ApiResult<()> {
     }
     let mut transaction = pool.begin().await?;
     if game_account_repository::owns_live_alliance(&mut *transaction, account.id).await? {
-        return Err(conflict("Cannot delete a game account that owns an alliance"));
+        return Err(conflict(
+            "Cannot delete a game account that owns an alliance",
+        ));
     }
     if account.alliance_id.is_some() {
-        return Err(conflict("Leave your alliance before deleting this game account"));
+        return Err(conflict(
+            "Leave your alliance before deleting this game account",
+        ));
     }
     if game_account_repository::visits_any_alliance(&mut *transaction, account.id).await? {
         return Err(conflict(
@@ -217,9 +232,8 @@ pub async fn upsert_masteries(
         let mastery = game_account_repository::find_mastery(&mut *transaction, item.mastery_id)
             .await?
             .ok_or_else(|| not_found("Mastery not found."))?;
-        let rule = |message: &str| {
-            ApiError::Detail(StatusCode::UNPROCESSABLE_ENTITY, message.into())
-        };
+        let rule =
+            |message: &str| ApiError::Detail(StatusCode::UNPROCESSABLE_ENTITY, message.into());
         if item.unlocked > i64::from(mastery.max_value) {
             return Err(rule("Unlocked value exceeds mastery max_value."));
         }
@@ -234,7 +248,13 @@ pub async fn upsert_masteries(
             i32::try_from(item.attack).unwrap_or(i32::MAX),
             i32::try_from(item.defense).unwrap_or(i32::MAX),
         );
-        game_account_repository::upsert_mastery_level(&mut *transaction, game_account_id, item.mastery_id, levels).await?;
+        game_account_repository::upsert_mastery_level(
+            &mut *transaction,
+            game_account_id,
+            item.mastery_id,
+            levels,
+        )
+        .await?;
     }
     let result = masteries(&mut *transaction, game_account_id).await?;
     transaction.commit().await?;

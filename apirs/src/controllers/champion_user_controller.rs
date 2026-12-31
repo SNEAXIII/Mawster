@@ -1,11 +1,11 @@
 //! `/champion-users/*`: rosters and upgrade requests.
 
 use crate::shared::openapi::{ErrorResponse, Tagged};
-use utoipa_axum::routes;
-use utoipa_axum::router::OpenApiRouter;
 use axum::Json;
 use axum::extract::State;
 use http::StatusCode;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::dto::champion_user_dto::{
@@ -53,7 +53,9 @@ async fn own_account_for_add(state: &AppState, id: Uuid, user_id: Uuid) -> ApiRe
         .await?
         .ok_or_else(|| not_found(GAME_ACCOUNT_NOT_FOUND))?;
     if account.user_id != user_id {
-        return Err(forbidden("You can only add champions to your own game accounts"));
+        return Err(forbidden(
+            "You can only add champions to your own game accounts",
+        ));
     }
     Ok(())
 }
@@ -107,15 +109,23 @@ async fn bulk(
     Body(body): Body<ChampionUserBulkRequest>,
 ) -> ApiResult<(StatusCode, Json<Vec<ChampionUserDetailResponse>>)> {
     own_account_for_add(&state, body.game_account_id, user.id).await?;
-    let entries = roster_service::bulk_add(&state.pool, body.game_account_id, &body.champions).await?;
+    let entries =
+        roster_service::bulk_add(&state.pool, body.game_account_id, &body.champions).await?;
     Ok((StatusCode::CREATED, Json(entries)))
 }
 
-async fn viewable_account(state: &AppState, id: Uuid, user_id: Uuid, refusal: &str) -> ApiResult<()> {
+async fn viewable_account(
+    state: &AppState,
+    id: Uuid,
+    user_id: Uuid,
+    refusal: &str,
+) -> ApiResult<()> {
     let account = game_account_service::find(&state.pool, id, false)
         .await?
         .ok_or_else(|| not_found(GAME_ACCOUNT_NOT_FOUND))?;
-    if account.user_id != user_id && !access_service::can_view_roster(&state.pool, user_id, &account).await? {
+    if account.user_id != user_id
+        && !access_service::can_view_roster(&state.pool, user_id, &account).await?
+    {
         return Err(forbidden(refusal.to_owned()));
     }
     Ok(())
@@ -136,8 +146,16 @@ async fn by_account(
     State(state): State<AppState>,
     Path(game_account_id): Path<Uuid>,
 ) -> ApiResult<Json<Vec<ChampionUserDetailResponse>>> {
-    viewable_account(&state, game_account_id, user.id, "You can only view your own roster or rosters of alliance members").await?;
-    Ok(Json(roster_service::roster_of(&state.pool, game_account_id).await?))
+    viewable_account(
+        &state,
+        game_account_id,
+        user.id,
+        "You can only view your own roster or rosters of alliance members",
+    )
+    .await?;
+    Ok(Json(
+        roster_service::roster_of(&state.pool, game_account_id).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -158,7 +176,8 @@ async fn set_attack_preference(
     Body(body): Body<AttackPreferenceUpdateRequest>,
 ) -> ApiResult<Json<ChampionUserResponse>> {
     own_entry(&state, id, user.id).await?;
-    let entry = roster_service::set_attack_preference(&state.pool, id, body.attack_preference).await?;
+    let entry =
+        roster_service::set_attack_preference(&state.pool, id, body.attack_preference).await?;
     Ok(Json((&entry).into()))
 }
 
@@ -242,7 +261,9 @@ async fn upgrade(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ChampionUserResponse>> {
     let entry = own_entry(&state, id, user.id).await?;
-    Ok(Json((&roster_service::upgrade(&state.pool, &entry).await?).into()))
+    Ok(Json(
+        (&roster_service::upgrade(&state.pool, &entry).await?).into(),
+    ))
 }
 
 /// One ascension level up.
@@ -263,7 +284,9 @@ async fn ascend(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ChampionUserResponse>> {
     let entry = own_entry(&state, id, user.id).await?;
-    Ok(Json((&roster_service::ascend(&state.pool, &entry).await?).into()))
+    Ok(Json(
+        (&roster_service::ascend(&state.pool, &entry).await?).into(),
+    ))
 }
 
 /// Ask for a rank up: on one's own entry, or as an officer of the owner's alliance.
@@ -284,8 +307,17 @@ async fn create_upgrade(
     State(state): State<AppState>,
     Body(body): Body<UpgradeRequestCreate>,
 ) -> ApiResult<(StatusCode, Json<UpgradeRequestResponse>)> {
-    let id = roster_service::request_upgrade(&state.pool, user.id, body.champion_user_id, &body.requested_rarity).await?;
-    Ok((StatusCode::CREATED, Json(roster_service::upgrade_request_by_id(&state.pool, id).await?)))
+    let id = roster_service::request_upgrade(
+        &state.pool,
+        user.id,
+        body.champion_user_id,
+        &body.requested_rarity,
+    )
+    .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(roster_service::upgrade_request_by_id(&state.pool, id).await?),
+    ))
 }
 
 #[utoipa::path(
@@ -302,8 +334,16 @@ async fn upgrades_by_account(
     State(state): State<AppState>,
     Path(game_account_id): Path<Uuid>,
 ) -> ApiResult<Json<Vec<UpgradeRequestResponse>>> {
-    viewable_account(&state, game_account_id, user.id, "Not authorized to view these upgrade requests").await?;
-    Ok(Json(roster_service::pending_upgrades(&state.pool, game_account_id).await?))
+    viewable_account(
+        &state,
+        game_account_id,
+        user.id,
+        "Not authorized to view these upgrade requests",
+    )
+    .await?;
+    Ok(Json(
+        roster_service::pending_upgrades(&state.pool, game_account_id).await?,
+    ))
 }
 
 /// Officers of the owner's alliance only.

@@ -22,20 +22,101 @@ macro_rules! db_enum {
     };
 }
 
-db_enum!(AttackPreference, "attackpreference", [Preferred = "preferred", Neutral = "neutral", Detested = "detested"]);
-db_enum!(FightStatus, "fightstatus", [Pending = "pending", Completed = "completed", NotDone = "not_done"]);
-db_enum!(InvitationStatus, "invitationstatus", [Pending = "pending", Accepted = "accepted", Declined = "declined"]);
-db_enum!(InvitationType, "invitationtype", [Member = "member", Visitor = "visitor"]);
-db_enum!(LoginEventKind, "logineventkind", [Login = "login", Refresh = "refresh"]);
-db_enum!(NoteReportStatus, "notereportstatus", [Pending = "pending", Resolved = "resolved", Dismissed = "dismissed"]);
-db_enum!(SeasonFormat, "seasonformat", [Regular = "regular", BigThing = "big_thing"]);
-db_enum!(SeasonStatus, "seasonstatus", [Upcoming = "upcoming", Active = "active", Ended = "ended"]);
-db_enum!(VisionImportStatus, "visionimportstatus", [AwaitingUpload = "awaiting_upload", Pending = "pending", Running = "running", Done = "done", Failed = "failed", Confirmed = "confirmed", Cancelled = "cancelled"]);
-db_enum!(VisionJobStatus, "visionjobstatus", [AwaitingUpload = "awaiting_upload", Pending = "pending", Running = "running", Done = "done", Failed = "failed"]);
-db_enum!(WarBoost, "warboost", [PowerStart = "power_start", Invulnerability = "invulnerability", Regeneration = "regeneration"]);
+db_enum!(
+    AttackPreference,
+    "attackpreference",
+    [
+        Preferred = "preferred",
+        Neutral = "neutral",
+        Detested = "detested"
+    ]
+);
+db_enum!(
+    FightStatus,
+    "fightstatus",
+    [
+        Pending = "pending",
+        Completed = "completed",
+        NotDone = "not_done"
+    ]
+);
+db_enum!(
+    InvitationStatus,
+    "invitationstatus",
+    [
+        Pending = "pending",
+        Accepted = "accepted",
+        Declined = "declined"
+    ]
+);
+db_enum!(
+    InvitationType,
+    "invitationtype",
+    [Member = "member", Visitor = "visitor"]
+);
+db_enum!(
+    LoginEventKind,
+    "logineventkind",
+    [Login = "login", Refresh = "refresh"]
+);
+db_enum!(
+    NoteReportStatus,
+    "notereportstatus",
+    [
+        Pending = "pending",
+        Resolved = "resolved",
+        Dismissed = "dismissed"
+    ]
+);
+db_enum!(
+    SeasonFormat,
+    "seasonformat",
+    [Regular = "regular", BigThing = "big_thing"]
+);
+db_enum!(
+    SeasonStatus,
+    "seasonstatus",
+    [Upcoming = "upcoming", Active = "active", Ended = "ended"]
+);
+db_enum!(
+    VisionImportStatus,
+    "visionimportstatus",
+    [
+        AwaitingUpload = "awaiting_upload",
+        Pending = "pending",
+        Running = "running",
+        Done = "done",
+        Failed = "failed",
+        Confirmed = "confirmed",
+        Cancelled = "cancelled"
+    ]
+);
+db_enum!(
+    VisionJobStatus,
+    "visionjobstatus",
+    [
+        AwaitingUpload = "awaiting_upload",
+        Pending = "pending",
+        Running = "running",
+        Done = "done",
+        Failed = "failed"
+    ]
+);
+db_enum!(
+    WarBoost,
+    "warboost",
+    [
+        PowerStart = "power_start",
+        Invulnerability = "invulnerability",
+        Regeneration = "regeneration"
+    ]
+);
 db_enum!(WarStatus, "warstatus", [Active = "active", Ended = "ended"]);
 
-#[allow(clippy::derivable_impls, reason = "db_enum! cannot put #[default] on a variant")]
+#[allow(
+    clippy::derivable_impls,
+    reason = "db_enum! cannot put #[default] on a variant"
+)]
 impl Default for AttackPreference {
     fn default() -> Self {
         Self::Neutral

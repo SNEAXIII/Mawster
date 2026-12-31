@@ -29,7 +29,9 @@ pub async fn pending(pool: &PgPool) -> ApiResult<Vec<AscensionRequestResponse>> 
 }
 
 async fn get_requested_champion_id(pool: &PgPool, request_id: Uuid) -> ApiResult<Uuid> {
-    ascension_repository::find_requested_champion_id(pool, request_id).await?.ok_or_else(|| not_found(REQUEST_NOT_FOUND))
+    ascension_repository::find_requested_champion_id(pool, request_id)
+        .await?
+        .ok_or_else(|| not_found(REQUEST_NOT_FOUND))
 }
 
 pub async fn accept(pool: &PgPool, request_id: Uuid) -> ApiResult<()> {

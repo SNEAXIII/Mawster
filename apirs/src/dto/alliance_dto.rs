@@ -115,7 +115,10 @@ pub struct AllianceResponse {
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, utoipa::ToSchema)]
-#[allow(clippy::struct_excessive_bools, reason = "the wire shape of api/'s AllianceRoleEntry")]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "the wire shape of api/'s AllianceRoleEntry"
+)]
 pub struct AllianceRoleEntry {
     pub is_owner: bool,
     pub is_officer: bool,
@@ -198,7 +201,10 @@ pub struct AllianceRosterEntryResponse {
 }
 
 #[derive(Debug, Default, serde::Deserialize, validator::Validate, utoipa::IntoParams)]
-#[allow(clippy::struct_excessive_bools, reason = "the query flags of api/'s roster filters")]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "the query flags of api/'s roster filters"
+)]
 pub struct RosterFilters {
     pub name: Option<String>,
     pub champion_class: Option<String>,

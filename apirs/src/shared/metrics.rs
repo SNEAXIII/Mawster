@@ -42,7 +42,10 @@ pub async fn track(request: Request, next: Next) -> Response {
     let status = format!("{}xx", response.status().as_u16() / 100);
 
     let mut registry = REGISTRY.lock().unwrap_or_else(PoisonError::into_inner);
-    *registry.totals.entry((handler.clone(), method.clone(), status)).or_default() += 1;
+    *registry
+        .totals
+        .entry((handler.clone(), method.clone(), status))
+        .or_default() += 1;
     let histogram = registry.durations.entry((handler, method)).or_default();
     for (count, bound) in histogram.buckets.iter_mut().zip(BUCKETS) {
         if elapsed <= bound {
@@ -58,22 +61,47 @@ pub async fn track(request: Request, next: Next) -> Response {
 pub async fn render() -> impl IntoResponse {
     let registry = REGISTRY.lock().unwrap_or_else(PoisonError::into_inner);
     let mut out = String::new();
-    out.push_str("# HELP http_requests_total Total number of requests by method, status and handler.\n");
+    out.push_str(
+        "# HELP http_requests_total Total number of requests by method, status and handler.\n",
+    );
     out.push_str("# TYPE http_requests_total counter\n");
     for ((handler, method, status), n) in &registry.totals {
-        let _ = writeln!(out, "http_requests_total{{handler=\"{handler}\",method=\"{method}\",status=\"{status}\"}} {n}.0");
+        let _ = writeln!(
+            out,
+            "http_requests_total{{handler=\"{handler}\",method=\"{method}\",status=\"{status}\"}} {n}.0"
+        );
     }
-    out.push_str("# HELP http_request_duration_seconds Latency with only few buckets by handler.\n");
+    out.push_str(
+        "# HELP http_request_duration_seconds Latency with only few buckets by handler.\n",
+    );
     out.push_str("# TYPE http_request_duration_seconds histogram\n");
     for ((handler, method), h) in &registry.durations {
         let labels = format!("handler=\"{handler}\",method=\"{method}\"");
         for (bound, n) in BUCKETS.iter().zip(h.buckets) {
-            let _ = writeln!(out, "http_request_duration_seconds_bucket{{{labels},le=\"{bound:?}\"}} {n}.0");
+            let _ = writeln!(
+                out,
+                "http_request_duration_seconds_bucket{{{labels},le=\"{bound:?}\"}} {n}.0"
+            );
         }
-        let _ = writeln!(out, "http_request_duration_seconds_bucket{{{labels},le=\"+Inf\"}} {}.0", h.count);
-        let _ = writeln!(out, "http_request_duration_seconds_count{{{labels}}} {}.0", h.count);
-        let _ = writeln!(out, "http_request_duration_seconds_sum{{{labels}}} {}", h.sum);
+        let _ = writeln!(
+            out,
+            "http_request_duration_seconds_bucket{{{labels},le=\"+Inf\"}} {}.0",
+            h.count
+        );
+        let _ = writeln!(
+            out,
+            "http_request_duration_seconds_count{{{labels}}} {}.0",
+            h.count
+        );
+        let _ = writeln!(
+            out,
+            "http_request_duration_seconds_sum{{{labels}}} {}",
+            h.sum
+        );
     }
     drop(registry);
-    ([(CONTENT_TYPE, "text/plain; version=0.0.4; charset=utf-8")], out)
+    (
+        [(CONTENT_TYPE, "text/plain; version=0.0.4; charset=utf-8")],
+        out,
+    )
 }

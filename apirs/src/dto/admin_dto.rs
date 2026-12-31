@@ -81,7 +81,9 @@ pub enum AuditResult {
 }
 
 /// `AwareDatetime`: an offset is required.
-fn aware_option<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<DateTime<Utc>>, D::Error> {
+fn aware_option<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<DateTime<Utc>>, D::Error> {
     let raw: Option<String> = Option::deserialize(deserializer)?;
     raw.map(|r| {
         DateTime::parse_from_rfc3339(&r)

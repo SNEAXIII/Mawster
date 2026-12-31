@@ -47,7 +47,9 @@ impl AuditSlot {
     }
 
     fn snapshot(&self) -> (Option<(Uuid, Role)>, bool) {
-        self.0.lock().map_or_else(|_| (None, false), |ctx| (ctx.user, ctx.is_admin))
+        self.0
+            .lock()
+            .map_or_else(|_| (None, false), |ctx| (ctx.user, ctx.is_admin))
     }
 }
 
@@ -100,10 +102,10 @@ pub async fn audited<M: BodyModel>(
     next: Next,
 ) -> Response {
     let method = request.method().as_str().to_owned();
-    let route = request
-        .extensions()
-        .get::<MatchedPath>()
-        .map_or_else(|| request.uri().path().to_owned(), |m| m.as_str().to_owned());
+    let route = request.extensions().get::<MatchedPath>().map_or_else(
+        || request.uri().path().to_owned(),
+        |m| m.as_str().to_owned(),
+    );
     let query = query_dict(request.uri().query().unwrap_or_default());
 
     let slot = AuditSlot::default();
@@ -112,7 +114,12 @@ pub async fn audited<M: BodyModel>(
         .await
         .map_or_else(
             |_| Map::new(),
-            |params| params.iter().map(|(key, value)| (key.to_owned(), Value::String(value.to_owned()))).collect(),
+            |params| {
+                params
+                    .iter()
+                    .map(|(key, value)| (key.to_owned(), Value::String(value.to_owned())))
+                    .collect()
+            },
         );
     parts.extensions.insert(slot.clone());
     let bytes = to_bytes(body, usize::MAX).await.unwrap_or_default();
@@ -202,7 +209,10 @@ fn body_details<M: BodyModel>(data: &[u8]) -> Vec<(String, Value)> {
         return Vec::new();
     }
     let Ok(parsed) = serde_json::from_slice::<Value>(data) else {
-        return vec![("body_raw".into(), Value::String(cut(&String::from_utf8_lossy(data))))];
+        return vec![(
+            "body_raw".into(),
+            Value::String(cut(&String::from_utf8_lossy(data))),
+        )];
     };
     let raw = ("body_raw".to_owned(), Value::String(raw_text(&parsed)));
     let Some(dumped) = M::dump(&parsed) else {

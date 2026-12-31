@@ -26,9 +26,16 @@ pub struct SeasonStatsQuery {
 
 pub use crate::dto::statistic_dto::PlayerSeasonStatsResponse;
 
-pub async fn season_statistics(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, query: &SeasonStatsQuery) -> ApiResult<Vec<PlayerSeasonStatsResponse>> {
+pub async fn season_statistics(
+    pool: &PgPool,
+    user_id: Uuid,
+    alliance_id: Uuid,
+    query: &SeasonStatsQuery,
+) -> ApiResult<Vec<PlayerSeasonStatsResponse>> {
     // ponytail: an outsider gets a 404 here but a 403 "Forbidden" on the two other alliance stats.
-    if !alliance_repository::exists(pool, alliance_id).await? || !is_visitor(pool, user_id, alliance_id).await? {
+    if !alliance_repository::exists(pool, alliance_id).await?
+        || !is_visitor(pool, user_id, alliance_id).await?
+    {
         return Err(not_found(ALLIANCE_NOT_FOUND));
     }
     let Some(season) = resolve_season(pool, query.season_id).await? else {
@@ -47,15 +54,17 @@ async fn guard_can_view(pool: &PgPool, user_id: Uuid, alliance_id: Uuid) -> ApiR
     Ok(())
 }
 
-
-
 pub use crate::dto::statistic_dto::{ChampionUsageQuery, PERSPECTIVE_RE, attacker};
 pub use crate::repositories::statistic_repository::NOT_FOUGHT_KOS;
 
-
 pub use crate::dto::statistic_dto::ChampionUsage;
 
-pub async fn champion_usage(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, query: &ChampionUsageQuery) -> ApiResult<Vec<ChampionUsage>> {
+pub async fn champion_usage(
+    pool: &PgPool,
+    user_id: Uuid,
+    alliance_id: Uuid,
+    query: &ChampionUsageQuery,
+) -> ApiResult<Vec<ChampionUsage>> {
     guard_can_view(pool, user_id, alliance_id).await?;
     let Some(season) = resolve_season(pool, query.season_id).await? else {
         return Ok(vec![]);
@@ -87,23 +96,45 @@ pub struct SeasonWarStatsResponse {
 }
 
 /// Deaths per war and battlegroup; planning errors stay in: it is the real death count.
-pub async fn season_wars(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, season_id: Option<Uuid>) -> ApiResult<Vec<SeasonWarStatsResponse>> {
+pub async fn season_wars(
+    pool: &PgPool,
+    user_id: Uuid,
+    alliance_id: Uuid,
+    season_id: Option<Uuid>,
+) -> ApiResult<Vec<SeasonWarStatsResponse>> {
     guard_can_view(pool, user_id, alliance_id).await?;
     let Some(season) = resolve_season(pool, season_id).await? else {
         return Ok(vec![]);
     };
     let rows = statistic_repository::season_war_deaths(pool, alliance_id, season).await?;
     let mut wars: Vec<SeasonWarStatsResponse> = Vec::new();
-    for statistic_repository::WarDeathsRow { id, opponent_name, win, opponent_deaths, battlegroup: bg, deaths } in rows {
+    for statistic_repository::WarDeathsRow {
+        id,
+        opponent_name,
+        win,
+        opponent_deaths,
+        battlegroup: bg,
+        deaths,
+    } in rows
+    {
         if !wars.iter().any(|w| w.war_id == id) {
             let war_number = wars.len() + 1;
             wars.push(SeasonWarStatsResponse {
-                war_id: id, war_number, opponent_name, win, opponent_deaths, total_deaths: 0, battlegroups: vec![],
+                war_id: id,
+                war_number,
+                opponent_name,
+                win,
+                opponent_deaths,
+                total_deaths: 0,
+                battlegroups: vec![],
             });
         }
         let Some(battlegroup) = bg else { continue };
         if let Some(war) = wars.iter_mut().find(|w| w.war_id == id) {
-            war.battlegroups.push(WarBattlegroupDeaths { battlegroup, deaths });
+            war.battlegroups.push(WarBattlegroupDeaths {
+                battlegroup,
+                deaths,
+            });
             war.total_deaths += i64::from(deaths);
         }
     }

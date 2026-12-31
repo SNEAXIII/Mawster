@@ -31,7 +31,11 @@ fn rounded(value: Option<f64>) -> Option<f64> {
 
 #[allow(clippy::cast_precision_loss)]
 fn ratio(numerator: i64, denominator: i64) -> f64 {
-    if denominator == 0 { 0.0 } else { round_to(numerator as f64 / denominator as f64, 4) }
+    if denominator == 0 {
+        0.0
+    } else {
+        round_to(numerator as f64 / denominator as f64, 4)
+    }
 }
 
 const fn pages(total: i64, size: i64) -> i64 {
@@ -100,12 +104,16 @@ pub struct VisionStatsResponse {
 pub async fn stats(pool: &PgPool, days: i64) -> ApiResult<VisionStatsResponse> {
     let start = window_start(days);
     let imports = vision_stats_repository::imports_by_status(pool, start).await?;
-    let per_status: HashMap<VisionImportStatus, i64> = imports.iter().map(|r| (r.status, r.imports)).collect();
+    let per_status: HashMap<VisionImportStatus, i64> =
+        imports.iter().map(|r| (r.status, r.imports)).collect();
     let imports_total: i64 = per_status.values().sum();
     let screens_total: i64 = imports.iter().map(|r| r.screens).sum();
     let count = |s: VisionImportStatus| per_status.get(&s).copied().unwrap_or(0);
-    let (confirmed, cancelled, failed) =
-        (count(VisionImportStatus::Confirmed), count(VisionImportStatus::Cancelled), count(VisionImportStatus::Failed));
+    let (confirmed, cancelled, failed) = (
+        count(VisionImportStatus::Confirmed),
+        count(VisionImportStatus::Cancelled),
+        count(VisionImportStatus::Failed),
+    );
 
     let jobs = vision_stats_repository::jobs_by_status(pool, start).await?;
 
@@ -116,7 +124,11 @@ pub async fn stats(pool: &PgPool, days: i64) -> ApiResult<VisionStatsResponse> {
     let all_time = vision_stats_repository::import_count(pool).await?;
 
     #[allow(clippy::cast_precision_loss)]
-    let avg_screens = if imports_total == 0 { 0.0 } else { round_to(screens_total as f64 / imports_total as f64, 2) };
+    let avg_screens = if imports_total == 0 {
+        0.0
+    } else {
+        round_to(screens_total as f64 / imports_total as f64, 2)
+    };
     let overview = VisionStatsOverview {
         imports_total,
         imports_confirmed: confirmed,
@@ -126,7 +138,11 @@ pub async fn stats(pool: &PgPool, days: i64) -> ApiResult<VisionStatsResponse> {
         imports_all_time: all_time,
         screens_total,
         jobs_total: jobs.iter().map(|j| j.jobs).sum(),
-        jobs_failed: jobs.iter().filter(|j| j.status == VisionJobStatus::Failed).map(|j| j.jobs).sum(),
+        jobs_failed: jobs
+            .iter()
+            .filter(|j| j.status == VisionJobStatus::Failed)
+            .map(|j| j.jobs)
+            .sum(),
         jobs_with_missing_cells: jobs.iter().map(|j| j.incomplete).sum(),
         missing_cells_total: jobs.iter().map(|j| j.missing).sum(),
         predictions_total: summary.predictions,
@@ -147,14 +163,30 @@ pub async fn stats(pool: &PgPool, days: i64) -> ApiResult<VisionStatsResponse> {
     })
 }
 
-async fn daily(pool: &PgPool, days: i64, start: Option<DateTime<Utc>>) -> sqlx::Result<Vec<VisionStatsDailyPoint>> {
+async fn daily(
+    pool: &PgPool,
+    days: i64,
+    start: Option<DateTime<Utc>>,
+) -> sqlx::Result<Vec<VisionStatsDailyPoint>> {
     let rows = vision_stats_repository::daily(pool, start).await?;
-    let point = |day: NaiveDate, imports: i64, screens: i64, confirmed: i64| VisionStatsDailyPoint { day, imports, screens, confirmed };
+    let point =
+        |day: NaiveDate, imports: i64, screens: i64, confirmed: i64| VisionStatsDailyPoint {
+            day,
+            imports,
+            screens,
+            confirmed,
+        };
     if days <= 0 {
         // All time: no zero-filling, a gap of months between two imports is information.
-        return Ok(rows.into_iter().map(|r| point(r.day, r.imports, r.screens, r.confirmed)).collect());
+        return Ok(rows
+            .into_iter()
+            .map(|r| point(r.day, r.imports, r.screens, r.confirmed))
+            .collect());
     }
-    let by_day: HashMap<NaiveDate, (i64, i64, i64)> = rows.into_iter().map(|r| (r.day, (r.imports, r.screens, r.confirmed))).collect();
+    let by_day: HashMap<NaiveDate, (i64, i64, i64)> = rows
+        .into_iter()
+        .map(|r| (r.day, (r.imports, r.screens, r.confirmed)))
+        .collect();
     let today = Utc::now().date_naive();
     Ok((0..days)
         .rev()
@@ -166,12 +198,19 @@ async fn daily(pool: &PgPool, days: i64, start: Option<DateTime<Utc>>) -> sqlx::
         .collect())
 }
 
-async fn top_errors(pool: &PgPool, start: Option<DateTime<Utc>>) -> sqlx::Result<Vec<VisionJobErrorStat>> {
+async fn top_errors(
+    pool: &PgPool,
+    start: Option<DateTime<Utc>>,
+) -> sqlx::Result<Vec<VisionJobErrorStat>> {
     let rows = vision_stats_repository::top_errors(pool, start).await?;
-    Ok(rows.into_iter().map(|row| VisionJobErrorStat { error: row.error, count: row.count }).collect())
+    Ok(rows
+        .into_iter()
+        .map(|row| VisionJobErrorStat {
+            error: row.error,
+            count: row.count,
+        })
+        .collect())
 }
-
-
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct VisionUserStat {
@@ -200,7 +239,10 @@ pub struct PaginatedVisionUserStats {
     pub pages: i64,
 }
 
-pub async fn user_stats(pool: &PgPool, query: &VisionUsersQuery) -> ApiResult<PaginatedVisionUserStats> {
+pub async fn user_stats(
+    pool: &PgPool,
+    query: &VisionUsersQuery,
+) -> ApiResult<PaginatedVisionUserStats> {
     let start = window_start(query.days);
     let total = vision_stats_repository::importer_count(pool, start).await?;
     let rows = vision_stats_repository::importers(pool, start, query).await?;
@@ -213,7 +255,10 @@ pub async fn user_stats(pool: &PgPool, query: &VisionUsersQuery) -> ApiResult<Pa
         // Resolved apart: joining every account into the aggregate would fan out its sums.
         let accounts = vision_stats_repository::pseudos_of_users(pool, &ids).await?;
         for account in accounts {
-            pseudos.entry(account.user_id).or_default().push(account.game_pseudo);
+            pseudos
+                .entry(account.user_id)
+                .or_default()
+                .push(account.game_pseudo);
         }
         vision_stats_repository::predictions_per_user(pool, &ids, start)
             .await?
@@ -240,7 +285,13 @@ pub async fn user_stats(pool: &PgPool, query: &VisionUsersQuery) -> ApiResult<Pa
             last_import_at: r.last_import_at,
         })
         .collect();
-    Ok(PaginatedVisionUserStats { items, total, page: query.page, size: query.size, pages: pages(total, query.size) })
+    Ok(PaginatedVisionUserStats {
+        items,
+        total,
+        page: query.page,
+        size: query.size,
+        pages: pages(total, query.size),
+    })
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -272,7 +323,10 @@ pub struct PaginatedVisionImports {
     pub pages: i64,
 }
 
-pub async fn recent_imports(pool: &PgPool, query: &ImportsQuery) -> ApiResult<PaginatedVisionImports> {
+pub async fn recent_imports(
+    pool: &PgPool,
+    query: &ImportsQuery,
+) -> ApiResult<PaginatedVisionImports> {
     let start = window_start(query.days);
     let total = vision_stats_repository::import_total(pool, start, query).await?;
     let rows = vision_stats_repository::imports_page(pool, start, query).await?;
@@ -280,21 +334,25 @@ pub async fn recent_imports(pool: &PgPool, query: &ImportsQuery) -> ApiResult<Pa
     let threshold = low_confidence_threshold(pool).await?;
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
     let jobs: HashMap<Uuid, (i64, i64)> = vision_stats_repository::job_rollups(pool, &ids)
-    .await?
-    .into_iter()
-    .map(|j| (j.import_id, (j.failed, j.missing)))
-    .collect();
-    let predictions: HashMap<Uuid, Rollup> = vision_stats_repository::prediction_rollups(pool, &ids, threshold)
-    .await?
-    .into_iter()
-    .map(|p| (p.import_id, p))
-    .collect();
+        .await?
+        .into_iter()
+        .map(|j| (j.import_id, (j.failed, j.missing)))
+        .collect();
+    let predictions: HashMap<Uuid, Rollup> =
+        vision_stats_repository::prediction_rollups(pool, &ids, threshold)
+            .await?
+            .into_iter()
+            .map(|p| (p.import_id, p))
+            .collect();
 
     let items = rows
         .into_iter()
         .map(|r| {
             let (jobs_failed, missing_cells) = jobs.get(&r.id).copied().unwrap_or_default();
-            let (count, lowest, mean, low) = predictions.get(&r.id).map_or((0, None, None, 0), |p| (p.predictions, p.lowest, p.mean, p.low));
+            let (count, lowest, mean, low) =
+                predictions.get(&r.id).map_or((0, None, None, 0), |p| {
+                    (p.predictions, p.lowest, p.mean, p.low)
+                });
             VisionImportRow {
                 game_account_id: r.game_account_id,
                 game_pseudo: r.game_pseudo,
@@ -315,5 +373,11 @@ pub async fn recent_imports(pool: &PgPool, query: &ImportsQuery) -> ApiResult<Pa
             }
         })
         .collect();
-    Ok(PaginatedVisionImports { items, total, page: query.page, size: query.size, pages: pages(total, query.size) })
+    Ok(PaginatedVisionImports {
+        items,
+        total,
+        page: query.page,
+        size: query.size,
+        pages: pages(total, query.size),
+    })
 }

@@ -48,16 +48,21 @@ pub async fn sync_progress(conn: &mut PgConnection, import_id: Uuid) -> sqlx::Re
     .await
 }
 
-pub async fn set_job(conn: &mut PgConnection, id: Uuid, status: VisionJobStatus, error: Option<&str>) -> sqlx::Result<()> {
+pub async fn set_job(
+    conn: &mut PgConnection,
+    id: Uuid,
+    status: VisionJobStatus,
+    error: Option<&str>,
+) -> sqlx::Result<()> {
     sqlx::query!(
         "UPDATE vision_job SET status = $2, error = $3 WHERE id = $1",
         id,
         status,
         error
     )
-        .execute(conn)
-        .await
-        .map(|_| ())
+    .execute(conn)
+    .await
+    .map(|_| ())
 }
 
 /// `object_key`: where the job's screenshot lives, derived from `id`.
@@ -80,7 +85,14 @@ pub async fn insert_job(
     )
     .execute(conn)
     .await?;
-    Ok(Job { id, import_id, status, object_key, filename: filename.map(str::to_owned), error: None })
+    Ok(Job {
+        id,
+        import_id,
+        status,
+        object_key,
+        filename: filename.map(str::to_owned),
+        error: None,
+    })
 }
 
 pub async fn insert_import(
@@ -105,7 +117,11 @@ pub async fn insert_import(
 }
 
 /// Screenshots queued by the user since `since`, over every account, whatever their status.
-pub async fn screens_since(executor: impl PgExecutor<'_>, user_id: Uuid, since: DateTime<Utc>) -> sqlx::Result<i64> {
+pub async fn screens_since(
+    executor: impl PgExecutor<'_>,
+    user_id: Uuid,
+    since: DateTime<Utc>,
+) -> sqlx::Result<i64> {
     sqlx::query_scalar!(
         r#"SELECT count(j.id) AS "value!" FROM vision_job j JOIN vision_import i ON i.id = j.import_id JOIN game_account g ON g.id = i.game_account_id WHERE g.user_id = $1 AND i.created_at > $2"#,
         user_id,
@@ -134,16 +150,25 @@ pub async fn open_import(
     .await
 }
 
-pub async fn set_import_status(executor: impl PgExecutor<'_>, id: Uuid, status: VisionImportStatus) -> sqlx::Result<()> {
+pub async fn set_import_status(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    status: VisionImportStatus,
+) -> sqlx::Result<()> {
     sqlx::query!(
         "UPDATE vision_import SET status = $2 WHERE id = $1",
         id,
         status
-    ).execute(executor).await?;
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
-pub async fn jobs_by_creation(executor: impl PgExecutor<'_>, import_id: Uuid) -> sqlx::Result<Vec<Job>> {
+pub async fn jobs_by_creation(
+    executor: impl PgExecutor<'_>,
+    import_id: Uuid,
+) -> sqlx::Result<Vec<Job>> {
     sqlx::query_as!(
         Job,
         r#"SELECT id, import_id, status, object_key, filename, error FROM vision_job WHERE import_id = $1 ORDER BY created_at, ctid"#,
@@ -154,7 +179,10 @@ pub async fn jobs_by_creation(executor: impl PgExecutor<'_>, import_id: Uuid) ->
 }
 
 /// Heap order, as Python's relationship loads them.
-pub async fn jobs_by_storage(executor: impl PgExecutor<'_>, import_id: Uuid) -> sqlx::Result<Vec<Job>> {
+pub async fn jobs_by_storage(
+    executor: impl PgExecutor<'_>,
+    import_id: Uuid,
+) -> sqlx::Result<Vec<Job>> {
     sqlx::query_as!(
         Job,
         r#"SELECT id, import_id, status, object_key, filename, error FROM vision_job WHERE import_id = $1 ORDER BY ctid"#,
@@ -186,7 +214,10 @@ pub async fn job_keys(executor: impl PgExecutor<'_>, import_id: Uuid) -> sqlx::R
     .await
 }
 
-pub async fn predictions_of_jobs(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<PredictionRow>> {
+pub async fn predictions_of_jobs(
+    executor: impl PgExecutor<'_>,
+    ids: &[Uuid],
+) -> sqlx::Result<Vec<PredictionRow>> {
     sqlx::query_as!(
         PredictionRow,
         r#"SELECT p.id, p.job_id, p.champion_name, p.champion_class, p.stars, p.rank, p.signature, p.ascension, p.confidence, p.preview_left, p.preview_right, p.preview_top, p.preview_bottom FROM vision_prediction p WHERE p.job_id = ANY($1)"#,
@@ -196,7 +227,10 @@ pub async fn predictions_of_jobs(executor: impl PgExecutor<'_>, ids: &[Uuid]) ->
     .await
 }
 
-pub async fn predictions_of_import(executor: impl PgExecutor<'_>, import_id: Uuid) -> sqlx::Result<Vec<PredictionRow>> {
+pub async fn predictions_of_import(
+    executor: impl PgExecutor<'_>,
+    import_id: Uuid,
+) -> sqlx::Result<Vec<PredictionRow>> {
     sqlx::query_as!(
         PredictionRow,
         r#"SELECT p.id, p.job_id, p.champion_name, p.champion_class, p.stars, p.rank, p.signature, p.ascension, p.confidence, p.preview_left, p.preview_right, p.preview_top, p.preview_bottom FROM vision_prediction p JOIN vision_job j ON j.id = p.job_id WHERE j.import_id = $1"#,
@@ -214,7 +248,7 @@ pub async fn insert_correction(
     predicted: Option<String>,
     confirmed: String,
 ) -> sqlx::Result<()> {
-            sqlx::query!(
+    sqlx::query!(
                 "INSERT INTO vision_correction (id, created_at, import_id, prediction_id, field, predicted, corrected) \
                  VALUES ($1, $2, $3, $4, $5, $6, $7)",
                 Uuid::now_v7(),
@@ -230,7 +264,10 @@ pub async fn insert_correction(
     Ok(())
 }
 
-pub async fn predictions(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<PredictionRow>> {
+pub async fn predictions(
+    executor: impl PgExecutor<'_>,
+    ids: &[Uuid],
+) -> sqlx::Result<Vec<PredictionRow>> {
     sqlx::query_as!(
         PredictionRow,
         r#"SELECT p.id, p.job_id, p.champion_name, p.champion_class, p.stars, p.rank, p.signature, p.ascension, p.confidence, p.preview_left, p.preview_right, p.preview_top, p.preview_bottom FROM vision_prediction p WHERE p.id = ANY($1)"#,
@@ -240,13 +277,17 @@ pub async fn predictions(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::R
         .await
 }
 
-pub async fn confirm(executor: impl PgExecutor<'_>, import_id: Uuid, share_dataset: bool) -> sqlx::Result<()> {
+pub async fn confirm(
+    executor: impl PgExecutor<'_>,
+    import_id: Uuid,
+    share_dataset: bool,
+) -> sqlx::Result<()> {
     sqlx::query!(
         "UPDATE vision_import SET status = 'CONFIRMED', share_dataset = $2 WHERE id = $1",
         import_id,
         share_dataset
     )
-        .execute(executor)
-        .await?;
+    .execute(executor)
+    .await?;
     Ok(())
 }

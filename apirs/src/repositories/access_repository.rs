@@ -4,7 +4,10 @@ use sqlx::PgExecutor;
 use uuid::Uuid;
 
 /// Alliances the user takes part in: as a member through any live account, or as a visitor.
-pub async fn viewer_alliance_ids(executor: impl PgExecutor<'_>, user_id: Uuid) -> sqlx::Result<Vec<Uuid>> {
+pub async fn viewer_alliance_ids(
+    executor: impl PgExecutor<'_>,
+    user_id: Uuid,
+) -> sqlx::Result<Vec<Uuid>> {
     sqlx::query_scalar!(
         "SELECT alliance_id AS \"alliance_id!\" FROM game_account \
          WHERE user_id = $1 AND deleted_at IS NULL AND alliance_id IS NOT NULL \
@@ -19,7 +22,11 @@ pub async fn viewer_alliance_ids(executor: impl PgExecutor<'_>, user_id: Uuid) -
 }
 
 /// True if the account visits one of these alliances.
-pub async fn visits_any(executor: impl PgExecutor<'_>, game_account_id: Uuid, alliance_ids: &[Uuid]) -> sqlx::Result<bool> {
+pub async fn visits_any(
+    executor: impl PgExecutor<'_>,
+    game_account_id: Uuid,
+    alliance_ids: &[Uuid],
+) -> sqlx::Result<bool> {
     sqlx::query_scalar!(
         r#"SELECT EXISTS(SELECT 1 FROM alliance_visitor WHERE game_account_id = $1 AND alliance_id = ANY($2)) AS "value!""#,
         game_account_id,
@@ -54,7 +61,11 @@ pub async fn rank_account(
 }
 
 /// Any game account of the user in the alliance, deleted ones included.
-pub async fn is_member(executor: impl PgExecutor<'_>, user_id: Uuid, alliance_id: Uuid) -> sqlx::Result<bool> {
+pub async fn is_member(
+    executor: impl PgExecutor<'_>,
+    user_id: Uuid,
+    alliance_id: Uuid,
+) -> sqlx::Result<bool> {
     sqlx::query_scalar!(
         r#"SELECT EXISTS(SELECT 1 FROM game_account WHERE user_id = $1 AND alliance_id = $2) AS "value!""#,
         user_id,
@@ -65,7 +76,11 @@ pub async fn is_member(executor: impl PgExecutor<'_>, user_id: Uuid, alliance_id
 }
 
 /// The user's live account visiting the alliance.
-pub async fn visitor_account(executor: impl PgExecutor<'_>, alliance_id: Uuid, user_id: Uuid) -> sqlx::Result<Option<Uuid>> {
+pub async fn visitor_account(
+    executor: impl PgExecutor<'_>,
+    alliance_id: Uuid,
+    user_id: Uuid,
+) -> sqlx::Result<Option<Uuid>> {
     sqlx::query_scalar!(
         "SELECT g.id FROM game_account g JOIN alliance_visitor v ON v.game_account_id = g.id \
          WHERE v.alliance_id = $1 AND g.user_id = $2 AND g.deleted_at IS NULL \

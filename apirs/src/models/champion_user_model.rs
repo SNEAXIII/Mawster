@@ -22,4 +22,3 @@ impl ChampionUser {
         rarity(self.stars, self.rank)
     }
 }
-

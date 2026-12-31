@@ -9,7 +9,6 @@ use crate::dto::vision_stats_dto::{ImportsQuery, UserSortField, VisionUsersQuery
 use crate::enums::game::{VisionImportStatus, VisionJobStatus};
 use crate::enums::role::Role;
 
-
 type Since = Option<DateTime<Utc>>;
 
 /// The aggregate column a user sort reads.
@@ -25,13 +24,21 @@ const fn user_sort_column(field: UserSortField) -> &'static str {
 }
 
 pub async fn prediction_count(executor: impl PgExecutor<'_>) -> sqlx::Result<i64> {
-    sqlx::query_scalar!(r#"SELECT count(id) AS "value!" FROM vision_prediction"#).fetch_one(executor).await
-}
-
-pub async fn nth_lowest_confidence(executor: impl PgExecutor<'_>, offset: i64) -> sqlx::Result<f64> {
-    sqlx::query_scalar!("SELECT confidence FROM vision_prediction ORDER BY confidence OFFSET $1 LIMIT 1", offset)
+    sqlx::query_scalar!(r#"SELECT count(id) AS "value!" FROM vision_prediction"#)
         .fetch_one(executor)
         .await
+}
+
+pub async fn nth_lowest_confidence(
+    executor: impl PgExecutor<'_>,
+    offset: i64,
+) -> sqlx::Result<f64> {
+    sqlx::query_scalar!(
+        "SELECT confidence FROM vision_prediction ORDER BY confidence OFFSET $1 LIMIT 1",
+        offset
+    )
+    .fetch_one(executor)
+    .await
 }
 
 pub struct ImportStatusCount {
@@ -40,7 +47,10 @@ pub struct ImportStatusCount {
     pub screens: i64,
 }
 
-pub async fn imports_by_status(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Vec<ImportStatusCount>> {
+pub async fn imports_by_status(
+    executor: impl PgExecutor<'_>,
+    start: Since,
+) -> sqlx::Result<Vec<ImportStatusCount>> {
     sqlx::query_as!(
         ImportStatusCount,
         r#"SELECT status, count(id) AS "imports!", coalesce(sum(screens_total), 0)::bigint AS "screens!" FROM vision_import WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY status"#,
@@ -57,7 +67,10 @@ pub struct JobStatusCount {
     pub missing: i64,
 }
 
-pub async fn jobs_by_status(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Vec<JobStatusCount>> {
+pub async fn jobs_by_status(
+    executor: impl PgExecutor<'_>,
+    start: Since,
+) -> sqlx::Result<Vec<JobStatusCount>> {
     sqlx::query_as!(
         JobStatusCount,
         r#"SELECT status, count(id) AS "jobs!", coalesce(sum(CASE WHEN missing_cells > 0 THEN 1 ELSE 0 END), 0)::bigint AS "incomplete!", coalesce(sum(missing_cells), 0)::bigint AS "missing!" FROM vision_job WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY status"#,
@@ -74,7 +87,11 @@ pub struct PredictionSummary {
     pub low: i64,
 }
 
-pub async fn prediction_summary(executor: impl PgExecutor<'_>, start: Since, threshold: Option<f64>) -> sqlx::Result<PredictionSummary> {
+pub async fn prediction_summary(
+    executor: impl PgExecutor<'_>,
+    start: Since,
+    threshold: Option<f64>,
+) -> sqlx::Result<PredictionSummary> {
     sqlx::query_as!(
         PredictionSummary,
         r#"SELECT count(p.id) AS "predictions!", avg(p.confidence) AS mean, min(p.confidence) AS lowest, coalesce(sum(CASE WHEN p.confidence <= $2 THEN 1 ELSE 0 END), 0)::bigint AS "low!" FROM vision_prediction p JOIN vision_job j ON j.id = p.job_id WHERE ($1::timestamptz IS NULL OR j.created_at >= $1)"#,
@@ -85,7 +102,10 @@ pub async fn prediction_summary(executor: impl PgExecutor<'_>, start: Since, thr
     .await
 }
 
-pub async fn avg_import_min_confidence(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Option<f64>> {
+pub async fn avg_import_min_confidence(
+    executor: impl PgExecutor<'_>,
+    start: Since,
+) -> sqlx::Result<Option<f64>> {
     sqlx::query_scalar!(
         "SELECT avg(lowest) FROM (SELECT min(p.confidence) AS lowest FROM vision_prediction p \
          JOIN vision_job j ON j.id = p.job_id WHERE ($1::timestamptz IS NULL OR j.created_at >= $1) GROUP BY j.import_id) s",
@@ -100,7 +120,10 @@ pub struct ImporterCounts {
     pub accounts: i64,
 }
 
-pub async fn distinct_importers(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<ImporterCounts> {
+pub async fn distinct_importers(
+    executor: impl PgExecutor<'_>,
+    start: Since,
+) -> sqlx::Result<ImporterCounts> {
     sqlx::query_as!(
         ImporterCounts,
         r#"SELECT count(DISTINCT g.user_id) AS "users!", count(DISTINCT i.game_account_id) AS "accounts!" FROM vision_import i JOIN game_account g ON g.id = i.game_account_id WHERE ($1::timestamptz IS NULL OR i.created_at >= $1)"#,
@@ -111,7 +134,9 @@ pub async fn distinct_importers(executor: impl PgExecutor<'_>, start: Since) -> 
 }
 
 pub async fn import_count(executor: impl PgExecutor<'_>) -> sqlx::Result<i64> {
-    sqlx::query_scalar!(r#"SELECT count(id) AS "value!" FROM vision_import"#).fetch_one(executor).await
+    sqlx::query_scalar!(r#"SELECT count(id) AS "value!" FROM vision_import"#)
+        .fetch_one(executor)
+        .await
 }
 
 pub struct DailyImports {
@@ -137,7 +162,10 @@ pub struct JobError {
 }
 
 /// The five most frequent.
-pub async fn top_errors(executor: impl PgExecutor<'_>, start: Since) -> sqlx::Result<Vec<JobError>> {
+pub async fn top_errors(
+    executor: impl PgExecutor<'_>,
+    start: Since,
+) -> sqlx::Result<Vec<JobError>> {
     sqlx::query_as!(
         JobError,
         r#"SELECT error AS "error!", count(id) AS "count!" FROM vision_job WHERE status = 'FAILED' AND error IS NOT NULL AND ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY error ORDER BY count(id) DESC LIMIT 5"#,
@@ -179,8 +207,16 @@ pub async fn importer_count(executor: impl PgExecutor<'_>, start: Since) -> sqlx
         .await
 }
 
-pub async fn importers(executor: impl PgExecutor<'_>, start: Since, query: &VisionUsersQuery) -> sqlx::Result<Vec<UserRow>> {
-    let direction = if matches!(query.sort_order, SortOrder::Asc) { "ASC" } else { "DESC" };
+pub async fn importers(
+    executor: impl PgExecutor<'_>,
+    start: Since,
+    query: &VisionUsersQuery,
+) -> sqlx::Result<Vec<UserRow>> {
+    let direction = if matches!(query.sort_order, SortOrder::Asc) {
+        "ASC"
+    } else {
+        "DESC"
+    };
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{USER_AGGREGATES} ORDER BY {} {direction}, u.login OFFSET $2 LIMIT $3",
         user_sort_column(query.sort_by)
@@ -197,7 +233,10 @@ pub struct UserPseudo {
     pub game_pseudo: String,
 }
 
-pub async fn pseudos_of_users(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<UserPseudo>> {
+pub async fn pseudos_of_users(
+    executor: impl PgExecutor<'_>,
+    ids: &[Uuid],
+) -> sqlx::Result<Vec<UserPseudo>> {
     sqlx::query_as!(
         UserPseudo,
         r#"SELECT user_id, game_pseudo FROM game_account WHERE user_id = ANY($1) ORDER BY game_pseudo"#,
@@ -212,7 +251,11 @@ pub struct UserPredictions {
     pub predictions: i64,
 }
 
-pub async fn predictions_per_user(executor: impl PgExecutor<'_>, ids: &[Uuid], start: Since) -> sqlx::Result<Vec<UserPredictions>> {
+pub async fn predictions_per_user(
+    executor: impl PgExecutor<'_>,
+    ids: &[Uuid],
+    start: Since,
+) -> sqlx::Result<Vec<UserPredictions>> {
     sqlx::query_as!(
         UserPredictions,
         r#"SELECT g.user_id, count(p.id) AS "predictions!" FROM vision_prediction p JOIN vision_job j ON j.id = p.job_id JOIN vision_import i ON i.id = j.import_id JOIN game_account g ON g.id = i.game_account_id WHERE g.user_id = ANY($1) AND ($2::timestamptz IS NULL OR i.created_at >= $2) GROUP BY g.user_id"#,
@@ -237,7 +280,11 @@ pub struct ImportStatsRow {
     pub share_dataset: bool,
 }
 
-pub async fn import_total(executor: impl PgExecutor<'_>, start: Since, query: &ImportsQuery) -> sqlx::Result<i64> {
+pub async fn import_total(
+    executor: impl PgExecutor<'_>,
+    start: Since,
+    query: &ImportsQuery,
+) -> sqlx::Result<i64> {
     sqlx::query_scalar!(
         r#"SELECT count(*) AS "value!" FROM vision_import i JOIN game_account g ON g.id = i.game_account_id JOIN "user" u ON u.id = g.user_id WHERE ($1::timestamptz IS NULL OR i.created_at >= $1) AND ($2::visionimportstatus IS NULL OR i.status = $2) AND ($3::uuid IS NULL OR g.user_id = $3)"#,
         start,
@@ -248,7 +295,11 @@ pub async fn import_total(executor: impl PgExecutor<'_>, start: Since, query: &I
         .await
 }
 
-pub async fn imports_page(executor: impl PgExecutor<'_>, start: Since, query: &ImportsQuery) -> sqlx::Result<Vec<ImportStatsRow>> {
+pub async fn imports_page(
+    executor: impl PgExecutor<'_>,
+    start: Since,
+    query: &ImportsQuery,
+) -> sqlx::Result<Vec<ImportStatsRow>> {
     sqlx::query_as!(
         ImportStatsRow,
         r#"SELECT i.id, i.created_at, i.status, u.id AS user_id, u.login, g.id AS game_account_id, g.game_pseudo, i.screens_total, i.screens_done, i.share_dataset FROM vision_import i JOIN game_account g ON g.id = i.game_account_id JOIN "user" u ON u.id = g.user_id WHERE ($1::timestamptz IS NULL OR i.created_at >= $1) AND ($2::visionimportstatus IS NULL OR i.status = $2) AND ($3::uuid IS NULL OR g.user_id = $3) ORDER BY i.created_at DESC OFFSET $4 LIMIT $5"#,
@@ -268,7 +319,10 @@ pub struct JobRollup {
     pub missing: i64,
 }
 
-pub async fn job_rollups(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<JobRollup>> {
+pub async fn job_rollups(
+    executor: impl PgExecutor<'_>,
+    ids: &[Uuid],
+) -> sqlx::Result<Vec<JobRollup>> {
     sqlx::query_as!(
         JobRollup,
         r#"SELECT import_id, coalesce(sum(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END), 0)::bigint AS "failed!", coalesce(sum(missing_cells), 0)::bigint AS "missing!" FROM vision_job WHERE import_id = ANY($1) GROUP BY import_id"#,
@@ -286,7 +340,11 @@ pub struct Rollup {
     pub low: i64,
 }
 
-pub async fn prediction_rollups(executor: impl PgExecutor<'_>, ids: &[Uuid], threshold: Option<f64>) -> sqlx::Result<Vec<Rollup>> {
+pub async fn prediction_rollups(
+    executor: impl PgExecutor<'_>,
+    ids: &[Uuid],
+    threshold: Option<f64>,
+) -> sqlx::Result<Vec<Rollup>> {
     sqlx::query_as!(
         Rollup,
         r#"SELECT j.import_id, count(p.id) AS "predictions!", min(p.confidence) AS lowest, avg(p.confidence) AS mean,

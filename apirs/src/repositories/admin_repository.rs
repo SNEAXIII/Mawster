@@ -5,7 +5,10 @@ use serde_json::Value;
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
-use crate::dto::admin_dto::{AllianceSnapshotStatResponse, AuditQuery, AuditResult, PurgeScope, UserAdminViewSingleUser, UsersQuery};
+use crate::dto::admin_dto::{
+    AllianceSnapshotStatResponse, AuditQuery, AuditResult, PurgeScope, UserAdminViewSingleUser,
+    UsersQuery,
+};
 use crate::enums::game::LoginEventKind;
 use crate::enums::role::Role;
 
@@ -27,7 +30,10 @@ pub async fn count_users(executor: impl PgExecutor<'_>, query: &UsersQuery) -> s
     .await
 }
 
-pub async fn users_page(executor: impl PgExecutor<'_>, query: &UsersQuery) -> sqlx::Result<Vec<UserAdminViewSingleUser>> {
+pub async fn users_page(
+    executor: impl PgExecutor<'_>,
+    query: &UsersQuery,
+) -> sqlx::Result<Vec<UserAdminViewSingleUser>> {
     // ponytail: no ORDER BY in Python: pages are in heap order, unstable across updates.
     sqlx::query_as!(
         UserAdminViewSingleUser,
@@ -56,39 +62,57 @@ pub async fn target(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Opt
         "SELECT role, disabled_at, deleted_at FROM \"user\" WHERE id = $1",
         id
     )
-        .fetch_optional(executor)
-        .await
+    .fetch_optional(executor)
+    .await
 }
 
 pub async fn disable(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("UPDATE \"user\" SET disabled_at = now() WHERE id = $1", id).execute(executor).await?;
+    sqlx::query!("UPDATE \"user\" SET disabled_at = now() WHERE id = $1", id)
+        .execute(executor)
+        .await?;
     Ok(())
 }
 
 pub async fn enable(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("UPDATE \"user\" SET disabled_at = NULL WHERE id = $1", id).execute(executor).await?;
+    sqlx::query!("UPDATE \"user\" SET disabled_at = NULL WHERE id = $1", id)
+        .execute(executor)
+        .await?;
     Ok(())
 }
 
 pub async fn soft_delete(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("UPDATE \"user\" SET deleted_at = now() WHERE id = $1", id).execute(executor).await?;
+    sqlx::query!("UPDATE \"user\" SET deleted_at = now() WHERE id = $1", id)
+        .execute(executor)
+        .await?;
     Ok(())
 }
 
 /// Admin, and enabled again.
 pub async fn make_admin(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("UPDATE \"user\" SET role = 'ADMIN', disabled_at = NULL WHERE id = $1", id).execute(executor).await?;
+    sqlx::query!(
+        "UPDATE \"user\" SET role = 'ADMIN', disabled_at = NULL WHERE id = $1",
+        id
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
 pub async fn make_user(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("UPDATE \"user\" SET role = 'USER' WHERE id = $1", id).execute(executor).await?;
+    sqlx::query!("UPDATE \"user\" SET role = 'USER' WHERE id = $1", id)
+        .execute(executor)
+        .await?;
     Ok(())
 }
 
 /// `None`: no such user; `Some(None)`: a live one.
-pub async fn deleted_at(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Option<Option<DateTime<Utc>>>> {
-    sqlx::query_scalar!("SELECT deleted_at FROM \"user\" WHERE id = $1", id).fetch_optional(executor).await
+pub async fn deleted_at(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+) -> sqlx::Result<Option<Option<DateTime<Utc>>>> {
+    sqlx::query_scalar!("SELECT deleted_at FROM \"user\" WHERE id = $1", id)
+        .fetch_optional(executor)
+        .await
 }
 
 pub struct EndedWar {
@@ -98,10 +122,16 @@ pub struct EndedWar {
 
 pub async fn ended_wars(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<EndedWar>> {
     sqlx::query_as!(
-        EndedWar,"SELECT id, snapshotted_at FROM war WHERE status = 'ENDED' ORDER BY ctid").fetch_all(executor).await
+        EndedWar,
+        "SELECT id, snapshotted_at FROM war WHERE status = 'ENDED' ORDER BY ctid"
+    )
+    .fetch_all(executor)
+    .await
 }
 
-pub async fn snapshot_stats(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<AllianceSnapshotStatResponse>> {
+pub async fn snapshot_stats(
+    executor: impl PgExecutor<'_>,
+) -> sqlx::Result<Vec<AllianceSnapshotStatResponse>> {
     sqlx::query_as!(
         AllianceSnapshotStatResponse,
         "SELECT a.id AS alliance_id, a.name AS alliance_name, a.created_at, count(w.snapshotted_at) AS \"war_count!\", \
@@ -114,7 +144,10 @@ pub async fn snapshot_stats(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<A
 
 /// Postgres' IANA database decides which zones exist.
 pub async fn zone_is_known(executor: impl PgExecutor<'_>, tz: &str) -> bool {
-    sqlx::query_scalar!("SELECT now() AT TIME ZONE $1", tz).fetch_one(executor).await.is_ok()
+    sqlx::query_scalar!("SELECT now() AT TIME ZONE $1", tz)
+        .fetch_one(executor)
+        .await
+        .is_ok()
 }
 
 pub struct LoginEvent {
@@ -123,7 +156,12 @@ pub struct LoginEvent {
     pub kind: LoginEventKind,
 }
 
-pub async fn login_events(executor: impl PgExecutor<'_>, tz: &str, start: Option<DateTime<Utc>>, kind: Option<LoginEventKind>) -> sqlx::Result<Vec<LoginEvent>> {
+pub async fn login_events(
+    executor: impl PgExecutor<'_>,
+    tz: &str,
+    start: Option<DateTime<Utc>>,
+    kind: Option<LoginEventKind>,
+) -> sqlx::Result<Vec<LoginEvent>> {
     sqlx::query_as!(
         LoginEvent,
         r#"SELECT user_id, date_connexion AT TIME ZONE $1 AS "local!", kind AS "kind: LoginEventKind" FROM login_log
@@ -136,16 +174,24 @@ pub async fn login_events(executor: impl PgExecutor<'_>, tz: &str, start: Option
     .await
 }
 
-pub async fn local_time(executor: impl PgExecutor<'_>, at: DateTime<Utc>, tz: &str) -> sqlx::Result<NaiveDateTime> {
+pub async fn local_time(
+    executor: impl PgExecutor<'_>,
+    at: DateTime<Utc>,
+    tz: &str,
+) -> sqlx::Result<NaiveDateTime> {
     sqlx::query_scalar!(
         r#"SELECT $1::timestamptz AT TIME ZONE $2 AS "local!""#,
         at,
         tz
-    ).fetch_one(executor).await
+    )
+    .fetch_one(executor)
+    .await
 }
 
 pub async fn local_now(executor: impl PgExecutor<'_>, tz: &str) -> sqlx::Result<NaiveDateTime> {
-    sqlx::query_scalar!(r#"SELECT now() AT TIME ZONE $1 AS "local!""#, tz).fetch_one(executor).await
+    sqlx::query_scalar!(r#"SELECT now() AT TIME ZONE $1 AS "local!""#, tz)
+        .fetch_one(executor)
+        .await
 }
 
 const fn result_label(result: AuditResult) -> &'static str {
@@ -157,7 +203,11 @@ const fn result_label(result: AuditResult) -> &'static str {
 }
 
 /// `routes`: the audited routes a router filter expands to, `None` for every route.
-pub async fn count_audit(executor: impl PgExecutor<'_>, routes: Option<&[String]>, query: &AuditQuery) -> sqlx::Result<i64> {
+pub async fn count_audit(
+    executor: impl PgExecutor<'_>,
+    routes: Option<&[String]>,
+    query: &AuditQuery,
+) -> sqlx::Result<i64> {
     sqlx::query_scalar!(
         r#"SELECT count(*) AS "value!" FROM admin_audit_entry e WHERE ($1::text[] IS NULL OR e.route = ANY($1)) AND ($2::text IS NULL OR e.method = $2) AND CASE $3::text WHEN 'success' THEN e.status_code < 400 WHEN 'refused' THEN e.status_code IN (401, 403) WHEN 'error' THEN e.status_code >= 400 AND e.status_code NOT IN (401, 403) ELSE true END AND ($4::uuid IS NULL OR e.user_id = $4) AND ($5::timestamptz IS NULL OR e.created_at >= $5) AND ($6::timestamptz IS NULL OR e.created_at <= $6)"#,
         routes,
@@ -183,7 +233,11 @@ pub struct AuditRow {
     pub details: Option<Value>,
 }
 
-pub async fn audit_page(executor: impl PgExecutor<'_>, routes: Option<&[String]>, query: &AuditQuery) -> sqlx::Result<Vec<AuditRow>> {
+pub async fn audit_page(
+    executor: impl PgExecutor<'_>,
+    routes: Option<&[String]>,
+    query: &AuditQuery,
+) -> sqlx::Result<Vec<AuditRow>> {
     sqlx::query_as!(
         AuditRow,
         r#"SELECT e.id, e.created_at, e.user_id, u.login AS "user_login?", e.role AS "role: Role", e.method, e.route, e.status_code, e.details::jsonb AS details FROM admin_audit_entry e LEFT JOIN "user" u ON u.id = e.user_id WHERE ($1::text[] IS NULL OR e.route = ANY($1)) AND ($2::text IS NULL OR e.method = $2) AND CASE $3::text WHEN 'success' THEN e.status_code < 400 WHEN 'refused' THEN e.status_code IN (401, 403) WHEN 'error' THEN e.status_code >= 400 AND e.status_code NOT IN (401, 403) ELSE true END AND ($4::uuid IS NULL OR e.user_id = $4) AND ($5::timestamptz IS NULL OR e.created_at >= $5) AND ($6::timestamptz IS NULL OR e.created_at <= $6) ORDER BY e.created_at DESC, e.id DESC OFFSET $7 LIMIT $8"#,
@@ -215,7 +269,11 @@ pub async fn audited_accounts(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec
 }
 
 /// Delete one caller scope's entries older than `before`; how many went.
-pub async fn purge(executor: impl PgExecutor<'_>, before: DateTime<Utc>, scope: PurgeScope) -> sqlx::Result<u64> {
+pub async fn purge(
+    executor: impl PgExecutor<'_>,
+    before: DateTime<Utc>,
+    scope: PurgeScope,
+) -> sqlx::Result<u64> {
     let result = match scope {
         PurgeScope::Anonymous => {
             sqlx::query!("DELETE FROM admin_audit_entry WHERE created_at < $1 AND role IS NULL", before).execute(executor).await?

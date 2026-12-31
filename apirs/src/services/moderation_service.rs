@@ -19,11 +19,15 @@ fn sanitized<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Er
     sanitize_text(&raw).map_err(|_| serde::de::Error::custom("text is nested too deeply"))
 }
 
-fn sanitized_optional<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+fn sanitized_optional<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
     let raw: Option<String> = Option::deserialize(deserializer)?;
-    raw.map(|r| sanitize_text(&r).map_err(|_| serde::de::Error::custom("text is nested too deeply")))
-        .transpose()
-        .map(|v| v.filter(|s| !s.is_empty()))
+    raw.map(|r| {
+        sanitize_text(&r).map_err(|_| serde::de::Error::custom("text is nested too deeply"))
+    })
+    .transpose()
+    .map(|v| v.filter(|s| !s.is_empty()))
 }
 
 #[derive(Debug, Deserialize, Serialize, Validate, utoipa::ToSchema)]
@@ -67,8 +71,6 @@ pub struct WarnCreateRequest {
     pub reason: String,
 }
 
-
-
 #[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct MutesQuery {
     #[serde(default = "yes", deserialize_with = "py_bool::required")]
@@ -84,13 +86,15 @@ pub struct WarnsQuery {
     pub user_id: Option<Uuid>,
 }
 
-
-
-pub use crate::dto::moderation_dto::{MuteResponse, NoteReportResponse, ReportsQuery, WarnResponse};
-
+pub use crate::dto::moderation_dto::{
+    MuteResponse, NoteReportResponse, ReportsQuery, WarnResponse,
+};
 
 async fn guard_can_edit_note(pool: &PgPool, war: &War, user_id: Uuid) -> ApiResult<()> {
-    if moderation_repository::active_mute(pool, user_id).await?.is_some() {
+    if moderation_repository::active_mute(pool, user_id)
+        .await?
+        .is_some()
+    {
         return Err(forbidden("You are muted and cannot edit notes"));
     }
     if war.status == WarStatus::Ended {
@@ -98,7 +102,6 @@ async fn guard_can_edit_note(pool: &PgPool, war: &War, user_id: Uuid) -> ApiResu
     }
     Ok(())
 }
-
 
 /// The node's note is written over in place; every write appends a revision.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -112,7 +115,15 @@ pub struct WarFightNoteResponse {
     pub updated_at: DateTime<Utc>,
 }
 
-pub async fn upsert_note(pool: &PgPool, war: &War, bg: i32, node: i32, content: &str, account: Uuid, user_id: Uuid) -> ApiResult<WarFightNoteResponse> {
+pub async fn upsert_note(
+    pool: &PgPool,
+    war: &War,
+    bg: i32,
+    node: i32,
+    content: &str,
+    account: Uuid,
+    user_id: Uuid,
+) -> ApiResult<WarFightNoteResponse> {
     guard_can_edit_note(pool, war, user_id).await?;
     let placement = moderation_repository::placement_id(pool, war.id, bg, node).await?;
     let placement = placement.ok_or_else(|| not_found("No defender placement on this node"))?;
@@ -126,7 +137,16 @@ pub async fn upsert_note(pool: &PgPool, war: &War, bg: i32, node: i32, content: 
         note.id
     } else {
         let id = Uuid::now_v7();
-        moderation_repository::insert_note(&mut *transaction, id, placement, war, (bg, node), content, account).await?;
+        moderation_repository::insert_note(
+            &mut *transaction,
+            id,
+            placement,
+            war,
+            (bg, node),
+            content,
+            account,
+        )
+        .await?;
         id
     };
     moderation_repository::insert_revision(&mut *transaction, id, content, account).await?;
@@ -144,33 +164,59 @@ pub async fn upsert_note(pool: &PgPool, war: &War, bg: i32, node: i32, content: 
 }
 
 /// Soft delete, with a deletion snapshot in the revision history.
-pub async fn delete_note(pool: &PgPool, war: &War, bg: i32, node: i32, user_id: Uuid) -> ApiResult<()> {
+pub async fn delete_note(
+    pool: &PgPool,
+    war: &War,
+    bg: i32,
+    node: i32,
+    user_id: Uuid,
+) -> ApiResult<()> {
     guard_can_edit_note(pool, war, user_id).await?;
-    let current = moderation_repository::live_node_note(pool, war.id, bg, node).await?.ok_or_else(|| not_found("No note on this node"))?;
+    let current = moderation_repository::live_node_note(pool, war.id, bg, node)
+        .await?
+        .ok_or_else(|| not_found("No note on this node"))?;
     let mut transaction = pool.begin().await?;
     moderation_repository::soft_delete_note(&mut *transaction, current.id, user_id).await?;
-    moderation_repository::insert_deletion_revision(&mut *transaction, current.id, &current.content, user_id).await?;
+    moderation_repository::insert_deletion_revision(
+        &mut *transaction,
+        current.id,
+        &current.content,
+        user_id,
+    )
+    .await?;
     transaction.commit().await?;
     Ok(())
 }
 
-
-pub async fn report_note(pool: &PgPool, note_id: Uuid, user_id: Uuid, reason: Option<&str>) -> ApiResult<NoteReportResponse> {
+pub async fn report_note(
+    pool: &PgPool,
+    note_id: Uuid,
+    user_id: Uuid,
+    reason: Option<&str>,
+) -> ApiResult<NoteReportResponse> {
     let note = moderation_repository::reported_note(pool, note_id).await?;
-    let note = note.filter(|n| n.deleted_at.is_none()).ok_or_else(|| not_found("Note not found"))?;
+    let note = note
+        .filter(|n| n.deleted_at.is_none())
+        .ok_or_else(|| not_found("Note not found"))?;
     access_service::guard_visitor(pool, note.alliance_id, user_id).await?;
-    let in_alliance = moderation_repository::account_in_alliance(pool, user_id, note.alliance_id).await?;
+    let in_alliance =
+        moderation_repository::account_in_alliance(pool, user_id, note.alliance_id).await?;
     let account = match in_alliance {
         Some(id) => id,
         None => moderation_repository::first_account(pool, user_id)
             .await?
             .ok_or_else(|| forbidden("No game account"))?,
     };
-    if moderation_repository::active_mute(pool, user_id).await?.is_some() {
+    if moderation_repository::active_mute(pool, user_id)
+        .await?
+        .is_some()
+    {
         return Err(forbidden("You are muted and cannot report"));
     }
     if note.whitelisted_at.is_some() {
-        return Err(conflict("Note already reviewed; cannot report until it is edited"));
+        return Err(conflict(
+            "Note already reviewed; cannot report until it is edited",
+        ));
     }
     let already = moderation_repository::has_pending_report(pool, note_id, account).await?;
     if already {
@@ -193,7 +239,12 @@ pub async fn report_note(pool: &PgPool, note_id: Uuid, user_id: Uuid, reason: Op
     })
 }
 
-pub async fn resolve_report(pool: &PgPool, report_id: Uuid, admin: Uuid, action: &str) -> ApiResult<()> {
+pub async fn resolve_report(
+    pool: &PgPool,
+    report_id: Uuid,
+    admin: Uuid,
+    action: &str,
+) -> ApiResult<()> {
     let note_id = moderation_repository::report_note_id(pool, report_id).await?;
     let note_id = note_id.ok_or_else(|| not_found("Report not found"))?;
     let mut transaction = pool.begin().await?;
@@ -210,7 +261,6 @@ pub async fn resolve_report(pool: &PgPool, report_id: Uuid, admin: Uuid, action:
     Ok(())
 }
 
-
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct PaginatedNoteReports {
     pub items: Vec<NoteReportResponse>,
@@ -224,8 +274,18 @@ pub async fn list_reports(pool: &PgPool, query: &ReportsQuery) -> ApiResult<Pagi
     let total = moderation_repository::count_reports(pool, query).await?;
     let items = moderation_repository::reports_page(pool, query).await?;
     // ponytail: page/size carry no bounds: page=0 or size=0 is a 500 (negative OFFSET, division by zero) in Python.
-    let pages = if query.size == 0 { 1 } else { ((total + query.size - 1) / query.size).max(1) };
-    Ok(PaginatedNoteReports { items, total, page: query.page, size: query.size, pages })
+    let pages = if query.size == 0 {
+        1
+    } else {
+        ((total + query.size - 1) / query.size).max(1)
+    };
+    Ok(PaginatedNoteReports {
+        items,
+        total,
+        page: query.page,
+        size: query.size,
+        pages,
+    })
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -248,8 +308,16 @@ pub async fn revisions(pool: &PgPool, note_id: Uuid) -> ApiResult<Vec<NoteRevisi
     Ok(rows
         .into_iter()
         .map(|r| NoteRevisionResponse {
-            edited_by_pseudo: if r.is_deletion && r.admin_login.is_some() { r.admin_login } else { r.account_pseudo },
-            edited_by_user_id: if r.is_deletion { None } else { r.account_user_id },
+            edited_by_pseudo: if r.is_deletion && r.admin_login.is_some() {
+                r.admin_login
+            } else {
+                r.account_pseudo
+            },
+            edited_by_user_id: if r.is_deletion {
+                None
+            } else {
+                r.account_user_id
+            },
             id: r.id,
             content: r.content,
             is_deletion: r.is_deletion,
@@ -258,13 +326,25 @@ pub async fn revisions(pool: &PgPool, note_id: Uuid) -> ApiResult<Vec<NoteRevisi
         .collect())
 }
 
-
 /// A new mute lifts the active one first.
-pub async fn mute(pool: &PgPool, user_id: Uuid, admin: Uuid, body: &MuteCreateRequest) -> ApiResult<MuteResponse> {
+pub async fn mute(
+    pool: &PgPool,
+    user_id: Uuid,
+    admin: Uuid,
+    body: &MuteCreateRequest,
+) -> ApiResult<MuteResponse> {
     let mut transaction = pool.begin().await?;
     moderation_repository::lift_mutes(&mut *transaction, user_id, admin).await?;
     let id = Uuid::now_v7();
-    moderation_repository::insert_mute(&mut *transaction, id, user_id, &body.reason, admin, body.expires_at).await?;
+    moderation_repository::insert_mute(
+        &mut *transaction,
+        id,
+        user_id,
+        &body.reason,
+        admin,
+        body.expires_at,
+    )
+    .await?;
     transaction.commit().await?;
     Ok(moderation_repository::mute(pool, id).await?)
 }
@@ -274,12 +354,16 @@ pub async fn lift_mute(pool: &PgPool, user_id: Uuid, admin: Uuid) -> ApiResult<(
     Ok(())
 }
 
-pub async fn warn(pool: &PgPool, user_id: Uuid, admin: Uuid, reason: &str) -> ApiResult<WarnResponse> {
+pub async fn warn(
+    pool: &PgPool,
+    user_id: Uuid,
+    admin: Uuid,
+    reason: &str,
+) -> ApiResult<WarnResponse> {
     let id = Uuid::now_v7();
     moderation_repository::insert_warn(pool, id, user_id, reason, admin).await?;
     Ok(moderation_repository::warn(pool, id).await?)
 }
-
 
 pub async fn mutes(pool: &PgPool, active_only: bool) -> ApiResult<Vec<MuteResponse>> {
     Ok(moderation_repository::mutes(pool, active_only).await?)
@@ -311,7 +395,16 @@ pub async fn my_moderation(pool: &PgPool, user_id: Uuid) -> ApiResult<MyModerati
     let mute = moderation_repository::active_mute(pool, user_id).await?;
     let warns = warns(pool, Some(user_id)).await?;
     Ok(MyModerationResponse {
-        mute: mute.map(|m| MyMuteInfo { reason: m.reason, expires_at: m.expires_at }),
-        warns: warns.into_iter().map(|w| MyWarnInfo { reason: w.reason, created_at: w.created_at }).collect(),
+        mute: mute.map(|m| MyMuteInfo {
+            reason: m.reason,
+            expires_at: m.expires_at,
+        }),
+        warns: warns
+            .into_iter()
+            .map(|w| MyWarnInfo {
+                reason: w.reason,
+                created_at: w.created_at,
+            })
+            .collect(),
     })
 }

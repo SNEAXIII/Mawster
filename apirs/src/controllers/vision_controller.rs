@@ -1,10 +1,10 @@
 //! `/vision/*`: the AI roster import, plus its `/dev/vision/*` test seams.
 
+use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Multipart, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use utoipa::ToSchema;
@@ -18,8 +18,8 @@ use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::vision_infra;
 use crate::services::vision_service::{
     self, ConfirmRequest, CurrentQuery, CurrentVisionImportResponse, InitRequest, MAX_SCREEN_BYTES,
-    MAX_SCREENS_PER_IMPORT, UploadedFile, VISION_DISABLED, VisionImportDetailResponse, VisionImportResponse,
-    VisionInitResponse, VisionJobResponse, VisionPredictionsResponse,
+    MAX_SCREENS_PER_IMPORT, UploadedFile, VISION_DISABLED, VisionImportDetailResponse,
+    VisionImportResponse, VisionInitResponse, VisionJobResponse, VisionPredictionsResponse,
 };
 use crate::shared::error::{ApiError, ApiResult, http_error};
 use crate::shared::extract::{Body, Path, Query, py_bool};
@@ -65,7 +65,10 @@ fn assert_vision_enabled(state: &AppState) -> ApiResult<()> {
 
 fn form_error(field: &str, kind: &str, message: &str) -> ApiError {
     let mut errors = serde_json::Map::new();
-    errors.insert(field.to_owned(), json!({ "type": kind, "message": message }));
+    errors.insert(
+        field.to_owned(),
+        json!({ "type": kind, "message": message }),
+    );
     ApiError::Invalid(errors)
 }
 
@@ -92,26 +95,43 @@ async fn read_form(mut form: Multipart) -> ApiResult<(Uuid, Vec<UploadedFile>, b
         match field.name().unwrap_or_default() {
             "game_account_id" => {
                 let text = field.text().await.map_err(|e| multipart_error(&e))?;
-                account = Some(
-                    Uuid::parse_str(text.trim())
-                        .map_err(|_| form_error("game_account_id", "uuid_parsing", "Input should be a valid UUID"))?,
-                );
+                account = Some(Uuid::parse_str(text.trim()).map_err(|_| {
+                    form_error(
+                        "game_account_id",
+                        "uuid_parsing",
+                        "Input should be a valid UUID",
+                    )
+                })?);
             }
             "share_dataset" => {
                 let text = field.text().await.map_err(|e| multipart_error(&e))?;
-                share = py_bool::parse(text.trim())
-                    .ok_or_else(|| form_error("share_dataset", "bool_parsing", "Input should be a valid boolean"))?;
+                share = py_bool::parse(text.trim()).ok_or_else(|| {
+                    form_error(
+                        "share_dataset",
+                        "bool_parsing",
+                        "Input should be a valid boolean",
+                    )
+                })?;
             }
             "files" => {
                 let filename = field.file_name().map(str::to_owned);
                 let content_type = field.content_type().map(str::to_owned);
-                let data = field.bytes().await.map_err(|e| multipart_error(&e))?.to_vec();
-                files.push(UploadedFile { filename, content_type, data });
+                let data = field
+                    .bytes()
+                    .await
+                    .map_err(|e| multipart_error(&e))?
+                    .to_vec();
+                files.push(UploadedFile {
+                    filename,
+                    content_type,
+                    data,
+                });
             }
             _ => {}
         }
     }
-    let account = account.ok_or_else(|| form_error("game_account_id", "missing", "Field required"))?;
+    let account =
+        account.ok_or_else(|| form_error("game_account_id", "missing", "Field required"))?;
     if files.is_empty() {
         return Err(form_error("files", "missing", "Field required"));
     }
@@ -134,11 +154,19 @@ async fn read_form(mut form: Multipart) -> ApiResult<(Uuid, Vec<UploadedFile>, b
         (status = 503, description = "Vision disabled, or the broker refused the jobs", body = ErrorResponse),
     ),
 )]
-async fn create(CurrentUser(user): CurrentUser, State(state): State<AppState>, form: Multipart) -> ApiResult<Response> {
+async fn create(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    form: Multipart,
+) -> ApiResult<Response> {
     assert_vision_enabled(&state)?;
     let (account, files, share) = read_form(form).await?;
     let import = vision_service::create_import(&state.pool, user.id, account, files, share).await?;
-    Ok((StatusCode::CREATED, Json(vision_service::import_response(&import))).into_response())
+    Ok((
+        StatusCode::CREATED,
+        Json(vision_service::import_response(&import)),
+    )
+        .into_response())
 }
 
 /// Phase 1 of a direct upload: one presigned PUT URL per declared screenshot.
@@ -162,7 +190,10 @@ async fn init(
     Body(body): Body<InitRequest>,
 ) -> ApiResult<(StatusCode, Json<VisionInitResponse>)> {
     assert_vision_enabled(&state)?;
-    Ok((StatusCode::CREATED, Json(vision_service::init_import(&state.pool, user.id, &body).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(vision_service::init_import(&state.pool, user.id, &body).await?),
+    ))
 }
 
 /// Phase 2, per screenshot: verify what landed in the bucket and queue it. Idempotent.
@@ -185,7 +216,9 @@ async fn commit_screen(
 ) -> ApiResult<Json<VisionJobResponse>> {
     assert_vision_enabled(&state)?;
     let import = vision_service::own_import(&state.pool, path.import_id, user.id).await?;
-    Ok(Json(vision_service::commit_screen(&state.pool, &import, path.job_id).await?))
+    Ok(Json(
+        vision_service::commit_screen(&state.pool, &import, path.job_id).await?,
+    ))
 }
 
 /// Phase 2, whole batch: a screenshot that fails verification fails its job, not the call.
@@ -206,7 +239,9 @@ async fn commit(
 ) -> ApiResult<Json<VisionImportResponse>> {
     assert_vision_enabled(&state)?;
     let import = vision_service::own_import(&state.pool, import_id, user.id).await?;
-    Ok(Json(vision_service::import_response(&vision_service::commit_import(&state.pool, import).await?)))
+    Ok(Json(vision_service::import_response(
+        &vision_service::commit_import(&state.pool, import).await?,
+    )))
 }
 
 /// The import awaiting the caller on this account, if any.
@@ -223,10 +258,18 @@ async fn commit(
         (status = 503, description = "Vision disabled", body = ErrorResponse),
     ),
 )]
-async fn current(CurrentUser(user): CurrentUser, State(state): State<AppState>, Query(query): Query<CurrentQuery>) -> ApiResult<Response> {
+async fn current(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Query(query): Query<CurrentQuery>,
+) -> ApiResult<Response> {
     assert_vision_enabled(&state)?;
-    let body = vision_service::current_response(&state.pool, user.id, query.game_account_id).await?;
-    Ok(body.map_or_else(|| StatusCode::NO_CONTENT.into_response(), |body| Json(body).into_response()))
+    let body =
+        vision_service::current_response(&state.pool, user.id, query.game_account_id).await?;
+    Ok(body.map_or_else(
+        || StatusCode::NO_CONTENT.into_response(),
+        |body| Json(body).into_response(),
+    ))
 }
 
 #[utoipa::path(
@@ -267,7 +310,9 @@ async fn predictions(
 ) -> ApiResult<Json<VisionPredictionsResponse>> {
     assert_vision_enabled(&state)?;
     let import = vision_service::own_import(&state.pool, import_id, user.id).await?;
-    Ok(Json(vision_service::predictions(&state.pool, &import).await?))
+    Ok(Json(
+        vision_service::predictions(&state.pool, &import).await?,
+    ))
 }
 
 /// Close the import with the rows the player kept; shared imports feed the dataset.
@@ -290,7 +335,9 @@ async fn confirm(
 ) -> ApiResult<Json<ConfirmResponse>> {
     assert_vision_enabled(&state)?;
     let import = vision_service::own_import(&state.pool, import_id, user.id).await?;
-    Ok(Json(ConfirmResponse { samples_archived: vision_service::confirm(&state.pool, &import, &body).await? }))
+    Ok(Json(ConfirmResponse {
+        samples_archived: vision_service::confirm(&state.pool, &import, &body).await?,
+    }))
 }
 
 #[derive(Debug, serde::Serialize, ToSchema)]
@@ -310,7 +357,11 @@ struct ConfirmResponse {
         (status = 503, description = "Vision disabled", body = ErrorResponse),
     ),
 )]
-async fn cancel(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(import_id): Path<Uuid>) -> ApiResult<StatusCode> {
+async fn cancel(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(import_id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
     assert_vision_enabled(&state)?;
     let import = vision_service::own_import(&state.pool, import_id, user.id).await?;
     vision_service::cancel(&state.pool, &import).await?;
@@ -329,7 +380,11 @@ async fn cancel(CurrentUser(user): CurrentUser, State(state): State<AppState>, P
         (status = 503, description = "Vision disabled, or the broker refused the job", body = ErrorResponse),
     ),
 )]
-async fn retry(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(job_id): Path<Uuid>) -> ApiResult<Response> {
+async fn retry(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(job_id): Path<Uuid>,
+) -> ApiResult<Response> {
     assert_vision_enabled(&state)?;
     vision_service::retry_job(&state.pool, user.id, job_id).await?;
     Ok((StatusCode::ACCEPTED, Json(Value::Null)).into_response())
@@ -346,7 +401,13 @@ async fn retry(CurrentUser(user): CurrentUser, State(state): State<AppState>, Pa
 )]
 async fn dev_objects() -> Json<Value> {
     let infra = vision_infra::infra();
-    Json(Value::Object(infra.objects.iter().map(|(k, o)| (k.clone(), json!(o.content_type))).collect()))
+    Json(Value::Object(
+        infra
+            .objects
+            .iter()
+            .map(|(k, o)| (k.clone(), json!(o.content_type)))
+            .collect(),
+    ))
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
@@ -363,8 +424,15 @@ struct ObjectKey {
     request_body(content = Vec<u8>, content_type = "application/octet-stream"),
     responses((status = 204, description = "Stored")),
 )]
-async fn dev_put_object(Query(query): Query<ObjectKey>, headers: HeaderMap, body: Bytes) -> StatusCode {
-    let content_type = headers.get(http::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("image/png");
+async fn dev_put_object(
+    Query(query): Query<ObjectKey>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> StatusCode {
+    let content_type = headers
+        .get(http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("image/png");
     vision_infra::put_bytes(&query.key, body.to_vec(), content_type);
     StatusCode::NO_CONTENT
 }

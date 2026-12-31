@@ -1,26 +1,26 @@
 //! `/admin/users`, `/admin/wars`, `/admin/logins`, `/admin/audit-entries`, `/admin/vision` — all audited.
 
 use crate::shared::openapi::{ErrorResponse, MessageResponse, Tagged, ValidationErrorResponse};
-use utoipa_axum::routes;
-use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use axum::Json;
 use axum::extract::State;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::controllers::champion_controller::audit;
 use crate::extractors::admin_extractor::{AdminUser, SuperAdminUser};
 use crate::services::admin_service::{
     self, AllianceSnapshotStatResponse, AuditFiltersResponse, AuditQuery, ForceSnapshotResponse,
-    LoginStatsQuery, LoginStatsResponse, PaginatedAuditEntries, PurgeQuery, PurgeResponse, UserAdminViewAllUsers,
-    UsersQuery,
+    LoginStatsQuery, LoginStatsResponse, PaginatedAuditEntries, PurgeQuery, PurgeResponse,
+    UserAdminViewAllUsers, UsersQuery,
 };
-use crate::shared::audit::{Audit, NoBody};
-use crate::shared::error::ApiResult;
-use crate::shared::extract::{Path, Query};
 use crate::services::vision_stats_service::{
     self, ImportsQuery, PaginatedVisionImports, PaginatedVisionUserStats, StatsQuery,
     VisionStatsResponse, VisionUsersQuery,
 };
+use crate::shared::audit::{Audit, NoBody};
+use crate::shared::error::ApiResult;
+use crate::shared::extract::{Path, Query};
 use crate::state::AppState;
 
 const TAG: &str = "Admin";
@@ -59,7 +59,11 @@ fn message(text: &str) -> Json<MessageResponse> {
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
 )]
-async fn users(_admin: AdminUser, State(state): State<AppState>, Query(query): Query<UsersQuery>) -> ApiResult<Json<UserAdminViewAllUsers>> {
+async fn users(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<UsersQuery>,
+) -> ApiResult<Json<UserAdminViewAllUsers>> {
     Ok(Json(admin_service::users(&state.pool, &query).await?))
 }
 
@@ -72,7 +76,11 @@ async fn users(_admin: AdminUser, State(state): State<AppState>, Query(query): Q
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
-async fn disable(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<MessageResponse>> {
+async fn disable(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<MessageResponse>> {
     admin_service::disable(&state.pool, id).await?;
     Ok(message("Le compte cible a bien été désactivé"))
 }
@@ -86,7 +94,11 @@ async fn disable(_admin: AdminUser, State(state): State<AppState>, Path(id): Pat
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
-async fn enable(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<MessageResponse>> {
+async fn enable(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<MessageResponse>> {
     admin_service::enable(&state.pool, id).await?;
     Ok(message("Le compte cible a bien été activé"))
 }
@@ -101,7 +113,11 @@ async fn enable(_admin: AdminUser, State(state): State<AppState>, Path(id): Path
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
-async fn delete_user(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<MessageResponse>> {
+async fn delete_user(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<MessageResponse>> {
     admin_service::delete(&state.pool, id).await?;
     Ok(message("Le compte cible a bien été supprimé"))
 }
@@ -116,7 +132,11 @@ async fn delete_user(_admin: AdminUser, State(state): State<AppState>, Path(id):
         (status = 403, description = "Not a super admin", body = ErrorResponse),
     ),
 )]
-async fn promote(_admin: SuperAdminUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<MessageResponse>> {
+async fn promote(
+    _admin: SuperAdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<MessageResponse>> {
     admin_service::promote(&state.pool, id).await?;
     Ok(message("Le compte cible a bien été promu"))
 }
@@ -130,7 +150,11 @@ async fn promote(_admin: SuperAdminUser, State(state): State<AppState>, Path(id)
         (status = 403, description = "Not a super admin", body = ErrorResponse),
     ),
 )]
-async fn demote(_admin: SuperAdminUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<MessageResponse>> {
+async fn demote(
+    _admin: SuperAdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<MessageResponse>> {
     admin_service::demote(&state.pool, id).await?;
     Ok(message("Le compte cible a bien été rétrogradé"))
 }
@@ -144,7 +168,10 @@ async fn demote(_admin: SuperAdminUser, State(state): State<AppState>, Path(id):
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
-async fn force_snapshot(_admin: AdminUser, State(state): State<AppState>) -> ApiResult<Json<ForceSnapshotResponse>> {
+async fn force_snapshot(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+) -> ApiResult<Json<ForceSnapshotResponse>> {
     Ok(Json(admin_service::force_snapshot(&state.pool).await?))
 }
 
@@ -157,7 +184,10 @@ async fn force_snapshot(_admin: AdminUser, State(state): State<AppState>) -> Api
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
-async fn snapshot_stats(_admin: AdminUser, State(state): State<AppState>) -> ApiResult<Json<Vec<AllianceSnapshotStatResponse>>> {
+async fn snapshot_stats(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+) -> ApiResult<Json<Vec<AllianceSnapshotStatResponse>>> {
     Ok(Json(admin_service::snapshot_stats(&state.pool).await?))
 }
 
@@ -172,7 +202,11 @@ async fn snapshot_stats(_admin: AdminUser, State(state): State<AppState>) -> Api
         (status = 422, description = "Invalid query or unknown time zone", body = ValidationErrorResponse),
     ),
 )]
-async fn login_stats(_admin: AdminUser, State(state): State<AppState>, Query(query): Query<LoginStatsQuery>) -> ApiResult<Json<LoginStatsResponse>> {
+async fn login_stats(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<LoginStatsQuery>,
+) -> ApiResult<Json<LoginStatsResponse>> {
     Ok(Json(admin_service::login_stats(&state.pool, &query).await?))
 }
 
@@ -186,8 +220,14 @@ async fn login_stats(_admin: AdminUser, State(state): State<AppState>, Query(que
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
 )]
-async fn audit_entries(_admin: SuperAdminUser, State(state): State<AppState>, Query(query): Query<AuditQuery>) -> ApiResult<Json<PaginatedAuditEntries>> {
-    Ok(Json(admin_service::audit_entries(&state.pool, &query).await?))
+async fn audit_entries(
+    _admin: SuperAdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<AuditQuery>,
+) -> ApiResult<Json<PaginatedAuditEntries>> {
+    Ok(Json(
+        admin_service::audit_entries(&state.pool, &query).await?,
+    ))
 }
 
 /// Audited routes by router, and the accounts that appear in the log.
@@ -199,7 +239,10 @@ async fn audit_entries(_admin: SuperAdminUser, State(state): State<AppState>, Qu
         (status = 403, description = "Not a super admin", body = ErrorResponse),
     ),
 )]
-async fn audit_filters(_admin: SuperAdminUser, State(state): State<AppState>) -> ApiResult<Json<AuditFiltersResponse>> {
+async fn audit_filters(
+    _admin: SuperAdminUser,
+    State(state): State<AppState>,
+) -> ApiResult<Json<AuditFiltersResponse>> {
     Ok(Json(admin_service::audit_filters(&state.pool).await?))
 }
 
@@ -214,7 +257,11 @@ async fn audit_filters(_admin: SuperAdminUser, State(state): State<AppState>) ->
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
 )]
-async fn purge(_admin: SuperAdminUser, State(state): State<AppState>, Query(query): Query<PurgeQuery>) -> ApiResult<Json<PurgeResponse>> {
+async fn purge(
+    _admin: SuperAdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<PurgeQuery>,
+) -> ApiResult<Json<PurgeResponse>> {
     Ok(Json(admin_service::purge(&state.pool, &query).await?))
 }
 
@@ -229,8 +276,14 @@ async fn purge(_admin: SuperAdminUser, State(state): State<AppState>, Query(quer
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
 )]
-async fn vision_stats(_admin: AdminUser, State(state): State<AppState>, Query(query): Query<StatsQuery>) -> ApiResult<Json<VisionStatsResponse>> {
-    Ok(Json(vision_stats_service::stats(&state.pool, query.days).await?))
+async fn vision_stats(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<StatsQuery>,
+) -> ApiResult<Json<VisionStatsResponse>> {
+    Ok(Json(
+        vision_stats_service::stats(&state.pool, query.days).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -243,8 +296,14 @@ async fn vision_stats(_admin: AdminUser, State(state): State<AppState>, Query(qu
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
 )]
-async fn vision_users(_admin: AdminUser, State(state): State<AppState>, Query(query): Query<VisionUsersQuery>) -> ApiResult<Json<PaginatedVisionUserStats>> {
-    Ok(Json(vision_stats_service::user_stats(&state.pool, &query).await?))
+async fn vision_users(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<VisionUsersQuery>,
+) -> ApiResult<Json<PaginatedVisionUserStats>> {
+    Ok(Json(
+        vision_stats_service::user_stats(&state.pool, &query).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -257,6 +316,12 @@ async fn vision_users(_admin: AdminUser, State(state): State<AppState>, Query(qu
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
 )]
-async fn vision_imports(_admin: AdminUser, State(state): State<AppState>, Query(query): Query<ImportsQuery>) -> ApiResult<Json<PaginatedVisionImports>> {
-    Ok(Json(vision_stats_service::recent_imports(&state.pool, &query).await?))
+async fn vision_imports(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<ImportsQuery>,
+) -> ApiResult<Json<PaginatedVisionImports>> {
+    Ok(Json(
+        vision_stats_service::recent_imports(&state.pool, &query).await?,
+    ))
 }

@@ -98,7 +98,9 @@ pub async fn current<'e>(executor: impl PgExecutor<'e>) -> sqlx::Result<Option<S
 }
 
 pub async fn current_format<'e>(executor: impl PgExecutor<'e>) -> sqlx::Result<SeasonFormat> {
-    Ok(current(executor).await?.map_or(SeasonFormat::Regular, |s| s.format))
+    Ok(current(executor)
+        .await?
+        .map_or(SeasonFormat::Regular, |s| s.format))
 }
 
 /// The live season (status active): scope of stats and ranking.
@@ -111,11 +113,15 @@ pub async fn all(pool: &PgPool) -> sqlx::Result<Vec<Season>> {
 }
 
 pub async fn by_number(pool: &PgPool, number: i32) -> ApiResult<Season> {
-    season_repository::by_number(pool, number).await?.ok_or_else(|| not_found(SEASON_NOT_FOUND))
+    season_repository::by_number(pool, number)
+        .await?
+        .ok_or_else(|| not_found(SEASON_NOT_FOUND))
 }
 
 async fn get(pool: &PgPool, id: Uuid) -> ApiResult<Season> {
-    season_repository::find(pool, id).await?.ok_or_else(|| not_found(SEASON_NOT_FOUND))
+    season_repository::find(pool, id)
+        .await?
+        .ok_or_else(|| not_found(SEASON_NOT_FOUND))
 }
 
 pub async fn create(pool: &PgPool, number: i32, format: SeasonFormat) -> ApiResult<Season> {
@@ -139,7 +145,9 @@ pub async fn open(pool: &PgPool, id: Uuid) -> ApiResult<Season> {
 pub async fn revert(pool: &PgPool, id: Uuid) -> ApiResult<Season> {
     let season = get(pool, id).await?;
     if season.status != SeasonStatus::Ended {
-        return Err(conflict("Only a closed season can be reverted to pre-season"));
+        return Err(conflict(
+            "Only a closed season can be reverted to pre-season",
+        ));
     }
     if current(pool).await?.is_some() {
         return Err(conflict(SEASON_CURRENT_EXISTS));
@@ -157,11 +165,27 @@ pub async fn saga_roles(pool: &PgPool, season_id: Uuid) -> sqlx::Result<Vec<Saga
 }
 
 /// No existence check on the season or the champion: a dangling id is a 500, as in Python.
-pub async fn upsert_saga_role(pool: &PgPool, season_id: Uuid, champion_id: Uuid, body: &SagaRoleUpsertRequest) -> ApiResult<SagaRoleResponse> {
-    Ok(season_repository::upsert_saga_role(pool, season_id, champion_id, body.is_saga_attacker, body.is_saga_defender).await?)
+pub async fn upsert_saga_role(
+    pool: &PgPool,
+    season_id: Uuid,
+    champion_id: Uuid,
+    body: &SagaRoleUpsertRequest,
+) -> ApiResult<SagaRoleResponse> {
+    Ok(season_repository::upsert_saga_role(
+        pool,
+        season_id,
+        champion_id,
+        body.is_saga_attacker,
+        body.is_saga_defender,
+    )
+    .await?)
 }
 
 /// `FightRecordService.assert_user_in_alliance`: a member (any account) or a visitor.
 pub async fn guard_user_in_alliance(pool: &PgPool, user_id: Uuid) -> ApiResult<()> {
-    if season_repository::user_in_some_alliance(pool, user_id).await? { Ok(()) } else { Err(forbidden("User must belong to or visit an alliance")) }
+    if season_repository::user_in_some_alliance(pool, user_id).await? {
+        Ok(())
+    } else {
+        Err(forbidden("User must belong to or visit an alliance"))
+    }
 }

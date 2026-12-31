@@ -11,8 +11,8 @@ use uuid::Uuid;
 
 use crate::dto::champion_dto::{
     ChampionAscendableResponse, ChampionListQuery, ChampionLoadRequest, ChampionLoadResponse,
-    ChampionPaginatedResponse, ChampionPrefightResponse, ChampionResponse, ChampionSevenStarsResponse,
-    ChampionUpdateAliasRequest,
+    ChampionPaginatedResponse, ChampionPrefightResponse, ChampionResponse,
+    ChampionSevenStarsResponse, ChampionUpdateAliasRequest,
 };
 use crate::extractors::admin_extractor::AdminUser;
 use crate::extractors::current_user_extractor::CurrentUser;
@@ -20,7 +20,7 @@ use crate::services::champion_service;
 use crate::shared::audit::{Audit, BodyModel, Dto, NoBody, audited};
 use crate::shared::error::{ApiError, ApiResult};
 use crate::shared::extract::{Body, Path, Query, ValidList};
-use crate::shared::openapi::{ErrorResponse, MessageResponse, ValidationErrorResponse, Tagged};
+use crate::shared::openapi::{ErrorResponse, MessageResponse, Tagged, ValidationErrorResponse};
 use crate::state::AppState;
 
 /// Wrap one admin route in the audit layer, `M` being its body model.
@@ -34,7 +34,9 @@ pub fn router(audit_log: &Audit) -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list))
         .routes(routes!(get_one))
-        .routes(routes!(update_alias).map(|r| audit::<Dto<ChampionUpdateAliasRequest>>(audit_log, r)))
+        .routes(
+            routes!(update_alias).map(|r| audit::<Dto<ChampionUpdateAliasRequest>>(audit_log, r)),
+        )
         .routes(routes!(toggle_ascendable).map(|r| audit::<NoBody>(audit_log, r)))
         .routes(routes!(toggle_seven_stars).map(|r| audit::<NoBody>(audit_log, r)))
         .routes(routes!(toggle_prefight).map(|r| audit::<NoBody>(audit_log, r)))
@@ -58,7 +60,9 @@ async fn list(
     State(state): State<AppState>,
     Query(query): Query<ChampionListQuery>,
 ) -> ApiResult<Json<ChampionPaginatedResponse>> {
-    if query.season_id.is_none() && (query.is_saga_attacker.is_some() || query.is_saga_defender.is_some()) {
+    if query.season_id.is_none()
+        && (query.is_saga_attacker.is_some() || query.is_saga_defender.is_some())
+    {
         return Err(ApiError::Detail(
             http::StatusCode::UNPROCESSABLE_ENTITY,
             json!("Un filtre saga nécessite une saison"),
@@ -101,7 +105,9 @@ async fn update_alias(
     Body(body): Body<ChampionUpdateAliasRequest>,
 ) -> ApiResult<Json<MessageResponse>> {
     champion_service::update_alias(&state.pool, champion_id, body.alias.as_deref()).await?;
-    Ok(Json(MessageResponse::new("Alias du champion mis à jour avec succès")))
+    Ok(Json(MessageResponse::new(
+        "Alias du champion mis à jour avec succès",
+    )))
 }
 
 #[utoipa::path(

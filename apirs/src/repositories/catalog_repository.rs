@@ -20,5 +20,7 @@ pub async fn knowledge_base_fights(executor: impl PgExecutor<'_>) -> sqlx::Resul
 }
 
 pub async fn wars_recorded(executor: impl PgExecutor<'_>) -> sqlx::Result<i64> {
-    sqlx::query_scalar!(r#"SELECT count(id) AS "value!" FROM war"#).fetch_one(executor).await
+    sqlx::query_scalar!(r#"SELECT count(id) AS "value!" FROM war"#)
+        .fetch_one(executor)
+        .await
 }

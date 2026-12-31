@@ -8,7 +8,6 @@ use sqlx::PgPool;
 use uuid::Uuid;
 use validator::Validate;
 
-
 use crate::enums::game::{SeasonFormat, SeasonStatus, WarBoost};
 use crate::repositories::fight_record_repository::{self, ImportKey};
 use crate::repositories::{alliance_repository, season_repository};
@@ -33,7 +32,10 @@ pub struct ChampionUserSnapshotResponse {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
-#[allow(clippy::struct_excessive_bools, reason = "the wire shape of api/'s WarFightRecordResponse")]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "the wire shape of api/'s WarFightRecordResponse"
+)]
 pub struct WarFightRecordResponse {
     pub champion_name: String,
     pub champion_class: String,
@@ -104,7 +106,10 @@ struct RecordExtras {
     note_author: Option<String>,
 }
 
-fn record_response(record: fight_record_repository::FightRecordRow, extras: RecordExtras) -> WarFightRecordResponse {
+fn record_response(
+    record: fight_record_repository::FightRecordRow,
+    extras: RecordExtras,
+) -> WarFightRecordResponse {
     WarFightRecordResponse {
         champion_name: record.champion_name,
         champion_class: record.champion_class,
@@ -166,39 +171,77 @@ fn snapshot(team_row: &fight_record_repository::TeamRow) -> ChampionUserSnapshot
 }
 
 /// The knowledge base: fights of every alliance, for anyone who belongs to or visits one.
-pub async fn list(pool: &PgPool, user_id: Uuid, query: &FightRecordsQuery) -> ApiResult<PaginatedFightRecordsResponse> {
+pub async fn list(
+    pool: &PgPool,
+    user_id: Uuid,
+    query: &FightRecordsQuery,
+) -> ApiResult<PaginatedFightRecordsResponse> {
     let ids = fight_record_repository::accessible_alliance_ids(pool, user_id).await?;
     if ids.is_empty() {
         return Err(forbidden("User must belong to or visit an alliance"));
     }
     let Some(total) = fight_record_repository::count(pool, &ids, query).await? else {
-        return Ok(PaginatedFightRecordsResponse { items: vec![], total: 0, page: query.page, size: query.size, pages: 1 });
+        return Ok(PaginatedFightRecordsResponse {
+            items: vec![],
+            total: 0,
+            page: query.page,
+            size: query.size,
+            pages: 1,
+        });
     };
     let rows = fight_record_repository::page(pool, &ids, query).await?;
-    let regular: Vec<&fight_record_repository::FightRecordRow> = rows.iter().filter(|r| !r.is_imported).collect();
+    let regular: Vec<&fight_record_repository::FightRecordRow> =
+        rows.iter().filter(|r| !r.is_imported).collect();
 
     let season_ids: Vec<Uuid> = regular.iter().filter_map(|r| r.season_id).collect();
     let mut saga: HashMap<Uuid, HashMap<Uuid, (bool, bool)>> = HashMap::new();
     for role in season_repository::saga_roles_of(pool, &season_ids).await? {
-        saga.entry(role.season_id).or_default().insert(role.champion_id, (role.is_saga_attacker, role.is_saga_defender));
+        saga.entry(role.season_id).or_default().insert(
+            role.champion_id,
+            (role.is_saga_attacker, role.is_saga_defender),
+        );
     }
     let war_ids: Vec<Uuid> = regular.iter().filter_map(|r| r.war_id).collect();
     let prefights = fight_record_repository::team_prefights(pool, &war_ids).await?;
     let synergies = fight_record_repository::team_synergies(pool, &war_ids).await?;
     let record_ids: Vec<Uuid> = regular.iter().map(|r| r.id).collect();
     let notes: HashMap<Uuid, fight_record_repository::RecordNote> =
-        fight_record_repository::record_notes(pool, &record_ids).await?.into_iter().map(|n| (n.record, n)).collect();
+        fight_record_repository::record_notes(pool, &record_ids)
+            .await?
+            .into_iter()
+            .map(|n| (n.record, n))
+            .collect();
 
     let extras = |r: &fight_record_repository::FightRecordRow| {
         let roles = r.season_id.and_then(|s| saga.get(&s));
-        let same_fight = |t: &&fight_record_repository::TeamRow| Some(t.war_id) == r.war_id && Some(t.battlegroup) == r.battlegroup;
+        let same_fight = |t: &&fight_record_repository::TeamRow| {
+            Some(t.war_id) == r.war_id && Some(t.battlegroup) == r.battlegroup
+        };
         let note = notes.get(&r.id);
         let note_blocked = note.is_some_and(|n| n.reports >= AUTO_BLOCK_THRESHOLD);
         RecordExtras {
-            is_saga_attacker: Some(roles.and_then(|m| m.get(&r.champion_id)).is_some_and(|x| x.0)),
-            defender_is_saga_defender: Some(roles.and_then(|m| m.get(&r.defender_champion_id)).is_some_and(|x| x.1)),
-            prefights: prefights.iter().filter(same_fight).filter(|t| t.node == Some(r.node_number)).map(snapshot).collect(),
-            synergies: synergies.iter().filter(same_fight).filter(|t| Some(t.key) == r.attacker_champion_user_id).map(snapshot).collect(),
+            is_saga_attacker: Some(
+                roles
+                    .and_then(|m| m.get(&r.champion_id))
+                    .is_some_and(|x| x.0),
+            ),
+            defender_is_saga_defender: Some(
+                roles
+                    .and_then(|m| m.get(&r.defender_champion_id))
+                    .is_some_and(|x| x.1),
+            ),
+            prefights: prefights
+                .iter()
+                .filter(same_fight)
+                .filter(|t| t.node == Some(r.node_number))
+                .map(snapshot)
+                .collect(),
+            synergies: synergies
+                .iter()
+                .filter(same_fight)
+                .filter(|t| Some(t.key) == r.attacker_champion_user_id)
+                .map(snapshot)
+                .collect(),
             note: note.filter(|_| !note_blocked).map(|n| n.content.clone()),
             note_id: note.map(|n| n.id),
             note_blocked,
@@ -208,14 +251,23 @@ pub async fn list(pool: &PgPool, user_id: Uuid, query: &FightRecordsQuery) -> Ap
     let items: Vec<WarFightRecordResponse> = rows
         .into_iter()
         .map(|r| {
-            let record_extras = if r.is_imported { RecordExtras::default() } else { extras(&r) };
+            let record_extras = if r.is_imported {
+                RecordExtras::default()
+            } else {
+                extras(&r)
+            };
             record_response(r, record_extras)
         })
         .collect();
     let pages = ((total + query.size - 1) / query.size).max(1);
-    Ok(PaginatedFightRecordsResponse { items, total, page: query.page, size: query.size, pages })
+    Ok(PaginatedFightRecordsResponse {
+        items,
+        total,
+        page: query.page,
+        size: query.size,
+        pages,
+    })
 }
-
 
 // ─── Import ────────────────────────────────────────────────────
 
@@ -242,7 +294,10 @@ async fn resolve_season(pool: &PgPool, name: &str) -> ApiResult<Season> {
     let cleaned = trimmed.strip_prefix(['S', 's']).unwrap_or(trimmed);
     let unprocessable = |m: String| unprocessable(m);
     // Python's int() also takes surrounding blanks and a sign.
-    let number: i32 = cleaned.trim().parse().map_err(|_| unprocessable(format!("Cannot parse season name: '{name}'")))?;
+    let number: i32 = cleaned
+        .trim()
+        .parse()
+        .map_err(|_| unprocessable(format!("Cannot parse season name: '{name}'")))?;
     season_repository::by_number(pool, number)
         .await?
         .ok_or_else(|| unprocessable(format!("Season not found: '{name}'")))
@@ -254,18 +309,28 @@ pub struct FightRecordImportResponse {
     pub skipped: i64,
 }
 
-pub async fn import(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rows: &[ImportRow]) -> ApiResult<FightRecordImportResponse> {
+pub async fn import(
+    pool: &PgPool,
+    alliance_id: Uuid,
+    user_id: Uuid,
+    rows: &[ImportRow],
+) -> ApiResult<FightRecordImportResponse> {
     let account = guard_rank_account(pool, alliance_id, user_id, Rank::Officer).await?;
     let mut seasons = HashMap::new();
     for row in rows {
         if !seasons.contains_key(&row.season_name) {
-            seasons.insert(row.season_name.clone(), resolve_season(pool, &row.season_name).await?);
+            seasons.insert(
+                row.season_name.clone(),
+                resolve_season(pool, &row.season_name).await?,
+            );
         }
     }
     for row in rows {
         let max = season_service::for_format(seasons[&row.season_name].format).max_ko_count;
         if row.ko_count > max {
-            return Err(unprocessable(format!("KO count must be between 0 and {max} for the current format")));
+            return Err(unprocessable(format!(
+                "KO count must be between 0 and {max} for the current format"
+            )));
         }
     }
     let existing = fight_record_repository::import_keys(pool, alliance_id).await?;
@@ -283,7 +348,14 @@ pub async fn import(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rows: &[Imp
             skipped += 1;
             continue;
         }
-        fight_record_repository::insert_import(&mut *transaction, alliance_id, key, row.ko_count, account.id).await?;
+        fight_record_repository::insert_import(
+            &mut *transaction,
+            alliance_id,
+            key,
+            row.ko_count,
+            account.id,
+        )
+        .await?;
         imported += 1;
     }
     transaction.commit().await?;
@@ -308,7 +380,12 @@ pub struct RankingHistoryResponse {
     pub points: Vec<RankingHistoryPoint>,
 }
 
-pub async fn ranking_history(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, season_id: Option<Uuid>) -> ApiResult<RankingHistoryResponse> {
+pub async fn ranking_history(
+    pool: &PgPool,
+    user_id: Uuid,
+    alliance_id: Uuid,
+    season_id: Option<Uuid>,
+) -> ApiResult<RankingHistoryResponse> {
     let elo = alliance_repository::elo(pool, alliance_id).await?;
     let elo = elo.ok_or_else(|| not_found(ALLIANCE_NOT_FOUND))?;
     if !is_visitor(pool, user_id, alliance_id).await? {
@@ -323,7 +400,11 @@ pub async fn ranking_history(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, se
         None => war_service::display_season(pool).await?,
     };
     let Some(season) = season else {
-        return Ok(RankingHistoryResponse { season_number: None, season_status: None, points: vec![] });
+        return Ok(RankingHistoryResponse {
+            season_number: None,
+            season_status: None,
+            points: vec![],
+        });
     };
     let wars = fight_record_repository::ended_wars_of_season(pool, alliance_id, season.id).await?;
     let later = fight_record_repository::elo_after_season(pool, alliance_id, season.number).await?;
@@ -337,7 +418,17 @@ pub async fn ranking_history(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, se
         .into_iter()
         .zip(after)
         .enumerate()
-        .map(|(i, (w, elo_after))| RankingHistoryPoint { war_number: i + 1, opponent_name: w.opponent_name, tier: w.tier, elo_after, win: w.win })
+        .map(|(i, (w, elo_after))| RankingHistoryPoint {
+            war_number: i + 1,
+            opponent_name: w.opponent_name,
+            tier: w.tier,
+            elo_after,
+            win: w.win,
+        })
         .collect();
-    Ok(RankingHistoryResponse { season_number: Some(season.number), season_status: Some(season.status), points })
+    Ok(RankingHistoryResponse {
+        season_number: Some(season.number),
+        season_status: Some(season.status),
+        points,
+    })
 }

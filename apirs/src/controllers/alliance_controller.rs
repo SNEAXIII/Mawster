@@ -1,27 +1,28 @@
 //! `/alliances/*`: core, members and ranks, invitations, visitors, roster.
 
 use crate::dto::path_dto::{AlliancePlayerPath, InvitationPath};
-use crate::shared::openapi::{ErrorResponse, MessageResponse, ValidationErrorResponse, Tagged};
-use utoipa_axum::routes;
-use utoipa_axum::router::OpenApiRouter;
+use crate::shared::openapi::{ErrorResponse, MessageResponse, Tagged, ValidationErrorResponse};
 use axum::Json;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use http::StatusCode;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 use uuid::Uuid;
 
+use crate::dto::alliance_dto::RosterFilters;
 use crate::dto::alliance_dto::{
-    AllianceCreateRequest, AllianceDeleteRequest, AllianceInvitationCreateRequest, AllianceInvitationResponse,
-    AllianceListingResponse, AllianceMyRolesResponse, AllianceResponse, AllianceRosterEntryResponse,
-    AllianceSetGroupRequest, AllianceUpdateEloRequest, AllianceUpdateRequest, AllianceUpdateTierRequest,
-    AllianceVisitorResponse, GameAccountIdRequest, InvitableAccountResponse,
+    AllianceCreateRequest, AllianceDeleteRequest, AllianceInvitationCreateRequest,
+    AllianceInvitationResponse, AllianceListingResponse, AllianceMyRolesResponse, AllianceResponse,
+    AllianceRosterEntryResponse, AllianceSetGroupRequest, AllianceUpdateEloRequest,
+    AllianceUpdateRequest, AllianceUpdateTierRequest, AllianceVisitorResponse,
+    GameAccountIdRequest, InvitableAccountResponse,
 };
 use crate::dto::game_account_dto::GameAccountResponse;
 use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::access_service::{self, ALLIANCE_NOT_FOUND, NOT_ALLIANCE_MEMBER, Rank};
-use crate::dto::alliance_dto::RosterFilters;
-use crate::services::{alliance_roster_service, invitation_service, visitor_service};
 use crate::services::alliance_service;
+use crate::services::{alliance_roster_service, invitation_service, visitor_service};
 use crate::shared::error::{ApiResult, forbidden, not_found};
 use crate::shared::extract::{Body, Path, Query};
 use crate::state::AppState;
@@ -68,8 +69,13 @@ type Ok<T> = ApiResult<Json<T>>;
         (status = 200, description = "Invitations", body = Vec<AllianceInvitationResponse>),
     ),
 )]
-async fn my_invitations(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> Ok<Vec<AllianceInvitationResponse>> {
-    Ok(Json(invitation_service::for_user(&state.pool, user.id).await?))
+async fn my_invitations(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+) -> Ok<Vec<AllianceInvitationResponse>> {
+    Ok(Json(
+        invitation_service::for_user(&state.pool, user.id).await?,
+    ))
 }
 
 /// Join as member or visitor, as the invitation says.
@@ -84,8 +90,14 @@ async fn my_invitations(CurrentUser(user): CurrentUser, State(state): State<AppS
         (status = 409, description = "Account already in the alliance or visiting it, or alliance full", body = ErrorResponse),
     ),
 )]
-async fn accept_invitation(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> Ok<AllianceInvitationResponse> {
-    Ok(Json(invitation_service::accept(&state.pool, id, user.id).await?))
+async fn accept_invitation(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Ok<AllianceInvitationResponse> {
+    Ok(Json(
+        invitation_service::accept(&state.pool, id, user.id).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -98,8 +110,14 @@ async fn accept_invitation(CurrentUser(user): CurrentUser, State(state): State<A
         (status = 404, description = "Unknown invitation", body = ErrorResponse),
     ),
 )]
-async fn decline_invitation(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> Ok<AllianceInvitationResponse> {
-    Ok(Json(invitation_service::decline(&state.pool, id, user.id).await?))
+async fn decline_invitation(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Ok<AllianceInvitationResponse> {
+    Ok(Json(
+        invitation_service::decline(&state.pool, id, user.id).await?,
+    ))
 }
 
 /// Officers invite a game account as member or visitor.
@@ -122,7 +140,14 @@ async fn invite(
 ) -> ApiResult<(StatusCode, Json<AllianceInvitationResponse>)> {
     alliance_service::get_live(&state.pool, alliance_id).await?;
     access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Officer).await?;
-    let invitation = invitation_service::create(&state.pool, alliance_id, body.game_account_id, user.id, body.kind).await?;
+    let invitation = invitation_service::create(
+        &state.pool,
+        alliance_id,
+        body.game_account_id,
+        user.id,
+        body.kind,
+    )
+    .await?;
     Ok((StatusCode::CREATED, Json(invitation)))
 }
 
@@ -136,9 +161,15 @@ async fn invite(
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn alliance_invitations(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>) -> Ok<Vec<AllianceInvitationResponse>> {
+async fn alliance_invitations(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+) -> Ok<Vec<AllianceInvitationResponse>> {
     access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Officer).await?;
-    Ok(Json(invitation_service::for_alliance(&state.pool, alliance_id).await?))
+    Ok(Json(
+        invitation_service::for_alliance(&state.pool, alliance_id).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -171,8 +202,13 @@ async fn cancel_invitation(
         (status = 200, description = "Accounts", body = Vec<GameAccountResponse>),
     ),
 )]
-async fn eligible_owners(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> Ok<Vec<GameAccountResponse>> {
-    Ok(Json(alliance_service::eligible_owners(&state.pool, user.id).await?))
+async fn eligible_owners(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+) -> Ok<Vec<GameAccountResponse>> {
+    Ok(Json(
+        alliance_service::eligible_owners(&state.pool, user.id).await?,
+    ))
 }
 
 /// Accounts that can be invited as members.
@@ -185,7 +221,11 @@ async fn eligible_owners(CurrentUser(user): CurrentUser, State(state): State<App
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn eligible_members(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>) -> Ok<Vec<InvitableAccountResponse>> {
+async fn eligible_members(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+) -> Ok<Vec<InvitableAccountResponse>> {
     access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Officer).await?;
     Ok(Json(alliance_service::eligible_members(&state.pool).await?))
 }
@@ -200,9 +240,15 @@ async fn eligible_members(CurrentUser(user): CurrentUser, State(state): State<Ap
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn eligible_visitors(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>) -> Ok<Vec<InvitableAccountResponse>> {
+async fn eligible_visitors(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+) -> Ok<Vec<InvitableAccountResponse>> {
     access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Officer).await?;
-    Ok(Json(alliance_service::eligible_visitors(&state.pool, alliance_id).await?))
+    Ok(Json(
+        alliance_service::eligible_visitors(&state.pool, alliance_id).await?,
+    ))
 }
 
 /// Found an alliance owned by one of the caller's accounts.
@@ -217,8 +263,14 @@ async fn eligible_visitors(CurrentUser(user): CurrentUser, State(state): State<A
         (status = 409, description = "Owner account already in an alliance", body = ErrorResponse),
     ),
 )]
-async fn create(CurrentUser(user): CurrentUser, State(state): State<AppState>, Body(body): Body<AllianceCreateRequest>) -> ApiResult<(StatusCode, Json<AllianceResponse>)> {
-    let alliance = alliance_service::create(&state.pool, &body.name, &body.tag, body.owner_id, user.id).await?;
+async fn create(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Body(body): Body<AllianceCreateRequest>,
+) -> ApiResult<(StatusCode, Json<AllianceResponse>)> {
+    let alliance =
+        alliance_service::create(&state.pool, &body.name, &body.tag, body.owner_id, user.id)
+            .await?;
     Ok((StatusCode::CREATED, Json(alliance)))
 }
 
@@ -230,7 +282,10 @@ async fn create(CurrentUser(user): CurrentUser, State(state): State<AppState>, B
         (status = 200, description = "Alliances", body = Vec<AllianceListingResponse>),
     ),
 )]
-async fn list_all(_user: CurrentUser, State(state): State<AppState>) -> Ok<Vec<AllianceListingResponse>> {
+async fn list_all(
+    _user: CurrentUser,
+    State(state): State<AppState>,
+) -> Ok<Vec<AllianceListingResponse>> {
     Ok(Json(alliance_service::list_all(&state.pool).await?))
 }
 
@@ -242,7 +297,10 @@ async fn list_all(_user: CurrentUser, State(state): State<AppState>) -> Ok<Vec<A
         (status = 200, description = "Alliances", body = Vec<AllianceResponse>),
     ),
 )]
-async fn mine(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> Ok<Vec<AllianceResponse>> {
+async fn mine(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+) -> Ok<Vec<AllianceResponse>> {
     Ok(Json(alliance_service::mine(&state.pool, user.id).await?))
 }
 
@@ -254,8 +312,13 @@ async fn mine(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> 
         (status = 200, description = "Alliances", body = Vec<AllianceResponse>),
     ),
 )]
-async fn my_visited(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> Ok<Vec<AllianceResponse>> {
-    Ok(Json(alliance_service::my_visited(&state.pool, user.id).await?))
+async fn my_visited(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+) -> Ok<Vec<AllianceResponse>> {
+    Ok(Json(
+        alliance_service::my_visited(&state.pool, user.id).await?,
+    ))
 }
 
 /// The caller's rank in each alliance.
@@ -266,8 +329,13 @@ async fn my_visited(CurrentUser(user): CurrentUser, State(state): State<AppState
         (status = 200, description = "Roles", body = AllianceMyRolesResponse),
     ),
 )]
-async fn my_roles(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> Ok<AllianceMyRolesResponse> {
-    Ok(Json(alliance_service::my_roles(&state.pool, user.id).await?))
+async fn my_roles(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+) -> Ok<AllianceMyRolesResponse> {
+    Ok(Json(
+        alliance_service::my_roles(&state.pool, user.id).await?,
+    ))
 }
 
 /// Alliances the caller is a member or visitor of.
@@ -278,8 +346,13 @@ async fn my_roles(CurrentUser(user): CurrentUser, State(state): State<AppState>)
         (status = 200, description = "Alliances", body = Vec<AllianceResponse>),
     ),
 )]
-async fn accessible(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> Ok<Vec<AllianceResponse>> {
-    Ok(Json(alliance_service::accessible(&state.pool, user.id).await?))
+async fn accessible(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+) -> Ok<Vec<AllianceResponse>> {
+    Ok(Json(
+        alliance_service::accessible(&state.pool, user.id).await?,
+    ))
 }
 
 /// Members and visitors get the whole alliance; anyone else only its facade (`AllianceListingResponse` fields).
@@ -291,7 +364,11 @@ async fn accessible(CurrentUser(user): CurrentUser, State(state): State<AppState
         (status = 404, description = "Unknown alliance", body = ErrorResponse),
     ),
 )]
-async fn get_one(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>) -> ApiResult<Response> {
+async fn get_one(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+) -> ApiResult<Response> {
     let alliance = alliance_service::load_or_404(&state.pool, alliance_id).await?;
     if !access_service::is_visitor(&state.pool, user.id, alliance_id).await? {
         return Ok(Json(alliance.public).into_response());
@@ -310,15 +387,24 @@ async fn get_one(CurrentUser(user): CurrentUser, State(state): State<AppState>, 
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn update(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<AllianceUpdateRequest>) -> Ok<AllianceResponse> {
+async fn update(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+    Body(body): Body<AllianceUpdateRequest>,
+) -> Ok<AllianceResponse> {
     alliance_service::get_live(&state.pool, alliance_id).await?;
     access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Owner).await?;
-    Ok(Json(alliance_service::update_name_tag(&state.pool, alliance_id, &body.name, &body.tag).await?))
+    Ok(Json(
+        alliance_service::update_name_tag(&state.pool, alliance_id, &body.name, &body.tag).await?,
+    ))
 }
 
 /// `session.get`: a deleted alliance passes this first check, as in Python.
 async fn any_alliance(state: &AppState, alliance_id: Uuid) -> ApiResult<()> {
-    alliance_service::find_row(&state.pool, alliance_id, true).await?.ok_or_else(|| not_found(ALLIANCE_NOT_FOUND))?;
+    alliance_service::find_row(&state.pool, alliance_id, true)
+        .await?
+        .ok_or_else(|| not_found(ALLIANCE_NOT_FOUND))?;
     Ok(())
 }
 
@@ -332,10 +418,17 @@ async fn any_alliance(state: &AppState, alliance_id: Uuid) -> ApiResult<()> {
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn update_elo(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<AllianceUpdateEloRequest>) -> Ok<AllianceResponse> {
+async fn update_elo(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+    Body(body): Body<AllianceUpdateEloRequest>,
+) -> Ok<AllianceResponse> {
     any_alliance(&state, alliance_id).await?;
     access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Officer).await?;
-    Ok(Json(alliance_service::update_elo(&state.pool, alliance_id, body.elo).await?))
+    Ok(Json(
+        alliance_service::update_elo(&state.pool, alliance_id, body.elo).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -348,10 +441,17 @@ async fn update_elo(CurrentUser(user): CurrentUser, State(state): State<AppState
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn update_tier(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<AllianceUpdateTierRequest>) -> Ok<AllianceResponse> {
+async fn update_tier(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+    Body(body): Body<AllianceUpdateTierRequest>,
+) -> Ok<AllianceResponse> {
     any_alliance(&state, alliance_id).await?;
     access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Officer).await?;
-    Ok(Json(alliance_service::update_tier(&state.pool, alliance_id, body.tier).await?))
+    Ok(Json(
+        alliance_service::update_tier(&state.pool, alliance_id, body.tier).await?,
+    ))
 }
 
 /// Owner only, once alone, confirming with the alliance name.
@@ -367,7 +467,12 @@ async fn update_tier(CurrentUser(user): CurrentUser, State(state): State<AppStat
         (status = 409, description = "Other members remain", body = ErrorResponse),
     ),
 )]
-async fn delete_one(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<AllianceDeleteRequest>) -> ApiResult<StatusCode> {
+async fn delete_one(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+    Body(body): Body<AllianceDeleteRequest>,
+) -> ApiResult<StatusCode> {
     let alliance = alliance_service::get_live(&state.pool, alliance_id).await?;
     access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Owner).await?;
     alliance_service::delete(&state.pool, &alliance, &body.name).await?;
@@ -386,10 +491,23 @@ async fn delete_one(CurrentUser(user): CurrentUser, State(state): State<AppState
         (status = 404, description = "Unknown alliance or not a member", body = ErrorResponse),
     ),
 )]
-async fn remove_member(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<AlliancePlayerPath>) -> Ok<AllianceResponse> {
+async fn remove_member(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(path): Path<AlliancePlayerPath>,
+) -> Ok<AllianceResponse> {
     let alliance = alliance_service::get_live(&state.pool, path.alliance_id).await?;
-    alliance_service::guard_can_remove_member(&state.pool, &alliance, user.id, path.game_account_id).await?;
-    Ok(Json(alliance_service::remove_member(&state.pool, path.alliance_id, path.game_account_id).await?))
+    alliance_service::guard_can_remove_member(
+        &state.pool,
+        &alliance,
+        user.id,
+        path.game_account_id,
+    )
+    .await?;
+    Ok(Json(
+        alliance_service::remove_member(&state.pool, path.alliance_id, path.game_account_id)
+            .await?,
+    ))
 }
 
 #[utoipa::path(
@@ -404,10 +522,18 @@ async fn remove_member(CurrentUser(user): CurrentUser, State(state): State<AppSt
         (status = 409, description = "Already an officer", body = ErrorResponse),
     ),
 )]
-async fn add_officer(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<GameAccountIdRequest>) -> ApiResult<(StatusCode, Json<AllianceResponse>)> {
+async fn add_officer(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+    Body(body): Body<GameAccountIdRequest>,
+) -> ApiResult<(StatusCode, Json<AllianceResponse>)> {
     alliance_service::get_live(&state.pool, alliance_id).await?;
     access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Owner).await?;
-    Ok((StatusCode::CREATED, Json(alliance_service::add_officer(&state.pool, alliance_id, body.game_account_id).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(alliance_service::add_officer(&state.pool, alliance_id, body.game_account_id).await?),
+    ))
 }
 
 #[utoipa::path(
@@ -420,10 +546,17 @@ async fn add_officer(CurrentUser(user): CurrentUser, State(state): State<AppStat
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn remove_officer(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<GameAccountIdRequest>) -> Ok<AllianceResponse> {
+async fn remove_officer(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+    Body(body): Body<GameAccountIdRequest>,
+) -> Ok<AllianceResponse> {
     alliance_service::get_live(&state.pool, alliance_id).await?;
     access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Owner).await?;
-    Ok(Json(alliance_service::remove_officer(&state.pool, alliance_id, body.game_account_id).await?))
+    Ok(Json(
+        alliance_service::remove_officer(&state.pool, alliance_id, body.game_account_id).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -438,10 +571,21 @@ async fn remove_officer(CurrentUser(user): CurrentUser, State(state): State<AppS
         (status = 409, description = "Already a strategist or an officer", body = ErrorResponse),
     ),
 )]
-async fn add_strategist(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<GameAccountIdRequest>) -> ApiResult<(StatusCode, Json<AllianceResponse>)> {
+async fn add_strategist(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+    Body(body): Body<GameAccountIdRequest>,
+) -> ApiResult<(StatusCode, Json<AllianceResponse>)> {
     alliance_service::get_live(&state.pool, alliance_id).await?;
     access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Officer).await?;
-    Ok((StatusCode::CREATED, Json(alliance_service::add_strategist(&state.pool, alliance_id, body.game_account_id).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            alliance_service::add_strategist(&state.pool, alliance_id, body.game_account_id)
+                .await?,
+        ),
+    ))
 }
 
 #[utoipa::path(
@@ -454,10 +598,17 @@ async fn add_strategist(CurrentUser(user): CurrentUser, State(state): State<AppS
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn remove_strategist(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<GameAccountIdRequest>) -> Ok<AllianceResponse> {
+async fn remove_strategist(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+    Body(body): Body<GameAccountIdRequest>,
+) -> Ok<AllianceResponse> {
     alliance_service::get_live(&state.pool, alliance_id).await?;
     access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Officer).await?;
-    Ok(Json(alliance_service::remove_strategist(&state.pool, alliance_id, body.game_account_id).await?))
+    Ok(Json(
+        alliance_service::remove_strategist(&state.pool, alliance_id, body.game_account_id).await?,
+    ))
 }
 
 /// Hand the alliance to one of its officers.
@@ -471,10 +622,18 @@ async fn remove_strategist(CurrentUser(user): CurrentUser, State(state): State<A
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn transfer_ownership(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>, Body(body): Body<GameAccountIdRequest>) -> Ok<AllianceResponse> {
+async fn transfer_ownership(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+    Body(body): Body<GameAccountIdRequest>,
+) -> Ok<AllianceResponse> {
     alliance_service::get_live(&state.pool, alliance_id).await?;
     access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Owner).await?;
-    Ok(Json(alliance_service::transfer_ownership(&state.pool, alliance_id, body.game_account_id).await?))
+    Ok(Json(
+        alliance_service::transfer_ownership(&state.pool, alliance_id, body.game_account_id)
+            .await?,
+    ))
 }
 
 /// Move a member to battlegroup 1, 2, 3 or none.
@@ -499,7 +658,15 @@ async fn set_group(
 ) -> Ok<AllianceResponse> {
     alliance_service::get_live(&state.pool, path.alliance_id).await?;
     access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Officer).await?;
-    Ok(Json(alliance_service::set_member_group(&state.pool, path.alliance_id, path.game_account_id, body.group).await?))
+    Ok(Json(
+        alliance_service::set_member_group(
+            &state.pool,
+            path.alliance_id,
+            path.game_account_id,
+            body.group,
+        )
+        .await?,
+    ))
 }
 
 #[utoipa::path(
@@ -511,9 +678,15 @@ async fn set_group(
         (status = 404, description = "Unknown alliance", body = ErrorResponse),
     ),
 )]
-async fn visitors(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>) -> Ok<Vec<AllianceVisitorResponse>> {
+async fn visitors(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+) -> Ok<Vec<AllianceVisitorResponse>> {
     access_service::guard_visitor(&state.pool, alliance_id, user.id).await?;
-    Ok(Json(visitor_service::visitors(&state.pool, alliance_id).await?))
+    Ok(Json(
+        visitor_service::visitors(&state.pool, alliance_id).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -525,7 +698,11 @@ async fn visitors(CurrentUser(user): CurrentUser, State(state): State<AppState>,
         (status = 404, description = "Not visiting this alliance", body = ErrorResponse),
     ),
 )]
-async fn leave_as_visitor(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(alliance_id): Path<Uuid>) -> ApiResult<StatusCode> {
+async fn leave_as_visitor(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(alliance_id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
     let account = access_service::visitor_account(&state.pool, alliance_id, user.id)
         .await?
         .ok_or_else(|| forbidden(NOT_ALLIANCE_MEMBER))?;
@@ -543,7 +720,11 @@ async fn leave_as_visitor(CurrentUser(user): CurrentUser, State(state): State<Ap
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn kick_visitor(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<AlliancePlayerPath>) -> ApiResult<StatusCode> {
+async fn kick_visitor(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(path): Path<AlliancePlayerPath>,
+) -> ApiResult<StatusCode> {
     alliance_service::get_live(&state.pool, path.alliance_id).await?;
     access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Officer).await?;
     visitor_service::remove_visitor(&state.pool, path.alliance_id, path.game_account_id).await?;
@@ -569,5 +750,7 @@ async fn roster(
     Query(filters): Query<RosterFilters>,
 ) -> Ok<Vec<AllianceRosterEntryResponse>> {
     access_service::guard_visitor(&state.pool, alliance_id, user.id).await?;
-    Ok(Json(alliance_roster_service::roster(&state.pool, alliance_id, &filters).await?))
+    Ok(Json(
+        alliance_roster_service::roster(&state.pool, alliance_id, &filters).await?,
+    ))
 }

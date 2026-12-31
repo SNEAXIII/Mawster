@@ -15,4 +15,3 @@ pub struct Champion {
     pub has_prefight: bool,
     pub alias: Option<String>,
 }
-

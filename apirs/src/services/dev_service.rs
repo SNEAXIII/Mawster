@@ -20,8 +20,8 @@ use crate::models::user_model::User;
 use crate::repositories::{dev_repository, user_repository};
 use crate::services::war_service::WarEndRequest;
 use crate::services::{
-    alliance_service, champion_service, game_account_service, login_generator, roster_service, season_service, user_service,
-    war_service,
+    alliance_service, champion_service, game_account_service, login_generator, roster_service,
+    season_service, user_service, war_service,
 };
 use crate::shared::error::{ApiError, ApiResult, http_error, not_found, unprocessable};
 
@@ -185,7 +185,11 @@ pub struct DevActionResponse {
     pub user_id: Option<Uuid>,
 }
 
-pub async fn force_join(pool: &PgPool, game_account_id: Uuid, alliance_id: Uuid) -> ApiResult<DevActionResponse> {
+pub async fn force_join(
+    pool: &PgPool,
+    game_account_id: Uuid,
+    alliance_id: Uuid,
+) -> ApiResult<DevActionResponse> {
     // ponytail: no check that the alliance exists — an unknown id is an FK violation (500), as in Python.
     let pseudo = dev_repository::force_alliance(pool, game_account_id, alliance_id).await?;
     let pseudo = pseudo.ok_or_else(|| not_found("Game account not found"))?;
@@ -197,7 +201,10 @@ pub async fn force_join(pool: &PgPool, game_account_id: Uuid, alliance_id: Uuid)
 }
 
 pub async fn promote(pool: &PgPool, body: &PromoteRequest) -> ApiResult<DevActionResponse> {
-    if user_repository::find_by_id(pool, body.user_id).await?.is_none() {
+    if user_repository::find_by_id(pool, body.user_id)
+        .await?
+        .is_none()
+    {
         return Err(not_found("User not found"));
     }
     user_repository::set_role(pool, body.user_id, body.role).await?;
@@ -211,7 +218,10 @@ pub async fn promote(pool: &PgPool, body: &PromoteRequest) -> ApiResult<DevActio
 /// `_fake_verify` then `DiscordAuthService.get_or_create_user`: the id is the token's sha256 prefix.
 async fn discord_user(pool: &PgPool, token: &str) -> ApiResult<User> {
     if token.is_empty() {
-        return Err(http_error(StatusCode::UNAUTHORIZED, "Le token Discord est invalide ou expire."));
+        return Err(http_error(
+            StatusCode::UNAUTHORIZED,
+            "Le token Discord est invalide ou expire.",
+        ));
     }
     let digest = Sha256::digest(token.as_bytes());
     let discord_id = digest.iter().take(8).fold(String::new(), |mut hex, b| {
@@ -229,13 +239,17 @@ async fn discord_user(pool: &PgPool, token: &str) -> ApiResult<User> {
         user
     } else {
         let login = login_generator::unique_login(pool, &login_generator::random_base()).await?;
-        user_repository::insert_with_provider(pool, &login, Some(&discord_id), None, None, Some(1)).await?
+        user_repository::insert_with_provider(pool, &login, Some(&discord_id), None, None, Some(1))
+            .await?
     };
     dev_repository::log_login(pool, user.id).await?;
     Ok(user_repository::touch_last_login(pool, user.id).await?)
 }
 
-async fn load_batch_champions(pool: &PgPool, specs: &[SetupUserSpec]) -> ApiResult<BTreeMap<String, String>> {
+async fn load_batch_champions(
+    pool: &PgPool,
+    specs: &[SetupUserSpec],
+) -> ApiResult<BTreeMap<String, String>> {
     let entries: Vec<ChampionLoadRequest> = specs
         .iter()
         .flat_map(|s| &s.champions)
@@ -253,15 +267,25 @@ async fn load_batch_champions(pool: &PgPool, specs: &[SetupUserSpec]) -> ApiResu
         champion_service::load(pool, &entries).await?;
     }
     let mut names: Vec<String> = entries.into_iter().map(|c| c.name).collect();
-    names.extend(specs.iter().flat_map(|s| s.roster.iter().map(|r| r.champion.clone())));
+    names.extend(
+        specs
+            .iter()
+            .flat_map(|s| s.roster.iter().map(|r| r.champion.clone())),
+    );
     if names.is_empty() {
         return Ok(BTreeMap::new());
     }
     let rows = dev_repository::champion_ids_by_name(pool, &names).await?;
-    Ok(rows.into_iter().map(|c| (c.name, c.id.to_string())).collect())
+    Ok(rows
+        .into_iter()
+        .map(|c| (c.name, c.id.to_string()))
+        .collect())
 }
 
-async fn create_batch_seasons(pool: &PgPool, specs: &[SetupUserSpec]) -> ApiResult<BTreeMap<String, String>> {
+async fn create_batch_seasons(
+    pool: &PgPool,
+    specs: &[SetupUserSpec],
+) -> ApiResult<BTreeMap<String, String>> {
     let mut created = BTreeMap::new();
     for entry in specs.iter().flat_map(|s| &s.seasons) {
         let season = season_service::create(pool, entry.number, SeasonFormat::Regular).await?;
@@ -282,7 +306,9 @@ async fn create_batch_seasons(pool: &PgPool, specs: &[SetupUserSpec]) -> ApiResu
 /// Python reads `acc` unbound when a spec needs an account it did not ask for: a NameError, so a 500.
 fn missing_account() -> ApiError {
     // ponytail: Python crashes (500) on create_alliance / join / battlegroup without game_pseudo.
-    ApiError::Internal(anyhow::anyhow!("batch-setup spec uses an account it did not create"))
+    ApiError::Internal(anyhow::anyhow!(
+        "batch-setup spec uses an account it did not create"
+    ))
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -295,7 +321,11 @@ pub struct BatchSetupResponse {
     pub seasons: BTreeMap<String, String>,
 }
 
-pub async fn batch_setup(pool: &PgPool, jwt: &JwtCodec, specs: &[SetupUserSpec]) -> ApiResult<BatchSetupResponse> {
+pub async fn batch_setup(
+    pool: &PgPool,
+    jwt: &JwtCodec,
+    specs: &[SetupUserSpec],
+) -> ApiResult<BatchSetupResponse> {
     let champion_ids = load_batch_champions(pool, specs).await?;
     let season_ids = create_batch_seasons(pool, specs).await?;
     let mut results: BTreeMap<String, SetupUserResult> = BTreeMap::new();
@@ -309,14 +339,23 @@ pub async fn batch_setup(pool: &PgPool, jwt: &JwtCodec, specs: &[SetupUserSpec])
         let refresh_token = jwt.refresh_token(user.id)?;
 
         let account = match spec.game_pseudo.as_deref().filter(|p| !p.is_empty()) {
-            Some(pseudo) => Some(game_account_service::create(pool, user.id, pseudo, true).await?.id),
+            Some(pseudo) => Some(
+                game_account_service::create(pool, user.id, pseudo, true)
+                    .await?
+                    .id,
+            ),
             None => None,
         };
 
         let mut alliance_id: Option<Uuid> = None;
         if let Some(create) = &spec.create_alliance {
             let owner = account.ok_or_else(missing_account)?;
-            alliance_id = Some(alliance_service::create(pool, &create.name, &create.tag, owner, user.id).await?.public.id);
+            alliance_id = Some(
+                alliance_service::create(pool, &create.name, &create.tag, owner, user.id)
+                    .await?
+                    .public
+                    .id,
+            );
         } else if let Some(token) = &spec.join_alliance_token
             && let Some(target) = results.get(token).and_then(|r| r.alliance_id.as_deref())
         {
@@ -332,12 +371,18 @@ pub async fn batch_setup(pool: &PgPool, jwt: &JwtCodec, specs: &[SetupUserSpec])
         }
 
         let champion_user_ids = match account {
-            Some(account) => create_batch_roster(pool, account, &spec.roster, &champion_ids).await?,
+            Some(account) => {
+                create_batch_roster(pool, account, &spec.roster, &champion_ids).await?
+            }
             None => BTreeMap::new(),
         };
 
         let war_id = match (&spec.create_war, alliance_id, account) {
-            (Some(war), Some(alliance), Some(acc)) => Some(create_batch_war(pool, war, alliance, acc).await?.to_string()),
+            (Some(war), Some(alliance), Some(acc)) => Some(
+                create_batch_war(pool, war, alliance, acc)
+                    .await?
+                    .to_string(),
+            ),
             _ => None,
         };
 
@@ -350,7 +395,15 @@ pub async fn batch_setup(pool: &PgPool, jwt: &JwtCodec, specs: &[SetupUserSpec])
                     .transpose()
                     .map_err(anyhow::Error::from)?;
                 let war = Uuid::now_v7();
-                dev_repository::insert_seeded_war(pool, war, alliance, season_id, acc, records.tier).await?;
+                dev_repository::insert_seeded_war(
+                    pool,
+                    war,
+                    alliance,
+                    season_id,
+                    acc,
+                    records.tier,
+                )
+                .await?;
                 insert_fight_records(pool, war, acc, records.count).await?;
             }
         }
@@ -370,7 +423,11 @@ pub async fn batch_setup(pool: &PgPool, jwt: &JwtCodec, specs: &[SetupUserSpec])
             },
         );
     }
-    Ok(BatchSetupResponse { users: results, champions: champion_ids, seasons: season_ids })
+    Ok(BatchSetupResponse {
+        users: results,
+        champions: champion_ids,
+        seasons: season_ids,
+    })
 }
 
 /// Champion name → id of its new roster entry.
@@ -383,42 +440,83 @@ async fn create_batch_roster(
     let mut entry_ids = BTreeMap::new();
     for entry in roster {
         let Some(champion_id) = champion_ids.get(&entry.champion) else {
-            return Err(unprocessable(format!("Roster references an unknown champion: {}", entry.champion)));
+            return Err(unprocessable(format!(
+                "Roster references an unknown champion: {}",
+                entry.champion
+            )));
         };
         let champion_id = Uuid::parse_str(champion_id).map_err(anyhow::Error::from)?;
-        let created =
-            roster_service::create(pool, account, champion_id, &entry.rarity, entry.signature, entry.attack_preference, entry.ascension)
-                .await?;
+        let created = roster_service::create(
+            pool,
+            account,
+            champion_id,
+            &entry.rarity,
+            entry.signature,
+            entry.attack_preference,
+            entry.ascension,
+        )
+        .await?;
         entry_ids.insert(entry.champion.clone(), created.id.to_string());
     }
     Ok(entry_ids)
 }
 
-async fn create_batch_war(pool: &PgPool, spec: &SetupWarSpec, alliance_id: Uuid, account: Uuid) -> ApiResult<Uuid> {
-    let id = war_service::create(pool, alliance_id, &spec.opponent_name, account, &[]).await?.id;
+async fn create_batch_war(
+    pool: &PgPool,
+    spec: &SetupWarSpec,
+    alliance_id: Uuid,
+    account: Uuid,
+) -> ApiResult<Uuid> {
+    let id = war_service::create(pool, alliance_id, &spec.opponent_name, account, &[])
+        .await?
+        .id;
     if spec.end {
-        let body = WarEndRequest { opponent_deaths: None, win: spec.win, elo_change: spec.elo_change };
+        let body = WarEndRequest {
+            opponent_deaths: None,
+            win: spec.win,
+            elo_change: spec.elo_change,
+        };
         war_service::end(pool, id, alliance_id, &body).await?;
     }
     Ok(id)
 }
 
-
 /// `_insert_fight_records`: N fought placements alternating two champions, and their records.
-async fn insert_fight_records(pool: &PgPool, war_id: Uuid, game_account_id: Uuid, count: i64) -> ApiResult<()> {
+async fn insert_fight_records(
+    pool: &PgPool,
+    war_id: Uuid,
+    game_account_id: Uuid,
+    count: i64,
+) -> ApiResult<()> {
     let champions = dev_repository::first_champions(pool, 2).await?;
     let [first, second] = champions[..] else {
         return Err(not_found("Need at least 2 champions"));
     };
     let mut transaction = pool.begin().await?;
-    let attackers = [dev_repository::insert_attacker(&mut transaction, game_account_id, first).await?, dev_repository::insert_attacker(&mut transaction, game_account_id, second).await?];
+    let attackers = [
+        dev_repository::insert_attacker(&mut transaction, game_account_id, first).await?,
+        dev_repository::insert_attacker(&mut transaction, game_account_id, second).await?,
+    ];
     for index in 0..count.min(MAX_FIGHTS_PER_WAR) {
         let index = i32::try_from(index).unwrap_or(i32::MAX);
         let position = (index / 50 + 1, index % 50 + 1);
         let ko_count = (index + 1) % 4;
-        let (attacker, defender) = if index % 2 == 0 { (attackers[0], second) } else { (attackers[1], first) };
+        let (attacker, defender) = if index % 2 == 0 {
+            (attackers[0], second)
+        } else {
+            (attackers[1], first)
+        };
         let placement = Uuid::now_v7();
-        dev_repository::insert_placement(&mut *transaction, placement, war_id, position, defender, attacker, ko_count).await?;
+        dev_repository::insert_placement(
+            &mut *transaction,
+            placement,
+            war_id,
+            position,
+            defender,
+            attacker,
+            ko_count,
+        )
+        .await?;
         dev_repository::insert_fight_record(&mut *transaction, placement).await?;
     }
     transaction.commit().await?;
@@ -431,17 +529,42 @@ pub struct BulkFillResponse {
     pub assigned: i64,
 }
 
-pub async fn bulk_fill_war_attackers(pool: &PgPool, body: &BulkFillWarAttackersRequest) -> ApiResult<BulkFillResponse> {
-    let champion = dev_repository::first_champions(pool, 1).await?.into_iter().next().ok_or_else(|| not_found("No champion found"))?;
+pub async fn bulk_fill_war_attackers(
+    pool: &PgPool,
+    body: &BulkFillWarAttackersRequest,
+) -> ApiResult<BulkFillResponse> {
+    let champion = dev_repository::first_champions(pool, 1)
+        .await?
+        .into_iter()
+        .next()
+        .ok_or_else(|| not_found("No champion found"))?;
     let rows = body.count.min(MAX_BULK_ROWS);
     let mut transaction = pool.begin().await?;
     for node in 1..=rows {
         let node = i32::try_from(node).unwrap_or(i32::MAX);
-        let attacker = dev_repository::insert_attacker(&mut transaction, body.game_account_id, champion).await?;
-        let updated = dev_repository::set_node_attacker(&mut *transaction, body.war_id, body.battlegroup, node, attacker).await?;
+        let attacker =
+            dev_repository::insert_attacker(&mut transaction, body.game_account_id, champion)
+                .await?;
+        let updated = dev_repository::set_node_attacker(
+            &mut *transaction,
+            body.war_id,
+            body.battlegroup,
+            node,
+            attacker,
+        )
+        .await?;
         if !updated {
             let position = (body.battlegroup, node);
-            dev_repository::insert_placement(&mut *transaction, Uuid::now_v7(), body.war_id, position, champion, attacker, 0).await?;
+            dev_repository::insert_placement(
+                &mut *transaction,
+                Uuid::now_v7(),
+                body.war_id,
+                position,
+                champion,
+                attacker,
+                0,
+            )
+            .await?;
         }
     }
     transaction.commit().await?;
@@ -456,10 +579,20 @@ pub struct DevMasteryResponse {
     pub order: i32,
 }
 
-pub async fn create_mastery(pool: &PgPool, name: &str, max_value: i32, order: i32) -> sqlx::Result<DevMasteryResponse> {
+pub async fn create_mastery(
+    pool: &PgPool,
+    name: &str,
+    max_value: i32,
+    order: i32,
+) -> sqlx::Result<DevMasteryResponse> {
     let id = Uuid::now_v7();
     dev_repository::insert_mastery(pool, id, name, max_value, order).await?;
-    Ok(DevMasteryResponse { id, name: name.to_owned(), max_value, order })
+    Ok(DevMasteryResponse {
+        id,
+        name: name.to_owned(),
+        max_value,
+        order,
+    })
 }
 
 pub use crate::dto::dev_dto::DevUserResponse;
@@ -508,7 +641,9 @@ pub async fn user_for_username(pool: &PgPool, username: &str) -> ApiResult<User>
 }
 
 pub async fn user_for_pseudo(pool: &PgPool, pseudo: &str) -> ApiResult<User> {
-    let owner = dev_repository::owner_of_pseudo(pool, pseudo).await?.ok_or_else(|| not_found("Game account not found"))?;
+    let owner = dev_repository::owner_of_pseudo(pool, pseudo)
+        .await?
+        .ok_or_else(|| not_found("Game account not found"))?;
     Ok(user_service::load_active(pool, owner).await?)
 }
 
@@ -527,7 +662,8 @@ pub struct EnvInfoResponse {
 
 /// Where this API runs and which database it talks to (never the password).
 pub fn env_info(config: &Config) -> ApiResult<EnvInfoResponse> {
-    let db: sqlx::postgres::PgConnectOptions = config.database_url.parse().map_err(anyhow::Error::from)?;
+    let db: sqlx::postgres::PgConnectOptions =
+        config.database_url.parse().map_err(anyhow::Error::from)?;
     Ok(EnvInfoResponse {
         mode: std::env::var("MODE").unwrap_or_else(|_| "dev".to_owned()),
         api_port: config.bind_addr.port(),

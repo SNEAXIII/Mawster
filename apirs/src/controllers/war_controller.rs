@@ -1,8 +1,10 @@
 //! `/alliances/{alliance_id}/wars/*`.
 
-use crate::dto::path_dto::{WarBattlegroupPath, WarNodePath, WarPath, WarPrefightPath, WarSynergyPath};
-use crate::dto::war_placement_dto::WarPlacementResponse;
 use crate::dto::attacker_suggestion_dto::{SuggestedAttackersQuery, SuggestedAttackersResponse};
+use crate::dto::path_dto::{
+    WarBattlegroupPath, WarNodePath, WarPath, WarPrefightPath, WarSynergyPath,
+};
+use crate::dto::war_placement_dto::WarPlacementResponse;
 use crate::services::attacker_suggestion_service;
 use crate::shared::openapi::{ErrorResponse, Tagged, ValidationErrorResponse};
 use axum::Json;
@@ -173,7 +175,8 @@ async fn update(
     Path(path): Path<WarPath>,
     Body(body): Body<WarCreateRequest>,
 ) -> ApiResult<Json<WarResponse>> {
-    access_service::guard_rank_account(&state.pool, path.alliance_id, user.id, Rank::Officer).await?;
+    access_service::guard_rank_account(&state.pool, path.alliance_id, user.id, Rank::Officer)
+        .await?;
     Ok(Json(
         war_service::update(
             &state.pool,
@@ -206,8 +209,13 @@ async fn opponent_deaths(
 ) -> ApiResult<Json<WarResponse>> {
     access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Strategist).await?;
     Ok(Json(
-        war_service::set_opponent_deaths(&state.pool, path.war_id, path.alliance_id, body.opponent_deaths)
-            .await?,
+        war_service::set_opponent_deaths(
+            &state.pool,
+            path.war_id,
+            path.alliance_id,
+            body.opponent_deaths,
+        )
+        .await?,
     ))
 }
 
@@ -282,13 +290,26 @@ async fn place(
     Path(path): Path<WarBattlegroupPath>,
     Body(body): Body<WarPlacementCreateRequest>,
 ) -> ApiResult<(StatusCode, Json<WarPlacementResponse>)> {
-    let account =
-        access_service::guard_rank_account(&state.pool, path.alliance_id, user.id, Rank::Strategist)
-            .await?;
+    let account = access_service::guard_rank_account(
+        &state.pool,
+        path.alliance_id,
+        user.id,
+        Rank::Strategist,
+    )
+    .await?;
     war_service::guard_can_edit_map(&state.pool, &war, user.id).await?;
     Ok((
         StatusCode::CREATED,
-        Json(war_service::place_defender(&state.pool, &war, path.battlegroup.get(), &body, account.id).await?),
+        Json(
+            war_service::place_defender(
+                &state.pool,
+                &war,
+                path.battlegroup.get(),
+                &body,
+                account.id,
+            )
+            .await?,
+        ),
     ))
 }
 
@@ -312,7 +333,8 @@ async fn remove_defender(
 ) -> ApiResult<StatusCode> {
     access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Strategist).await?;
     war_service::guard_can_edit_map(&state.pool, &war, user.id).await?;
-    war_service::remove_defender(&state.pool, &war, path.battlegroup.get(), path.node_number).await?;
+    war_service::remove_defender(&state.pool, &war, path.battlegroup.get(), path.node_number)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -362,7 +384,8 @@ async fn clear_attackers(
 ) -> ApiResult<Json<WarClearAttackersResponse>> {
     access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Strategist).await?;
     Ok(Json(WarClearAttackersResponse {
-        cleared: war_service::clear_unfinished_attackers(&state.pool, &war, path.battlegroup.get()).await?,
+        cleared: war_service::clear_unfinished_attackers(&state.pool, &war, path.battlegroup.get())
+            .await?,
     }))
 }
 
@@ -388,7 +411,8 @@ async fn ready(
 ) -> ApiResult<Json<WarBgReadyResponse>> {
     access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Strategist).await?;
     Ok(Json(WarBgReadyResponse {
-        ready: war_service::set_ready(&state.pool, &war, path.battlegroup.get(), body.ready).await?,
+        ready: war_service::set_ready(&state.pool, &war, path.battlegroup.get(), body.ready)
+            .await?,
     }))
 }
 
@@ -413,7 +437,14 @@ async fn available_attackers(
 ) -> ApiResult<Json<Vec<AvailableAttackerResponse>>> {
     access_service::guard_visitor(&state.pool, path.alliance_id, user.id).await?;
     Ok(Json(
-        war_attack_service::available_attackers(&state.pool, path.alliance_id, path.battlegroup.get(), &war, &query).await?,
+        war_attack_service::available_attackers(
+            &state.pool,
+            path.alliance_id,
+            path.battlegroup.get(),
+            &war,
+            &query,
+        )
+        .await?,
     ))
 }
 
@@ -438,7 +469,14 @@ async fn available_prefight(
 ) -> ApiResult<Json<Vec<AvailablePrefightAttackerResponse>>> {
     access_service::guard_visitor(&state.pool, path.alliance_id, user.id).await?;
     Ok(Json(
-        war_attack_service::available_prefight(&state.pool, path.alliance_id, path.battlegroup.get(), &war, &query).await?,
+        war_attack_service::available_prefight(
+            &state.pool,
+            path.alliance_id,
+            path.battlegroup.get(),
+            &war,
+            &query,
+        )
+        .await?,
     ))
 }
 
@@ -517,7 +555,13 @@ async fn remove_attacker(
 ) -> ApiResult<Json<WarPlacementResponse>> {
     guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
     Ok(Json(
-        war_attack_service::remove_attacker(&state.pool, &war, path.battlegroup.get(), path.node_number).await?,
+        war_attack_service::remove_attacker(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+        )
+        .await?,
     ))
 }
 
@@ -544,7 +588,14 @@ async fn update_ko(
 ) -> ApiResult<Json<WarPlacementResponse>> {
     guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
     Ok(Json(
-        war_attack_service::update_ko(&state.pool, &war, path.battlegroup.get(), path.node_number, body.ko_count).await?,
+        war_attack_service::update_ko(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+            body.ko_count,
+        )
+        .await?,
     ))
 }
 
@@ -571,7 +622,14 @@ async fn update_assist_ko(
 ) -> ApiResult<Json<WarPlacementResponse>> {
     guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
     Ok(Json(
-        war_attack_service::update_assist_ko(&state.pool, &war, path.battlegroup.get(), path.node_number, body.ko_count).await?,
+        war_attack_service::update_assist_ko(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+            body.ko_count,
+        )
+        .await?,
     ))
 }
 
@@ -597,7 +655,14 @@ async fn update_boosts(
 ) -> ApiResult<Json<WarPlacementResponse>> {
     guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
     Ok(Json(
-        war_attack_service::update_boosts(&state.pool, &war, path.battlegroup.get(), path.node_number, &body).await?,
+        war_attack_service::update_boosts(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+            &body,
+        )
+        .await?,
     ))
 }
 
@@ -621,7 +686,13 @@ async fn toggle_completed(
 ) -> ApiResult<Json<WarPlacementResponse>> {
     guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
     Ok(Json(
-        war_attack_service::toggle_completed(&state.pool, &war, path.battlegroup.get(), path.node_number).await?,
+        war_attack_service::toggle_completed(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+        )
+        .await?,
     ))
 }
 
@@ -645,7 +716,13 @@ async fn toggle_not_done(
 ) -> ApiResult<Json<WarPlacementResponse>> {
     guard_strategist_can_edit(&state, &war, path.alliance_id, user.id).await?;
     Ok(Json(
-        war_attack_service::toggle_not_done(&state.pool, &war, path.battlegroup.get(), path.node_number).await?,
+        war_attack_service::toggle_not_done(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+        )
+        .await?,
     ))
 }
 
@@ -669,7 +746,13 @@ async fn toggle_planning_error(
 ) -> ApiResult<Json<WarPlacementResponse>> {
     guard_strategist_can_edit(&state, &war, path.alliance_id, user.id).await?;
     Ok(Json(
-        war_attack_service::toggle_planning_error(&state.pool, &war, path.battlegroup.get(), path.node_number).await?,
+        war_attack_service::toggle_planning_error(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+        )
+        .await?,
     ))
 }
 
@@ -726,7 +809,13 @@ async fn remove_assist(
 ) -> ApiResult<Json<WarPlacementResponse>> {
     guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
     Ok(Json(
-        war_attack_service::remove_assist(&state.pool, &war, path.battlegroup.get(), path.node_number).await?,
+        war_attack_service::remove_assist(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+        )
+        .await?,
     ))
 }
 
@@ -749,7 +838,8 @@ async fn synergies(
 ) -> ApiResult<Json<Vec<WarSynergyResponse>>> {
     access_service::guard_visitor(&state.pool, path.alliance_id, user.id).await?;
     Ok(Json(
-        war_attack_service::synergies(&state.pool, &war, path.alliance_id, path.battlegroup.get()).await?,
+        war_attack_service::synergies(&state.pool, &war, path.alliance_id, path.battlegroup.get())
+            .await?,
     ))
 }
 
@@ -777,7 +867,16 @@ async fn add_synergy(
     guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
     Ok((
         StatusCode::CREATED,
-        Json(war_attack_service::add_synergy(&state.pool, &war, path.alliance_id, path.battlegroup.get(), &body).await?),
+        Json(
+            war_attack_service::add_synergy(
+                &state.pool,
+                &war,
+                path.alliance_id,
+                path.battlegroup.get(),
+                &body,
+            )
+            .await?,
+        ),
     ))
 }
 
@@ -798,7 +897,13 @@ async fn remove_synergy(
     Path(path): Path<WarSynergyPath>,
 ) -> ApiResult<StatusCode> {
     guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
-    war_attack_service::remove_synergy(&state.pool, war.id, path.battlegroup.get(), path.synergy_id).await?;
+    war_attack_service::remove_synergy(
+        &state.pool,
+        war.id,
+        path.battlegroup.get(),
+        path.synergy_id,
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -821,7 +926,8 @@ async fn prefights(
 ) -> ApiResult<Json<Vec<WarPrefightResponse>>> {
     access_service::guard_visitor(&state.pool, path.alliance_id, user.id).await?;
     Ok(Json(
-        war_attack_service::prefights(&state.pool, &war, path.alliance_id, path.battlegroup.get()).await?,
+        war_attack_service::prefights(&state.pool, &war, path.alliance_id, path.battlegroup.get())
+            .await?,
     ))
 }
 
@@ -849,7 +955,16 @@ async fn add_prefight(
     guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
     Ok((
         StatusCode::CREATED,
-        Json(war_attack_service::add_prefight(&state.pool, &war, path.alliance_id, path.battlegroup.get(), &body).await?),
+        Json(
+            war_attack_service::add_prefight(
+                &state.pool,
+                &war,
+                path.alliance_id,
+                path.battlegroup.get(),
+                &body,
+            )
+            .await?,
+        ),
     ))
 }
 
@@ -870,7 +985,13 @@ async fn remove_prefight(
     Path(path): Path<WarPrefightPath>,
 ) -> ApiResult<StatusCode> {
     guard_member_can_edit(&state, &war, path.alliance_id, user.id).await?;
-    war_attack_service::remove_prefight(&state.pool, war.id, path.battlegroup.get(), path.prefight_id).await?;
+    war_attack_service::remove_prefight(
+        &state.pool,
+        war.id,
+        path.battlegroup.get(),
+        path.prefight_id,
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -893,8 +1014,13 @@ async fn get_suggested_attackers(
     Query(query): Query<SuggestedAttackersQuery>,
 ) -> ApiResult<Json<SuggestedAttackersResponse>> {
     access_service::guard_visitor(&state.pool, path.alliance_id, user.id).await?;
-    let suggestions =
-        attacker_suggestion_service::get_one_fight_suggestion(&state.pool, &war, path.battlegroup.get(), path.node_number, query.all_nodes)
-            .await?;
+    let suggestions = attacker_suggestion_service::get_one_fight_suggestion(
+        &state.pool,
+        &war,
+        path.battlegroup.get(),
+        path.node_number,
+        query.all_nodes,
+    )
+    .await?;
     Ok(Json(suggestions))
 }

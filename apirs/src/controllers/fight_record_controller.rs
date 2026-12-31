@@ -44,7 +44,9 @@ async fn list(
     State(state): State<AppState>,
     Query(query): Query<FightRecordsQuery>,
 ) -> ApiResult<Json<PaginatedFightRecordsResponse>> {
-    Ok(Json(fight_record_service::list(&state.pool, user.id, &query).await?))
+    Ok(Json(
+        fight_record_service::list(&state.pool, user.id, &query).await?,
+    ))
 }
 
 /// Import fights from outside the app; duplicates are skipped.
@@ -65,7 +67,10 @@ async fn import(
     Path(alliance_id): Path<Uuid>,
     Body(body): Body<FightRecordImportRequest>,
 ) -> ApiResult<(StatusCode, Json<FightRecordImportResponse>)> {
-    Ok((StatusCode::CREATED, Json(fight_record_service::import(&state.pool, alliance_id, user.id, &body.rows).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(fight_record_service::import(&state.pool, alliance_id, user.id, &body.rows).await?),
+    ))
 }
 
 /// Elo after each ended war of a season (the displayed one by default).
@@ -85,5 +90,8 @@ async fn ranking(
     Path(alliance_id): Path<Uuid>,
     Query(query): Query<SeasonQuery>,
 ) -> ApiResult<Json<RankingHistoryResponse>> {
-    Ok(Json(fight_record_service::ranking_history(&state.pool, user.id, alliance_id, query.season_id).await?))
+    Ok(Json(
+        fight_record_service::ranking_history(&state.pool, user.id, alliance_id, query.season_id)
+            .await?,
+    ))
 }

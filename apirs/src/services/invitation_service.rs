@@ -17,11 +17,18 @@ pub async fn for_user(pool: &PgPool, user_id: Uuid) -> ApiResult<Vec<AllianceInv
 }
 
 /// `get_invitations_for_user` narrowed to one of the user's accounts.
-pub async fn for_player(pool: &PgPool, user_id: Uuid, game_account_id: Uuid) -> ApiResult<Vec<AllianceInvitationResponse>> {
+pub async fn for_player(
+    pool: &PgPool,
+    user_id: Uuid,
+    game_account_id: Uuid,
+) -> ApiResult<Vec<AllianceInvitationResponse>> {
     Ok(invitation_repository::pending_for_account(pool, user_id, game_account_id).await?)
 }
 
-pub async fn for_alliance(pool: &PgPool, alliance_id: Uuid) -> ApiResult<Vec<AllianceInvitationResponse>> {
+pub async fn for_alliance(
+    pool: &PgPool,
+    alliance_id: Uuid,
+) -> ApiResult<Vec<AllianceInvitationResponse>> {
     Ok(invitation_repository::pending_of_alliance(pool, alliance_id).await?)
 }
 
@@ -46,13 +53,26 @@ pub async fn create(
     } else {
         assert_can_become_visitor(&mut transaction, alliance_id, game_account_id).await?;
     }
-    let pending = invitation_repository::has_pending(&mut *transaction, alliance_id, game_account_id, kind).await?;
+    let pending =
+        invitation_repository::has_pending(&mut *transaction, alliance_id, game_account_id, kind)
+            .await?;
     if pending {
-        return Err(conflict("A pending invitation already exists for this game account in this alliance"));
+        return Err(conflict(
+            "A pending invitation already exists for this game account in this alliance",
+        ));
     }
-    let inviter = inviter.ok_or_else(|| forbidden("You don't have a game account in this alliance"))?;
+    let inviter =
+        inviter.ok_or_else(|| forbidden("You don't have a game account in this alliance"))?;
     let id = Uuid::now_v7();
-    invitation_repository::insert(&mut *transaction, id, alliance_id, game_account_id, inviter.id, kind).await?;
+    invitation_repository::insert(
+        &mut *transaction,
+        id,
+        alliance_id,
+        game_account_id,
+        inviter.id,
+        kind,
+    )
+    .await?;
     transaction.commit().await?;
     Ok(invitation_repository::get(pool, id).await?)
 }
@@ -76,12 +96,26 @@ async fn pending_for_user(pool: &PgPool, id: Uuid, user_id: Uuid) -> ApiResult<P
     Ok(invitation)
 }
 
-pub async fn accept(pool: &PgPool, id: Uuid, user_id: Uuid) -> ApiResult<AllianceInvitationResponse> {
+pub async fn accept(
+    pool: &PgPool,
+    id: Uuid,
+    user_id: Uuid,
+) -> ApiResult<AllianceInvitationResponse> {
     let invitation = pending_for_user(pool, id, user_id).await?;
     if invitation.kind == InvitationType::Visitor {
         let mut transaction = pool.begin().await?;
-        assert_can_become_visitor(&mut transaction, invitation.alliance_id, invitation.game_account_id).await?;
-        visitor_repository::insert(&mut *transaction, invitation.alliance_id, invitation.game_account_id).await?;
+        assert_can_become_visitor(
+            &mut transaction,
+            invitation.alliance_id,
+            invitation.game_account_id,
+        )
+        .await?;
+        visitor_repository::insert(
+            &mut *transaction,
+            invitation.alliance_id,
+            invitation.game_account_id,
+        )
+        .await?;
         invitation_repository::respond(&mut *transaction, id, InvitationStatus::Accepted).await?;
         transaction.commit().await?;
         return Ok(invitation_repository::get(pool, id).await?);
@@ -93,15 +127,34 @@ pub async fn accept(pool: &PgPool, id: Uuid, user_id: Uuid) -> ApiResult<Allianc
     let mut transaction = pool.begin().await?;
     assert_room_for_member(&mut transaction, invitation.alliance_id).await?;
     // ponytail: Python commits the visitor removal on its own, before the rest of the acceptance.
-    visitor_repository::delete_all(&mut *transaction, invitation.alliance_id, invitation.game_account_id).await?;
-    alliance_repository::set_member_alliance(&mut *transaction, invitation.game_account_id, invitation.alliance_id).await?;
-    invitation_repository::decline_other_member_invitations(&mut *transaction, invitation.game_account_id, id).await?;
+    visitor_repository::delete_all(
+        &mut *transaction,
+        invitation.alliance_id,
+        invitation.game_account_id,
+    )
+    .await?;
+    alliance_repository::set_member_alliance(
+        &mut *transaction,
+        invitation.game_account_id,
+        invitation.alliance_id,
+    )
+    .await?;
+    invitation_repository::decline_other_member_invitations(
+        &mut *transaction,
+        invitation.game_account_id,
+        id,
+    )
+    .await?;
     invitation_repository::respond(&mut *transaction, id, InvitationStatus::Accepted).await?;
     transaction.commit().await?;
     Ok(invitation_repository::get(pool, id).await?)
 }
 
-pub async fn decline(pool: &PgPool, id: Uuid, user_id: Uuid) -> ApiResult<AllianceInvitationResponse> {
+pub async fn decline(
+    pool: &PgPool,
+    id: Uuid,
+    user_id: Uuid,
+) -> ApiResult<AllianceInvitationResponse> {
     pending_for_user(pool, id, user_id).await?;
     invitation_repository::respond(pool, id, InvitationStatus::Declined).await?;
     Ok(invitation_repository::get(pool, id).await?)
@@ -110,7 +163,9 @@ pub async fn decline(pool: &PgPool, id: Uuid, user_id: Uuid) -> ApiResult<Allian
 pub async fn cancel(pool: &PgPool, id: Uuid, alliance_id: Uuid) -> ApiResult<()> {
     let invitation = pending(pool, id).await?;
     if invitation.alliance_id != alliance_id {
-        return Err(forbidden("This invitation does not belong to this alliance"));
+        return Err(forbidden(
+            "This invitation does not belong to this alliance",
+        ));
     }
     invitation_repository::delete(pool, invitation.id).await?;
     Ok(())

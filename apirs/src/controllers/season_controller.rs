@@ -2,17 +2,19 @@
 
 use crate::dto::path_dto::SagaRolePath;
 use crate::shared::openapi::{ErrorResponse, Tagged};
-use utoipa_axum::routes;
-use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use axum::Json;
 use axum::extract::State;
 use http::StatusCode;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::controllers::champion_controller::audit;
 use crate::extractors::admin_extractor::AdminUser;
 use crate::extractors::current_user_extractor::CurrentUser;
-use crate::services::season_service::{self, SagaRoleResponse, SagaRoleUpsertRequest, SeasonCreateRequest, SeasonResponse};
+use crate::services::season_service::{
+    self, SagaRoleResponse, SagaRoleUpsertRequest, SeasonCreateRequest, SeasonResponse,
+};
 use crate::shared::audit::{Audit, Dto, NoBody};
 use crate::shared::error::ApiResult;
 use crate::shared::extract::{Body, Path};
@@ -44,8 +46,19 @@ pub fn router(audit_log: &Audit) -> OpenApiRouter<AppState> {
         (status = 409, description = "Number taken, or another season is current", body = ErrorResponse),
     ),
 )]
-async fn create(_admin: AdminUser, State(state): State<AppState>, Body(body): Body<SeasonCreateRequest>) -> ApiResult<(StatusCode, Json<SeasonResponse>)> {
-    Ok((StatusCode::CREATED, Json(season_service::create(&state.pool, body.number, body.format).await?.into())))
+async fn create(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Body(body): Body<SeasonCreateRequest>,
+) -> ApiResult<(StatusCode, Json<SeasonResponse>)> {
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            season_service::create(&state.pool, body.number, body.format)
+                .await?
+                .into(),
+        ),
+    ))
 }
 
 #[utoipa::path(
@@ -56,8 +69,17 @@ async fn create(_admin: AdminUser, State(state): State<AppState>, Body(body): Bo
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
-async fn list(_admin: AdminUser, State(state): State<AppState>) -> ApiResult<Json<Vec<SeasonResponse>>> {
-    Ok(Json(season_service::all(&state.pool).await?.into_iter().map(Into::into).collect()))
+async fn list(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+) -> ApiResult<Json<Vec<SeasonResponse>>> {
+    Ok(Json(
+        season_service::all(&state.pool)
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect(),
+    ))
 }
 
 /// Make the season the active one.
@@ -71,7 +93,11 @@ async fn list(_admin: AdminUser, State(state): State<AppState>) -> ApiResult<Jso
         (status = 409, description = "Another season is current", body = ErrorResponse),
     ),
 )]
-async fn open(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<SeasonResponse>> {
+async fn open(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<SeasonResponse>> {
     Ok(Json(season_service::open(&state.pool, id).await?.into()))
 }
 
@@ -86,7 +112,11 @@ async fn open(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<U
         (status = 409, description = "Season not closed, or another season is current", body = ErrorResponse),
     ),
 )]
-async fn revert(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<SeasonResponse>> {
+async fn revert(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<SeasonResponse>> {
     Ok(Json(season_service::revert(&state.pool, id).await?.into()))
 }
 
@@ -99,7 +129,11 @@ async fn revert(_admin: AdminUser, State(state): State<AppState>, Path(id): Path
         (status = 404, description = "Unknown season", body = ErrorResponse),
     ),
 )]
-async fn close(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<SeasonResponse>> {
+async fn close(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<SeasonResponse>> {
     Ok(Json(season_service::close(&state.pool, id).await?.into()))
 }
 
@@ -112,7 +146,11 @@ async fn close(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
-async fn saga(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<Vec<SagaRoleResponse>>> {
+async fn saga(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<Vec<SagaRoleResponse>>> {
     Ok(Json(season_service::saga_roles(&state.pool, id).await?))
 }
 
@@ -133,7 +171,10 @@ async fn upsert_saga(
     Path(path): Path<SagaRolePath>,
     Body(body): Body<SagaRoleUpsertRequest>,
 ) -> ApiResult<Json<SagaRoleResponse>> {
-    Ok(Json(season_service::upsert_saga_role(&state.pool, path.season_id, path.champion_id, &body).await?))
+    Ok(Json(
+        season_service::upsert_saga_role(&state.pool, path.season_id, path.champion_id, &body)
+            .await?,
+    ))
 }
 
 /// Every season, for members and visitors of an alliance.
@@ -145,9 +186,18 @@ async fn upsert_saga(
         (status = 403, description = "Caller is in no alliance", body = ErrorResponse),
     ),
 )]
-async fn list_public(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> ApiResult<Json<Vec<SeasonResponse>>> {
+async fn list_public(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+) -> ApiResult<Json<Vec<SeasonResponse>>> {
     season_service::guard_user_in_alliance(&state.pool, user.id).await?;
-    Ok(Json(season_service::all(&state.pool).await?.into_iter().map(Into::into).collect()))
+    Ok(Json(
+        season_service::all(&state.pool)
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect(),
+    ))
 }
 
 #[utoipa::path(
@@ -157,6 +207,11 @@ async fn list_public(CurrentUser(user): CurrentUser, State(state): State<AppStat
         (status = 200, description = "The current season, or null", body = Option<SeasonResponse>),
     ),
 )]
-async fn current(_user: CurrentUser, State(state): State<AppState>) -> ApiResult<Json<Option<SeasonResponse>>> {
-    Ok(Json(season_service::current(&state.pool).await?.map(Into::into)))
+async fn current(
+    _user: CurrentUser,
+    State(state): State<AppState>,
+) -> ApiResult<Json<Option<SeasonResponse>>> {
+    Ok(Json(
+        season_service::current(&state.pool).await?.map(Into::into),
+    ))
 }

@@ -42,8 +42,15 @@ pub enum Rank {
 }
 
 /// True if a live account of the user owns the live alliance or holds a row in the rank tables.
-pub async fn holds_rank(pool: &PgPool, user_id: Uuid, alliance_id: Uuid, rank: Rank) -> sqlx::Result<bool> {
-    Ok(rank_account(pool, user_id, alliance_id, rank).await?.is_some())
+pub async fn holds_rank(
+    pool: &PgPool,
+    user_id: Uuid,
+    alliance_id: Uuid,
+    rank: Rank,
+) -> sqlx::Result<bool> {
+    Ok(rank_account(pool, user_id, alliance_id, rank)
+        .await?
+        .is_some())
 }
 
 /// The live account holding the rank, the owner first.
@@ -60,18 +67,29 @@ pub async fn rank_account(
 }
 
 /// The user's live account visiting the alliance.
-pub async fn visitor_account(pool: &PgPool, alliance_id: Uuid, user_id: Uuid) -> sqlx::Result<Option<Uuid>> {
+pub async fn visitor_account(
+    pool: &PgPool,
+    alliance_id: Uuid,
+    user_id: Uuid,
+) -> sqlx::Result<Option<Uuid>> {
     access_repository::visitor_account(pool, alliance_id, user_id).await
 }
 
 /// Member or visitor.
 pub async fn is_visitor(pool: &PgPool, user_id: Uuid, alliance_id: Uuid) -> sqlx::Result<bool> {
-    Ok(access_repository::is_member(pool, user_id, alliance_id).await?
-        || visitor_account(pool, alliance_id, user_id).await?.is_some())
+    Ok(
+        access_repository::is_member(pool, user_id, alliance_id).await?
+            || visitor_account(pool, alliance_id, user_id).await?.is_some(),
+    )
 }
 
 /// 403 for someone who belongs to the alliance (member or visitor), 404 for anyone else.
-pub async fn rank_refusal(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, detail: &str) -> ApiError {
+pub async fn rank_refusal(
+    pool: &PgPool,
+    alliance_id: Uuid,
+    user_id: Uuid,
+    detail: &str,
+) -> ApiError {
     match is_visitor(pool, user_id, alliance_id).await {
         Ok(true) => forbidden(detail),
         Ok(false) => not_found(ALLIANCE_NOT_FOUND),
@@ -88,7 +106,12 @@ const fn rank_message(rank: Rank) -> &'static str {
 }
 
 /// `require_owner` / `require_officer` / `require_strategist`.
-pub async fn guard_rank(pool: &PgPool, alliance_id: Uuid, user_id: Uuid, rank: Rank) -> ApiResult<()> {
+pub async fn guard_rank(
+    pool: &PgPool,
+    alliance_id: Uuid,
+    user_id: Uuid,
+    rank: Rank,
+) -> ApiResult<()> {
     if holds_rank(pool, user_id, alliance_id, rank).await? {
         return Ok(());
     }

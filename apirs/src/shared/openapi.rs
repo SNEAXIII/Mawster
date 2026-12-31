@@ -32,7 +32,9 @@ pub struct MessageResponse {
 
 impl MessageResponse {
     pub fn new(message: impl Into<String>) -> Self {
-        Self { message: message.into() }
+        Self {
+            message: message.into(),
+        }
     }
 }
 
@@ -62,8 +64,14 @@ impl Modify for SecurityAddon {
 fn operations_mut(openapi: &mut OpenApi) -> impl Iterator<Item = &mut Operation> {
     openapi.paths.paths.values_mut().flat_map(|item| {
         [
-            &mut item.get, &mut item.put, &mut item.post, &mut item.delete,
-            &mut item.options, &mut item.head, &mut item.patch, &mut item.trace,
+            &mut item.get,
+            &mut item.put,
+            &mut item.post,
+            &mut item.delete,
+            &mut item.options,
+            &mut item.head,
+            &mut item.patch,
+            &mut item.trace,
         ]
         .into_iter()
         .flatten()
@@ -71,8 +79,14 @@ fn operations_mut(openapi: &mut OpenApi) -> impl Iterator<Item = &mut Operation>
 }
 
 fn error_response(description: &str, schema: &str) -> RefOr<Response> {
-    let content = ContentBuilder::new().schema(Some(Ref::from_schema_name(schema))).build();
-    ResponseBuilder::new().description(description).content("application/json", content).build().into()
+    let content = ContentBuilder::new()
+        .schema(Some(Ref::from_schema_name(schema)))
+        .build();
+    ResponseBuilder::new()
+        .description(description)
+        .content("application/json", content)
+        .build()
+        .into()
 }
 
 /// The errors a route gets from its extractors: 401 unless it is public (`security(())`), 422 when
@@ -81,11 +95,12 @@ pub fn document_extractor_errors(openapi: &mut OpenApi) {
     for operation in operations_mut(openapi) {
         let responses = &mut operation.responses.responses;
         if operation.security.is_none() {
-            responses
-                .entry("401".to_owned())
-                .or_insert_with(|| error_response("Missing, invalid or expired token", "ErrorResponse"));
+            responses.entry("401".to_owned()).or_insert_with(|| {
+                error_response("Missing, invalid or expired token", "ErrorResponse")
+            });
         }
-        if matches!(&operation.request_body, Some(RefOr::T(body)) if body.content.contains_key("application/json")) {
+        if matches!(&operation.request_body, Some(RefOr::T(body)) if body.content.contains_key("application/json"))
+        {
             responses
                 .entry("422".to_owned())
                 .or_insert_with(|| error_response("Invalid body", "ValidationErrorResponse"));

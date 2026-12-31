@@ -10,7 +10,7 @@ use crate::services::catalog_service::{
 };
 use crate::shared::error::ApiResult;
 use crate::shared::extract::Query;
-use crate::shared::openapi::{ErrorResponse, ValidationErrorResponse, Tagged};
+use crate::shared::openapi::{ErrorResponse, Tagged, ValidationErrorResponse};
 use crate::state::AppState;
 
 const TAG: &str = "Catalog";
@@ -35,8 +35,13 @@ pub fn router() -> OpenApiRouter<AppState> {
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
 )]
-async fn champions(State(state): State<AppState>, Query(query): Query<CatalogQuery>) -> ApiResult<Json<CatalogResponse>> {
-    Ok(Json(catalog_service::public_catalog(&state.pool, query.season_number).await?))
+async fn champions(
+    State(state): State<AppState>,
+    Query(query): Query<CatalogQuery>,
+) -> ApiResult<Json<CatalogResponse>> {
+    Ok(Json(
+        catalog_service::public_catalog(&state.pool, query.season_number).await?,
+    ))
 }
 
 /// Regular seasons, newest first.

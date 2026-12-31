@@ -31,10 +31,14 @@ impl<const MIN: i32, const MAX: i32> Visitor<'_> for BoundedVisitor<MIN, MAX> {
     fn visit_str<E: Error>(self, raw: &str) -> Result<Self::Value, E> {
         let value: i32 = raw.parse().map_err(E::custom)?;
         if value < MIN {
-            return Err(E::custom(format!("Input should be greater than or equal to {MIN}")));
+            return Err(E::custom(format!(
+                "Input should be greater than or equal to {MIN}"
+            )));
         }
         if value > MAX {
-            return Err(E::custom(format!("Input should be less than or equal to {MAX}")));
+            return Err(E::custom(format!(
+                "Input should be less than or equal to {MAX}"
+            )));
         }
         Ok(Bounded(value))
     }

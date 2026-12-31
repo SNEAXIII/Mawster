@@ -84,4 +84,3 @@ const fn twenty() -> i64 {
 const fn desc() -> SortOrder {
     SortOrder::Desc
 }
-

@@ -45,7 +45,8 @@ async fn create(
     Body(body): Body<GameAccountCreateRequest>,
 ) -> ApiResult<(StatusCode, Json<GameAccountResponse>)> {
     let account =
-        game_account_service::create(&state.pool, user.id, &body.game_pseudo, body.is_primary).await?;
+        game_account_service::create(&state.pool, user.id, &body.game_pseudo, body.is_primary)
+            .await?;
     Ok((StatusCode::CREATED, Json(account)))
 }
 
@@ -59,7 +60,9 @@ async fn list_mine(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
 ) -> ApiResult<Json<Vec<GameAccountResponse>>> {
-    Ok(Json(game_account_service::list_mine(&state.pool, user.id).await?))
+    Ok(Json(
+        game_account_service::list_mine(&state.pool, user.id).await?,
+    ))
 }
 
 /// Deleted accounts still inside their restore window.
@@ -72,7 +75,9 @@ async fn list_deleted(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
 ) -> ApiResult<Json<Vec<DeletedGameAccountResponse>>> {
-    Ok(Json(game_account_service::list_restorable(&state.pool, user.id).await?))
+    Ok(Json(
+        game_account_service::list_restorable(&state.pool, user.id).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -112,7 +117,8 @@ async fn update(
 ) -> ApiResult<Json<GameAccountResponse>> {
     let account = game_account_service::find_owned(&state.pool, id, user.id, false).await?;
     let updated =
-        game_account_service::update(&state.pool, &account, &body.game_pseudo, body.is_primary).await?;
+        game_account_service::update(&state.pool, &account, &body.game_pseudo, body.is_primary)
+            .await?;
     // ponytail: same unloaded alliance as GET: alliance_tag/alliance_name are null.
     Ok(Json(GameAccountResponse::new(updated, None)))
 }
@@ -155,7 +161,9 @@ async fn restore(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<GameAccountResponse>> {
     let account = game_account_service::find_owned(&state.pool, id, user.id, true).await?;
-    Ok(Json(game_account_service::restore(&state.pool, &account).await?))
+    Ok(Json(
+        game_account_service::restore(&state.pool, &account).await?,
+    ))
 }
 
 /// Every mastery with the account's levels; allies who may see the roster can read it too.
@@ -181,7 +189,9 @@ async fn get_masteries(
     {
         return Err(forbidden(game_account_service::NOT_YOUR_GAME_ACCOUNT));
     }
-    Ok(Json(game_account_service::masteries(&state.pool, id).await?))
+    Ok(Json(
+        game_account_service::masteries(&state.pool, id).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -201,5 +211,7 @@ async fn put_masteries(
     Body(body): Body<MasteryUpsertBody>,
 ) -> ApiResult<Json<Vec<GameAccountMasteryResponse>>> {
     game_account_service::find_owned(&state.pool, id, user.id, false).await?;
-    Ok(Json(game_account_service::upsert_masteries(&state.pool, id, &body.0).await?))
+    Ok(Json(
+        game_account_service::upsert_masteries(&state.pool, id, &body.0).await?,
+    ))
 }

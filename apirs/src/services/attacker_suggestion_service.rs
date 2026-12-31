@@ -45,9 +45,7 @@ pub async fn get_one_fight_suggestion(
     // Before the filter: having fought the defender on any node is enough.
     let fought = accounts_by_champion(&fights);
 
-    let has_fights_on_node = fights
-        .iter()
-        .any(|fight| fight.node_number == node);
+    let has_fights_on_node = fights.iter().any(|fight| fight.node_number == node);
     let is_fallback = !(all_nodes || has_fights_on_node);
 
     if !(all_nodes || is_fallback) {
@@ -94,13 +92,9 @@ async fn counted_fights(
         format,
     )
     .await?;
-    let imported = attacker_suggestion_repository::imported_fights(
-        pool,
-        alliance_id,
-        defender_id,
-        format,
-    )
-    .await?;
+    let imported =
+        attacker_suggestion_repository::imported_fights(pool, alliance_id, defender_id, format)
+            .await?;
 
     let war_ids: HashSet<Uuid> = recorded.iter().map(|fight| fight.war_id).collect();
     let war_ids = Vec::from_iter(war_ids);
@@ -137,7 +131,9 @@ fn supports_by<T: Eq + std::hash::Hash>(
         let Some(target) = target(&row) else { continue };
         let key = (row.war_id, row.battlegroup, target);
         let champions: &mut Vec<MatchupChampion> = supports.entry(key).or_default();
-        let already_there = champions.iter().any(|champion| champion.id == row.champion_id);
+        let already_there = champions
+            .iter()
+            .any(|champion| champion.id == row.champion_id);
         if !already_there {
             champions.push(MatchupChampion {
                 id: row.champion_id,
@@ -220,12 +216,16 @@ async fn suggestions(
         ..Default::default()
     };
     let entries =
-        war_attack_service::attacker_availability(pool, war.alliance_id, bg, war, format, &query).await?;
+        war_attack_service::attacker_availability(pool, war.alliance_id, bg, war, format, &query)
+            .await?;
     let saga = roster_service::current_saga(pool).await?;
 
     let mut copies: HashMap<Uuid, Vec<AttackerAvailability>> = HashMap::new();
     for entry in entries {
-        copies.entry(entry.copy.champion_id).or_default().push(entry);
+        copies
+            .entry(entry.copy.champion_id)
+            .or_default()
+            .push(entry);
     }
 
     let mut items = Vec::new();

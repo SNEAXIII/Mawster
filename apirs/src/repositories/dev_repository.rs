@@ -13,24 +13,35 @@ pub async fn public_tables(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<St
 }
 
 /// DELETE rather than TRUNCATE, FK triggers off for the transaction.
-pub async fn delete_all_rows(transaction: &mut PgConnection, tables: &[String]) -> sqlx::Result<()> {
-    sqlx::query!("SET LOCAL session_replication_role = replica").execute(&mut *transaction).await?;
+pub async fn delete_all_rows(
+    transaction: &mut PgConnection,
+    tables: &[String],
+) -> sqlx::Result<()> {
+    sqlx::query!("SET LOCAL session_replication_role = replica")
+        .execute(&mut *transaction)
+        .await?;
     for table in tables {
         let quoted = table.replace('"', "\"\"");
-        sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM \"{quoted}\""))).execute(&mut *transaction).await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM \"{quoted}\"")))
+            .execute(&mut *transaction)
+            .await?;
     }
     Ok(())
 }
 
 /// Put the account in the alliance; its pseudo, `None` when the account is unknown.
-pub async fn force_alliance(executor: impl PgExecutor<'_>, game_account_id: Uuid, alliance_id: Uuid) -> sqlx::Result<Option<String>> {
+pub async fn force_alliance(
+    executor: impl PgExecutor<'_>,
+    game_account_id: Uuid,
+    alliance_id: Uuid,
+) -> sqlx::Result<Option<String>> {
     sqlx::query_scalar!(
         "UPDATE game_account SET alliance_id = $2 WHERE id = $1 RETURNING game_pseudo",
         game_account_id,
         alliance_id
     )
-            .fetch_optional(executor)
-            .await
+    .fetch_optional(executor)
+    .await
 }
 
 pub async fn log_login(executor: impl PgExecutor<'_>, user_id: Uuid) -> sqlx::Result<()> {
@@ -39,8 +50,8 @@ pub async fn log_login(executor: impl PgExecutor<'_>, user_id: Uuid) -> sqlx::Re
         Uuid::now_v7(),
         user_id
     )
-        .execute(executor)
-        .await?;
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
@@ -49,7 +60,10 @@ pub struct ChampionId {
     pub id: Uuid,
 }
 
-pub async fn champion_ids_by_name(executor: impl PgExecutor<'_>, names: &[String]) -> sqlx::Result<Vec<ChampionId>> {
+pub async fn champion_ids_by_name(
+    executor: impl PgExecutor<'_>,
+    names: &[String],
+) -> sqlx::Result<Vec<ChampionId>> {
     sqlx::query_as!(
         ChampionId,
         r#"SELECT name, id FROM champion WHERE name = ANY($1)"#,
@@ -68,7 +82,7 @@ pub async fn insert_seeded_war(
     acc: Uuid,
     tier: i32,
 ) -> sqlx::Result<()> {
-                sqlx::query!(
+    sqlx::query!(
                     "INSERT INTO war (id, created_at, alliance_id, season_id, opponent_name, status, created_by_id, tier, snapshotted_at) \
                      VALUES ($1, now(), $2, $3, 'Seeded fights', 'ENDED', $4, $5, now())",
                     war,
@@ -83,11 +97,17 @@ pub async fn insert_seeded_war(
 }
 
 pub async fn first_champions(executor: impl PgExecutor<'_>, limit: i64) -> sqlx::Result<Vec<Uuid>> {
-    sqlx::query_scalar!("SELECT id FROM champion ORDER BY ctid LIMIT $1", limit).fetch_all(executor).await
+    sqlx::query_scalar!("SELECT id FROM champion ORDER BY ctid LIMIT $1", limit)
+        .fetch_all(executor)
+        .await
 }
 
 /// A dummy 7r3 roster entry to attack with.
-pub async fn insert_attacker(transaction: &mut PgConnection, game_account_id: Uuid, champion_id: Uuid) -> sqlx::Result<Uuid> {
+pub async fn insert_attacker(
+    transaction: &mut PgConnection,
+    game_account_id: Uuid,
+    champion_id: Uuid,
+) -> sqlx::Result<Uuid> {
     let id = Uuid::now_v7();
     sqlx::query!(
         "INSERT INTO champion_user (id, game_account_id, champion_id, stars, rank, signature, ascension, attack_preference) \
@@ -129,8 +149,11 @@ pub async fn insert_placement(
     Ok(())
 }
 
-pub async fn insert_fight_record(executor: impl PgExecutor<'_>, placement: Uuid) -> sqlx::Result<()> {
-        sqlx::query!(
+pub async fn insert_fight_record(
+    executor: impl PgExecutor<'_>,
+    placement: Uuid,
+) -> sqlx::Result<()> {
+    sqlx::query!(
             "INSERT INTO war_fight_record (id, created_at, war_defense_placement_id, rank, ascension) VALUES ($1, now(), $2, 3, 0)",
             Uuid::now_v7(),
             placement
@@ -141,7 +164,13 @@ pub async fn insert_fight_record(executor: impl PgExecutor<'_>, placement: Uuid)
 }
 
 /// True if the node had a placement to update.
-pub async fn set_node_attacker(executor: impl PgExecutor<'_>, war_id: Uuid, battlegroup: i32, node: i32, attacker: Uuid) -> sqlx::Result<bool> {
+pub async fn set_node_attacker(
+    executor: impl PgExecutor<'_>,
+    war_id: Uuid,
+    battlegroup: i32,
+    node: i32,
+    attacker: Uuid,
+) -> sqlx::Result<bool> {
     sqlx::query!(
         "UPDATE war_defense_placement SET attacker_champion_user_id = $4 WHERE id = \
          (SELECT id FROM war_defense_placement WHERE war_id = $1 AND battlegroup = $2 AND node_number = $3 ORDER BY ctid LIMIT 1)",
@@ -155,7 +184,13 @@ pub async fn set_node_attacker(executor: impl PgExecutor<'_>, war_id: Uuid, batt
     .map(|r| r.rows_affected() > 0)
 }
 
-pub async fn insert_mastery(executor: impl PgExecutor<'_>, id: Uuid, name: &str, max_value: i32, order: i32) -> sqlx::Result<()> {
+pub async fn insert_mastery(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    name: &str,
+    max_value: i32,
+    order: i32,
+) -> sqlx::Result<()> {
     sqlx::query!(
         r#"INSERT INTO mastery (id, name, max_value, "order") VALUES ($1, $2, $3, $4)"#,
         id,
@@ -163,19 +198,30 @@ pub async fn insert_mastery(executor: impl PgExecutor<'_>, id: Uuid, name: &str,
         max_value,
         order
     )
-        .execute(executor)
-        .await?;
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
 /// Heap order, like Python's bare `select(User)`.
 pub async fn users(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<DevUserResponse>> {
-    sqlx::query_as!(DevUserResponse, r#"SELECT id, login, email_hash, role FROM "user" ORDER BY ctid"#).fetch_all(executor).await
+    sqlx::query_as!(
+        DevUserResponse,
+        r#"SELECT id, login, email_hash, role FROM "user" ORDER BY ctid"#
+    )
+    .fetch_all(executor)
+    .await
 }
 
 /// Deleted accounts included.
-pub async fn owner_of_pseudo(executor: impl PgExecutor<'_>, pseudo: &str) -> sqlx::Result<Option<Uuid>> {
-    sqlx::query_scalar!("SELECT user_id FROM game_account WHERE game_pseudo = $1 ORDER BY ctid LIMIT 1", pseudo)
-        .fetch_optional(executor)
-        .await
+pub async fn owner_of_pseudo(
+    executor: impl PgExecutor<'_>,
+    pseudo: &str,
+) -> sqlx::Result<Option<Uuid>> {
+    sqlx::query_scalar!(
+        "SELECT user_id FROM game_account WHERE game_pseudo = $1 ORDER BY ctid LIMIT 1",
+        pseudo
+    )
+    .fetch_optional(executor)
+    .await
 }

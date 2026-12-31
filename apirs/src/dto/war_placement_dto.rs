@@ -46,7 +46,8 @@ impl PlacementDefender {
         Self {
             champion_id: placement.champion_id,
             champion_name: champion.map_or_else(String::new, |champion| champion.name.clone()),
-            champion_class: champion.map_or_else(String::new, |champion| champion.champion_class.clone()),
+            champion_class: champion
+                .map_or_else(String::new, |champion| champion.champion_class.clone()),
             image_url: champion.and_then(|champion| champion.image_url.clone()),
             is_saga_attacker: saga.0,
             is_saga_defender: saga.1,
@@ -68,7 +69,10 @@ pub struct PlacementNote {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-#[allow(clippy::struct_excessive_bools, reason = "the wire shape of api/'s WarPlacementResponse")]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "the wire shape of api/'s WarPlacementResponse"
+)]
 pub struct PlacementFight {
     pub ko_count: i32,
     pub assist_ko_count: i32,

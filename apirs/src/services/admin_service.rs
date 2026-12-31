@@ -14,14 +14,11 @@ use crate::services::war_service;
 use crate::shared::error::{ApiError, ApiResult, bad_request};
 
 pub use crate::dto::admin_dto::{
-    AllianceSnapshotStatResponse, AuditQuery, AuditResult, PurgeQuery, PurgeScope, UserAdminViewSingleUser, UsersQuery,
+    AllianceSnapshotStatResponse, AuditQuery, AuditResult, PurgeQuery, PurgeScope,
+    UserAdminViewSingleUser, UsersQuery,
 };
 
 // ─── Users ─────────────────────────────────────────────────────
-
-
-
-
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct UserAdminViewAllUsers {
@@ -34,11 +31,20 @@ pub struct UserAdminViewAllUsers {
 pub async fn users(pool: &PgPool, query: &UsersQuery) -> ApiResult<UserAdminViewAllUsers> {
     let total = admin_repository::count_users(pool, query).await?;
     let users = admin_repository::users_page(pool, query).await?;
-    Ok(UserAdminViewAllUsers { users, total_users: total, total_pages: (total + query.size - 1) / query.size, current_page: query.page })
+    Ok(UserAdminViewAllUsers {
+        users,
+        total_users: total,
+        total_pages: (total + query.size - 1) / query.size,
+        current_page: query.page,
+    })
 }
 
-
-async fn target(pool: &PgPool, id: Uuid, require_disabled: Option<bool>, forbid_admin: bool) -> ApiResult<UserTarget> {
+async fn target(
+    pool: &PgPool,
+    id: Uuid,
+    require_disabled: Option<bool>,
+    forbid_admin: bool,
+) -> ApiResult<UserTarget> {
     let user = admin_repository::target(pool, id)
         .await?
         .ok_or_else(|| bad_request("Le compte cible n'existe pas"))?;
@@ -122,9 +128,11 @@ pub async fn force_snapshot(pool: &PgPool) -> ApiResult<ForceSnapshotResponse> {
             snapshotted += 1;
         }
     }
-    Ok(ForceSnapshotResponse { snapshotted, skipped })
+    Ok(ForceSnapshotResponse {
+        snapshotted,
+        skipped,
+    })
 }
-
 
 pub async fn snapshot_stats(pool: &PgPool) -> ApiResult<Vec<AllianceSnapshotStatResponse>> {
     Ok(admin_repository::snapshot_stats(pool).await?)
@@ -151,7 +159,13 @@ fn utc() -> String {
 
 /// `VisionStatsService.window_start`: midnight UTC of the window's first day, None for all time.
 pub fn window_start(days: i64) -> Option<DateTime<Utc>> {
-    (days > 0).then(|| (Utc::now().date_naive() - Duration::days(days - 1)).and_hms_opt(0, 0, 0).map(|d| d.and_utc())).flatten()
+    (days > 0)
+        .then(|| {
+            (Utc::now().date_naive() - Duration::days(days - 1))
+                .and_hms_opt(0, 0, 0)
+                .map(|d| d.and_utc())
+        })
+        .flatten()
 }
 
 /// `accounts` counts distinct accounts (reach), `events` the rows (activity).
@@ -198,15 +212,26 @@ pub struct LoginStatsResponse {
 }
 
 fn bucket(events: &[&LoginEvent]) -> LoginBucket {
-    let logins = events.iter().filter(|e| e.kind == LoginEventKind::Login).count();
+    let logins = events
+        .iter()
+        .filter(|e| e.kind == LoginEventKind::Login)
+        .count();
     let accounts: std::collections::HashSet<Uuid> = events.iter().map(|e| e.user_id).collect();
-    LoginBucket { accounts: accounts.len(), events: events.len(), logins, refreshes: events.len() - logins }
+    LoginBucket {
+        accounts: accounts.len(),
+        events: events.len(),
+        logins,
+        refreshes: events.len() - logins,
+    }
 }
 
 /// Buckets in the asked time zone; the zone is validated (and applied) by Postgres' IANA db.
 pub async fn login_stats(pool: &PgPool, query: &LoginStatsQuery) -> ApiResult<LoginStatsResponse> {
     if !admin_repository::zone_is_known(pool, &query.tz).await {
-        return Err(ApiError::Detail(http::StatusCode::UNPROCESSABLE_ENTITY, json!(format!("Unknown time zone: {}", query.tz))));
+        return Err(ApiError::Detail(
+            http::StatusCode::UNPROCESSABLE_ENTITY,
+            json!(format!("Unknown time zone: {}", query.tz)),
+        ));
     }
     let start = window_start(query.days);
     let rows = admin_repository::login_events(pool, &query.tz, start, query.kind).await?;
@@ -217,25 +242,45 @@ pub async fn login_stats(pool: &PgPool, query: &LoginStatsQuery) -> ApiResult<Lo
     let mut months = Vec::new();
     if let Some(first) = first {
         let now = admin_repository::local_now(pool, &query.tz).await?;
-        let last = rows.iter().map(|r| r.local).chain([now]).max().unwrap_or(now);
+        let last = rows
+            .iter()
+            .map(|r| r.local)
+            .chain([now])
+            .max()
+            .unwrap_or(now);
         let (mut y, mut m) = (first.year(), first.month());
         while (y, m) <= (last.year(), last.month()) {
             let key = format!("{y:04}-{m:02}");
-            let group: Vec<_> = rows.iter().filter(|r| r.local.year() == y && r.local.month() == m).collect();
-            months.push(LoginMonthStat { bucket: bucket(&group), month: key });
+            let group: Vec<_> = rows
+                .iter()
+                .filter(|r| r.local.year() == y && r.local.month() == m)
+                .collect();
+            months.push(LoginMonthStat {
+                bucket: bucket(&group),
+                month: key,
+            });
             (y, m) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
         }
     }
     let by_weekday = (0..7u32)
         .map(|weekday| {
-            let group: Vec<_> = rows.iter().filter(|r| r.local.weekday().num_days_from_monday() == weekday).collect();
-            LoginWeekdayStat { bucket: bucket(&group), weekday }
+            let group: Vec<_> = rows
+                .iter()
+                .filter(|r| r.local.weekday().num_days_from_monday() == weekday)
+                .collect();
+            LoginWeekdayStat {
+                bucket: bucket(&group),
+                weekday,
+            }
         })
         .collect();
     let by_hour = (0..24u32)
         .map(|hour| {
             let group: Vec<_> = rows.iter().filter(|r| r.local.hour() == hour).collect();
-            LoginHourStat { bucket: bucket(&group), hour }
+            LoginHourStat {
+                bucket: bucket(&group),
+                hour,
+            }
         })
         .collect();
     let all: Vec<_> = rows.iter().collect();
@@ -255,22 +300,81 @@ pub async fn login_stats(pool: &PgPool, query: &LoginStatsQuery) -> ApiResult<Lo
 
 /// `_audited_endpoints`, frozen from `api/`: each router tag with its audited (method, route).
 pub const AUDITED: &[(&str, &[(&str, &str)])] = &[
-    ("Admin", &[("DELETE", "/admin/users/delete/{user_uuid_to_delete}"), ("GET", "/admin/users"), ("GET", "/admin/wars/snapshot-stats"), ("PATCH", "/admin/users/demote/{user_uuid_to_demote}"), ("PATCH", "/admin/users/disable/{user_uuid_to_disable}"), ("PATCH", "/admin/users/enable/{user_uuid_to_enable}"), ("PATCH", "/admin/users/promote/{user_uuid_to_promote}"), ("POST", "/admin/wars/force-snapshot")]),
-    ("Admin Audit", &[("DELETE", "/admin/audit-entries"), ("GET", "/admin/audit-entries"), ("GET", "/admin/audit-entries/filters")]),
-    ("Ascension Requests (Admin)", &[("DELETE", "/admin/ascension-requests/{request_id}"), ("GET", "/admin/ascension-requests"), ("POST", "/admin/ascension-requests/{request_id}/accept")]),
-    ("Champions (Admin)", &[("DELETE", "/admin/champions/{champion_id}"), ("PATCH", "/admin/champions/{champion_id}/alias"), ("PATCH", "/admin/champions/{champion_id}/ascendable"), ("PATCH", "/admin/champions/{champion_id}/prefight"), ("PATCH", "/admin/champions/{champion_id}/seven-stars"), ("POST", "/admin/champions/load")]),
+    (
+        "Admin",
+        &[
+            ("DELETE", "/admin/users/delete/{user_uuid_to_delete}"),
+            ("GET", "/admin/users"),
+            ("GET", "/admin/wars/snapshot-stats"),
+            ("PATCH", "/admin/users/demote/{user_uuid_to_demote}"),
+            ("PATCH", "/admin/users/disable/{user_uuid_to_disable}"),
+            ("PATCH", "/admin/users/enable/{user_uuid_to_enable}"),
+            ("PATCH", "/admin/users/promote/{user_uuid_to_promote}"),
+            ("POST", "/admin/wars/force-snapshot"),
+        ],
+    ),
+    (
+        "Admin Audit",
+        &[
+            ("DELETE", "/admin/audit-entries"),
+            ("GET", "/admin/audit-entries"),
+            ("GET", "/admin/audit-entries/filters"),
+        ],
+    ),
+    (
+        "Ascension Requests (Admin)",
+        &[
+            ("DELETE", "/admin/ascension-requests/{request_id}"),
+            ("GET", "/admin/ascension-requests"),
+            ("POST", "/admin/ascension-requests/{request_id}/accept"),
+        ],
+    ),
+    (
+        "Champions (Admin)",
+        &[
+            ("DELETE", "/admin/champions/{champion_id}"),
+            ("PATCH", "/admin/champions/{champion_id}/alias"),
+            ("PATCH", "/admin/champions/{champion_id}/ascendable"),
+            ("PATCH", "/admin/champions/{champion_id}/prefight"),
+            ("PATCH", "/admin/champions/{champion_id}/seven-stars"),
+            ("POST", "/admin/champions/load"),
+        ],
+    ),
     ("Login Stats", &[("GET", "/admin/logins/stats")]),
-    ("Moderation", &[("DELETE", "/admin/users/{user_id}/mute"), ("GET", "/admin/mutes"), ("GET", "/admin/note-reports"), ("GET", "/admin/notes/{note_id}/revisions"), ("GET", "/admin/warns"), ("POST", "/admin/note-reports/{report_id}/resolve"), ("POST", "/admin/users/{user_id}/mute"), ("POST", "/admin/users/{user_id}/warn")]),
-    ("Season", &[("GET", "/admin/seasons"), ("GET", "/admin/seasons/{season_id}/saga"), ("PATCH", "/admin/seasons/{season_id}/close"), ("PATCH", "/admin/seasons/{season_id}/open"), ("PATCH", "/admin/seasons/{season_id}/revert"), ("POST", "/admin/seasons"), ("PUT", "/admin/seasons/{season_id}/saga/{champion_id}")]),
-    ("Vision Stats", &[("GET", "/admin/vision/imports"), ("GET", "/admin/vision/stats"), ("GET", "/admin/vision/users")]),
+    (
+        "Moderation",
+        &[
+            ("DELETE", "/admin/users/{user_id}/mute"),
+            ("GET", "/admin/mutes"),
+            ("GET", "/admin/note-reports"),
+            ("GET", "/admin/notes/{note_id}/revisions"),
+            ("GET", "/admin/warns"),
+            ("POST", "/admin/note-reports/{report_id}/resolve"),
+            ("POST", "/admin/users/{user_id}/mute"),
+            ("POST", "/admin/users/{user_id}/warn"),
+        ],
+    ),
+    (
+        "Season",
+        &[
+            ("GET", "/admin/seasons"),
+            ("GET", "/admin/seasons/{season_id}/saga"),
+            ("PATCH", "/admin/seasons/{season_id}/close"),
+            ("PATCH", "/admin/seasons/{season_id}/open"),
+            ("PATCH", "/admin/seasons/{season_id}/revert"),
+            ("POST", "/admin/seasons"),
+            ("PUT", "/admin/seasons/{season_id}/saga/{champion_id}"),
+        ],
+    ),
+    (
+        "Vision Stats",
+        &[
+            ("GET", "/admin/vision/imports"),
+            ("GET", "/admin/vision/stats"),
+            ("GET", "/admin/vision/users"),
+        ],
+    ),
 ];
-
-
-
-
-
-
-
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct AuditEntryResponse {
@@ -338,7 +442,13 @@ pub async fn audit_entries(pool: &PgPool, query: &AuditQuery) -> ApiResult<Pagin
         })
         .collect();
     let pages = ((total + query.size - 1) / query.size).max(1);
-    Ok(PaginatedAuditEntries { items, total, page: query.page, size: query.size, pages })
+    Ok(PaginatedAuditEntries {
+        items,
+        total,
+        page: query.page,
+        size: query.size,
+        pages,
+    })
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -370,13 +480,25 @@ pub async fn audit_filters(pool: &PgPool) -> ApiResult<AuditFiltersResponse> {
         .iter()
         .map(|(name, eps)| AuditRouterFilter {
             name: (*name).to_owned(),
-            endpoints: eps.iter().map(|(m, r)| AuditEndpointFilter { method: (*m).to_owned(), route: (*r).to_owned() }).collect(),
+            endpoints: eps
+                .iter()
+                .map(|(m, r)| AuditEndpointFilter {
+                    method: (*m).to_owned(),
+                    route: (*r).to_owned(),
+                })
+                .collect(),
         })
         .collect();
     let accounts = admin_repository::audited_accounts(pool).await?;
     Ok(AuditFiltersResponse {
         routers,
-        accounts: accounts.into_iter().map(|a| AuditAccountFilter { id: a.id, login: a.login }).collect(),
+        accounts: accounts
+            .into_iter()
+            .map(|a| AuditAccountFilter {
+                id: a.id,
+                login: a.login,
+            })
+            .collect(),
     })
 }
 

@@ -12,8 +12,8 @@ use validator::Validate;
 use crate::dto::user_dto::UserProfile;
 use crate::services::dev_service::{
     self, BatchSetupResponse, BulkFillResponse, BulkFillWarAttackersRequest, DevActionResponse,
-    DevLoginResponse, DevMasteryResponse, DevUserResponse, EnvInfoResponse, MarkerEvent, PromoteRequest,
-    SetupUserSpec,
+    DevLoginResponse, DevMasteryResponse, DevUserResponse, EnvInfoResponse, MarkerEvent,
+    PromoteRequest, SetupUserSpec,
 };
 use crate::services::user_service;
 use crate::shared::error::ApiResult;
@@ -97,8 +97,13 @@ struct LogMarkerRequest {
         (status = 401, description = "Invalid token, or unknown or unavailable account", body = ErrorResponse),
     ),
 )]
-async fn session(State(state): State<AppState>, Body(body): Body<TokenBody>) -> ApiResult<Json<UserProfile>> {
-    Ok(Json(UserProfile::from(dev_service::session_user(&state.pool, &state.jwt_codec, &body.token).await?)))
+async fn session(
+    State(state): State<AppState>,
+    Body(body): Body<TokenBody>,
+) -> ApiResult<Json<UserProfile>> {
+    Ok(Json(UserProfile::from(
+        dev_service::session_user(&state.pool, &state.jwt_codec, &body.token).await?,
+    )))
 }
 
 /// Every user, for the dev-login picker.
@@ -123,7 +128,10 @@ async fn users(State(state): State<AppState>) -> ApiResult<Json<Vec<DevUserRespo
         (status = 401, description = "Unknown or unavailable account", body = ErrorResponse),
     ),
 )]
-async fn login(State(state): State<AppState>, Body(body): Body<DevLoginRequest>) -> ApiResult<Json<DevLoginResponse>> {
+async fn login(
+    State(state): State<AppState>,
+    Body(body): Body<DevLoginRequest>,
+) -> ApiResult<Json<DevLoginResponse>> {
     let user = user_service::load_active(&state.pool, body.user_id).await?;
     tracing::warn!(user = user.login, "DEV LOGIN");
     Ok(Json(dev_service::tokens(&state.jwt_codec, &user)?))
@@ -140,7 +148,10 @@ async fn login(State(state): State<AppState>, Body(body): Body<DevLoginRequest>)
         (status = 404, description = "No game account or user with that name", body = ErrorResponse),
     ),
 )]
-async fn token(State(state): State<AppState>, Form(form): Form<TokenForm>) -> ApiResult<Json<DevLoginResponse>> {
+async fn token(
+    State(state): State<AppState>,
+    Form(form): Form<TokenForm>,
+) -> ApiResult<Json<DevLoginResponse>> {
     let user = dev_service::user_for_username(&state.pool, &form.username).await?;
     Ok(Json(dev_service::tokens(&state.jwt_codec, &user)?))
 }
@@ -192,7 +203,10 @@ struct FixturesResponse {
 )]
 async fn fixtures(State(state): State<AppState>) -> ApiResult<Json<FixturesResponse>> {
     dev_service::empty_all_tables(&state.pool).await?;
-    Ok(Json(FixturesResponse { message: "Fixtures loaded".into(), results: serde_json::Map::new() }))
+    Ok(Json(FixturesResponse {
+        message: "Fixtures loaded".into(),
+        results: serde_json::Map::new(),
+    }))
 }
 
 /// Put an account in an alliance, bypassing invitations.
@@ -206,8 +220,13 @@ async fn fixtures(State(state): State<AppState>) -> ApiResult<Json<FixturesRespo
         (status = 404, description = "Unknown account", body = ErrorResponse),
     ),
 )]
-async fn force_join(State(state): State<AppState>, Body(body): Body<DevJoinAllianceRequest>) -> ApiResult<Json<DevActionResponse>> {
-    Ok(Json(dev_service::force_join(&state.pool, body.game_account_id, body.alliance_id).await?))
+async fn force_join(
+    State(state): State<AppState>,
+    Body(body): Body<DevJoinAllianceRequest>,
+) -> ApiResult<Json<DevActionResponse>> {
+    Ok(Json(
+        dev_service::force_join(&state.pool, body.game_account_id, body.alliance_id).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -220,7 +239,10 @@ async fn force_join(State(state): State<AppState>, Body(body): Body<DevJoinAllia
         (status = 404, description = "Unknown user", body = ErrorResponse),
     ),
 )]
-async fn promote(State(state): State<AppState>, Body(body): Body<PromoteRequest>) -> ApiResult<Json<DevActionResponse>> {
+async fn promote(
+    State(state): State<AppState>,
+    Body(body): Body<PromoteRequest>,
+) -> ApiResult<Json<DevActionResponse>> {
     Ok(Json(dev_service::promote(&state.pool, &body).await?))
 }
 
@@ -240,7 +262,9 @@ async fn batch_setup(
     State(state): State<AppState>,
     Body(ValidList(specs)): Body<ValidList<SetupUserSpec>>,
 ) -> ApiResult<Json<BatchSetupResponse>> {
-    Ok(Json(dev_service::batch_setup(&state.pool, &state.jwt_codec, &specs).await?))
+    Ok(Json(
+        dev_service::batch_setup(&state.pool, &state.jwt_codec, &specs).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -266,7 +290,8 @@ async fn create_mastery(
     State(state): State<AppState>,
     Body(body): Body<DevCreateMasteryRequest>,
 ) -> ApiResult<(StatusCode, Json<DevMasteryResponse>)> {
-    let mastery = dev_service::create_mastery(&state.pool, &body.name, body.max_value, body.order).await?;
+    let mastery =
+        dev_service::create_mastery(&state.pool, &body.name, body.max_value, body.order).await?;
     Ok((StatusCode::CREATED, Json(mastery)))
 }
 
@@ -285,7 +310,9 @@ async fn bulk_fill(
     State(state): State<AppState>,
     Body(body): Body<BulkFillWarAttackersRequest>,
 ) -> ApiResult<Json<BulkFillResponse>> {
-    Ok(Json(dev_service::bulk_fill_war_attackers(&state.pool, &body).await?))
+    Ok(Json(
+        dev_service::bulk_fill_war_attackers(&state.pool, &body).await?,
+    ))
 }
 
 /// A test start or end line in the server log.

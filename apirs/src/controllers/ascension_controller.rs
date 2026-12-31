@@ -1,12 +1,12 @@
 //! `/ascension-requests` (players) and `/admin/ascension-requests` (admins, audited).
 
 use crate::shared::openapi::{ErrorResponse, Tagged};
-use utoipa_axum::routes;
-use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use axum::Json;
 use axum::extract::State;
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use utoipa_axum::routes;
 use uuid::Uuid;
 use validator::Validate;
 
@@ -44,8 +44,13 @@ pub fn router(audit_log: &Audit) -> OpenApiRouter<AppState> {
         (status = 200, description = "Champion ids", body = Vec<Uuid>),
     ),
 )]
-async fn champion_ids(_user: CurrentUser, State(state): State<AppState>) -> ApiResult<Json<Vec<Uuid>>> {
-    Ok(Json(ascension_service::requested_champion_ids(&state.pool).await?))
+async fn champion_ids(
+    _user: CurrentUser,
+    State(state): State<AppState>,
+) -> ApiResult<Json<Vec<Uuid>>> {
+    Ok(Json(
+        ascension_service::requested_champion_ids(&state.pool).await?,
+    ))
 }
 
 /// Ask the admins to make a champion ascendable.
@@ -76,7 +81,10 @@ async fn create(
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
-async fn pending(_admin: AdminUser, State(state): State<AppState>) -> ApiResult<Json<Vec<AscensionRequestResponse>>> {
+async fn pending(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+) -> ApiResult<Json<Vec<AscensionRequestResponse>>> {
     Ok(Json(ascension_service::pending(&state.pool).await?))
 }
 
@@ -90,7 +98,11 @@ async fn pending(_admin: AdminUser, State(state): State<AppState>) -> ApiResult<
         (status = 404, description = "Unknown request", body = ErrorResponse),
     ),
 )]
-async fn accept(_admin: AdminUser, State(state): State<AppState>, Path(request_id): Path<Uuid>) -> ApiResult<StatusCode> {
+async fn accept(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(request_id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
     ascension_service::accept(&state.pool, request_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -105,7 +117,11 @@ async fn accept(_admin: AdminUser, State(state): State<AppState>, Path(request_i
         (status = 404, description = "Unknown request", body = ErrorResponse),
     ),
 )]
-async fn refuse(_admin: AdminUser, State(state): State<AppState>, Path(request_id): Path<Uuid>) -> ApiResult<StatusCode> {
+async fn refuse(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(request_id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
     ascension_service::refuse(&state.pool, request_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

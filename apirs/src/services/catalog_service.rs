@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
-use uuid::Uuid;
 use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
 use validator::Validate;
 
 use crate::dto::champion_dto::ChampionResponse;
@@ -44,7 +44,10 @@ pub struct PublicStatsResponse {
 }
 
 /// Every champion, with the saga roles of the chosen season, else the current one (none: all false).
-pub async fn public_catalog(pool: &PgPool, season_number: Option<i32>) -> ApiResult<CatalogResponse> {
+pub async fn public_catalog(
+    pool: &PgPool,
+    season_number: Option<i32>,
+) -> ApiResult<CatalogResponse> {
     let season = match season_number {
         Some(number) => Some(season_service::by_number(pool, number).await?),
         None => season_service::current(pool).await?,
@@ -65,14 +68,20 @@ pub async fn public_catalog(pool: &PgPool, season_number: Option<i32>) -> ApiRes
             ChampionResponse::new(c, roles)
         })
         .collect();
-    Ok(CatalogResponse { season_number: season.map(|s| s.number), champions })
+    Ok(CatalogResponse {
+        season_number: season.map(|s| s.number),
+        champions,
+    })
 }
 
 pub async fn regular_seasons(pool: &PgPool) -> sqlx::Result<Vec<CatalogSeasonResponse>> {
     Ok(season_repository::regular(pool)
         .await?
         .into_iter()
-        .map(|s| CatalogSeasonResponse { number: s.number, status: s.status })
+        .map(|s| CatalogSeasonResponse {
+            number: s.number,
+            status: s.status,
+        })
         .collect())
 }
 

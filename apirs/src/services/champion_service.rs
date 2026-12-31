@@ -4,7 +4,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::dto::champion_dto::{
-    CHAMPION_CLASSES, ChampionListQuery, ChampionLoadRequest, ChampionPaginatedResponse, ChampionResponse,
+    CHAMPION_CLASSES, ChampionListQuery, ChampionLoadRequest, ChampionPaginatedResponse,
+    ChampionResponse,
 };
 use crate::models::champion_model::Champion;
 use crate::repositories::champion_repository::{self, ChampionFlag};
@@ -13,10 +14,15 @@ use crate::shared::error::{ApiResult, not_found};
 pub const CHAMPION_NOT_FOUND: &str = "Champion introuvable";
 
 pub async fn get(pool: &PgPool, id: Uuid) -> ApiResult<Champion> {
-    champion_repository::find(pool, id).await?.ok_or_else(|| not_found(CHAMPION_NOT_FOUND))
+    champion_repository::find(pool, id)
+        .await?
+        .ok_or_else(|| not_found(CHAMPION_NOT_FOUND))
 }
 
-pub async fn list(pool: &PgPool, query: &ChampionListQuery) -> ApiResult<ChampionPaginatedResponse> {
+pub async fn list(
+    pool: &PgPool,
+    query: &ChampionListQuery,
+) -> ApiResult<ChampionPaginatedResponse> {
     let total = champion_repository::count(pool, query).await?;
     let rows = champion_repository::page(pool, query).await?;
     Ok(ChampionPaginatedResponse {
@@ -64,7 +70,11 @@ pub struct LoadResult {
 
 /// Upsert by name; an unknown class is skipped.
 pub async fn load(pool: &PgPool, items: &[ChampionLoadRequest]) -> ApiResult<LoadResult> {
-    let mut result = LoadResult { created: 0, updated: 0, skipped: 0 };
+    let mut result = LoadResult {
+        created: 0,
+        updated: 0,
+        skipped: 0,
+    };
     let mut transaction = pool.begin().await?;
     for item in items {
         if !CHAMPION_CLASSES.contains(&item.champion_class.as_str()) {

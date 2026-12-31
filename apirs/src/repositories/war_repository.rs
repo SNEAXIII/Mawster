@@ -15,7 +15,10 @@ pub struct ActiveWar {
     pub opponent_name: String,
 }
 
-pub async fn active_of_alliance(executor: impl PgExecutor<'_>, alliance_id: Uuid) -> sqlx::Result<Option<ActiveWar>> {
+pub async fn active_of_alliance(
+    executor: impl PgExecutor<'_>,
+    alliance_id: Uuid,
+) -> sqlx::Result<Option<ActiveWar>> {
     sqlx::query_as!(
         ActiveWar,
         r#"SELECT id, opponent_name FROM war WHERE alliance_id = $1 AND status = 'ACTIVE' ORDER BY ctid LIMIT 1"#,
@@ -25,7 +28,11 @@ pub async fn active_of_alliance(executor: impl PgExecutor<'_>, alliance_id: Uuid
     .await
 }
 
-pub async fn bg_ready(executor: impl PgExecutor<'_>, war_id: Uuid, battlegroup: i32) -> sqlx::Result<bool> {
+pub async fn bg_ready(
+    executor: impl PgExecutor<'_>,
+    war_id: Uuid,
+    battlegroup: i32,
+) -> sqlx::Result<bool> {
     sqlx::query_scalar!(
         r#"SELECT EXISTS(SELECT 1 FROM war_ready_battlegroup WHERE war_id = $1 AND battlegroup = $2) AS "value!""#,
         war_id,
@@ -85,7 +92,10 @@ pub async fn find(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Optio
 }
 
 /// Newest first, without bans nor season.
-pub async fn wars_of_alliance(executor: impl PgExecutor<'_>, alliance_id: Uuid) -> sqlx::Result<Vec<War>> {
+pub async fn wars_of_alliance(
+    executor: impl PgExecutor<'_>,
+    alliance_id: Uuid,
+) -> sqlx::Result<Vec<War>> {
     let rows = sqlx::query_as!(
         WarRow,
         r#"SELECT id, alliance_id, season_id, opponent_name, status, created_by_id, win, opponent_deaths, elo_change, tier, snapshotted_at, created_at FROM war WHERE alliance_id = $1 ORDER BY created_at DESC"#,
@@ -97,7 +107,12 @@ pub async fn wars_of_alliance(executor: impl PgExecutor<'_>, alliance_id: Uuid) 
 }
 
 pub async fn bans(executor: impl PgExecutor<'_>, war_id: Uuid) -> sqlx::Result<Vec<Uuid>> {
-    sqlx::query_scalar!("SELECT champion_id FROM war_ban WHERE war_id = $1 ORDER BY ctid", war_id).fetch_all(executor).await
+    sqlx::query_scalar!(
+        "SELECT champion_id FROM war_ban WHERE war_id = $1 ORDER BY ctid",
+        war_id
+    )
+    .fetch_all(executor)
+    .await
 }
 
 pub async fn latest_ended_season(executor: impl PgExecutor<'_>) -> sqlx::Result<Option<Season>> {
@@ -107,13 +122,19 @@ pub async fn latest_ended_season(executor: impl PgExecutor<'_>) -> sqlx::Result<
 }
 
 pub async fn pseudo(executor: impl PgExecutor<'_>, game_account_id: Uuid) -> sqlx::Result<String> {
-    sqlx::query_scalar!("SELECT game_pseudo FROM game_account WHERE id = $1", game_account_id)
-        .fetch_one(executor)
-        .await
+    sqlx::query_scalar!(
+        "SELECT game_pseudo FROM game_account WHERE id = $1",
+        game_account_id
+    )
+    .fetch_one(executor)
+    .await
 }
 
 /// The bans of several wars, in the order they were entered.
-pub async fn banned_champions(executor: impl PgExecutor<'_>, war_ids: &[Uuid]) -> sqlx::Result<Vec<(Uuid, Champion)>> {
+pub async fn banned_champions(
+    executor: impl PgExecutor<'_>,
+    war_ids: &[Uuid],
+) -> sqlx::Result<Vec<(Uuid, Champion)>> {
     let rows = sqlx::query!(
         r#"SELECT b.war_id, c.id, c.name, c.champion_class, c.image_url, c.is_7_stars_available, c.is_ascendable, c.has_prefight, c.alias FROM war_ban b JOIN champion c ON c.id = b.champion_id WHERE b.war_id = ANY($1) ORDER BY b.ctid"#,
         war_ids
@@ -143,7 +164,14 @@ pub async fn has_active(executor: impl PgExecutor<'_>, alliance_id: Uuid) -> sql
 }
 
 /// An active war.
-pub async fn insert(executor: impl PgExecutor<'_>, id: Uuid, alliance_id: Uuid, season_id: Option<Uuid>, opponent_name: &str, created_by: Uuid) -> sqlx::Result<()> {
+pub async fn insert(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    alliance_id: Uuid,
+    season_id: Option<Uuid>,
+    opponent_name: &str,
+    created_by: Uuid,
+) -> sqlx::Result<()> {
     sqlx::query!(
         "INSERT INTO war (id, created_at, alliance_id, season_id, opponent_name, status, created_by_id) \
          VALUES ($1, now(), $2, $3, $4, 'ACTIVE', $5)",
@@ -157,45 +185,71 @@ pub async fn insert(executor: impl PgExecutor<'_>, id: Uuid, alliance_id: Uuid, 
     Ok(())
 }
 
-pub async fn insert_bans(transaction: &mut PgConnection, war_id: Uuid, bans: &[Uuid]) -> sqlx::Result<()> {
+pub async fn insert_bans(
+    transaction: &mut PgConnection,
+    war_id: Uuid,
+    bans: &[Uuid],
+) -> sqlx::Result<()> {
     for champion_id in bans {
         sqlx::query!(
             "INSERT INTO war_ban (id, war_id, champion_id) VALUES ($1, $2, $3)",
             Uuid::now_v7(),
             war_id,
             champion_id
-        ).execute(&mut *transaction).await?;
+        )
+        .execute(&mut *transaction)
+        .await?;
     }
     Ok(())
 }
 
-pub async fn set_opponent(executor: impl PgExecutor<'_>, id: Uuid, opponent_name: &str) -> sqlx::Result<()> {
+pub async fn set_opponent(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    opponent_name: &str,
+) -> sqlx::Result<()> {
     sqlx::query!(
         "UPDATE war SET opponent_name = $2 WHERE id = $1",
         id,
         opponent_name
-    ).execute(executor).await?;
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
 pub async fn delete_bans(executor: impl PgExecutor<'_>, war_id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("DELETE FROM war_ban WHERE war_id = $1", war_id).execute(executor).await?;
+    sqlx::query!("DELETE FROM war_ban WHERE war_id = $1", war_id)
+        .execute(executor)
+        .await?;
     Ok(())
 }
 
 /// Newest first.
-pub async fn active_id(executor: impl PgExecutor<'_>, alliance_id: Uuid) -> sqlx::Result<Option<Uuid>> {
-    sqlx::query_scalar!("SELECT id FROM war WHERE alliance_id = $1 AND status = 'ACTIVE' LIMIT 1", alliance_id)
-        .fetch_optional(executor)
-        .await
+pub async fn active_id(
+    executor: impl PgExecutor<'_>,
+    alliance_id: Uuid,
+) -> sqlx::Result<Option<Uuid>> {
+    sqlx::query_scalar!(
+        "SELECT id FROM war WHERE alliance_id = $1 AND status = 'ACTIVE' LIMIT 1",
+        alliance_id
+    )
+    .fetch_optional(executor)
+    .await
 }
 
-pub async fn set_opponent_deaths(executor: impl PgExecutor<'_>, id: Uuid, deaths: Option<i32>) -> sqlx::Result<()> {
+pub async fn set_opponent_deaths(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    deaths: Option<i32>,
+) -> sqlx::Result<()> {
     sqlx::query!(
         "UPDATE war SET opponent_deaths = $2 WHERE id = $1",
         id,
         deaths
-    ).execute(executor).await?;
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
@@ -204,7 +258,10 @@ pub struct EloTier {
     pub tier: i32,
 }
 
-pub async fn alliance_elo_tier(executor: impl PgExecutor<'_>, alliance_id: Uuid) -> sqlx::Result<EloTier> {
+pub async fn alliance_elo_tier(
+    executor: impl PgExecutor<'_>,
+    alliance_id: Uuid,
+) -> sqlx::Result<EloTier> {
     sqlx::query_as!(
         EloTier,
         r#"SELECT elo, tier FROM alliance WHERE id = $1"#,
@@ -214,29 +271,42 @@ pub async fn alliance_elo_tier(executor: impl PgExecutor<'_>, alliance_id: Uuid)
     .await
 }
 
-pub async fn set_elo_change(executor: impl PgExecutor<'_>, id: Uuid, change: i32) -> sqlx::Result<()> {
-        sqlx::query!(
-            "UPDATE war SET elo_change = $2 WHERE id = $1",
-            id,
-            change
-        ).execute(executor).await?;
+pub async fn set_elo_change(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    change: i32,
+) -> sqlx::Result<()> {
+    sqlx::query!("UPDATE war SET elo_change = $2 WHERE id = $1", id, change)
+        .execute(executor)
+        .await?;
     Ok(())
 }
 
 /// Ended, with its result and the alliance's tier at that moment.
-pub async fn close(executor: impl PgExecutor<'_>, id: Uuid, win: bool, opponent_deaths: Option<i32>, tier: i32) -> sqlx::Result<()> {
+pub async fn close(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    win: bool,
+    opponent_deaths: Option<i32>,
+    tier: i32,
+) -> sqlx::Result<()> {
     sqlx::query!(
         "UPDATE war SET status = 'ENDED', win = $2, opponent_deaths = $3, tier = $4 WHERE id = $1",
         id,
         win,
         opponent_deaths,
         tier
-    ).execute(executor).await?;
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
 /// Placements with an attacker whose fight was not flagged as not done.
-pub async fn fought_placements(executor: impl PgExecutor<'_>, war_id: Uuid) -> sqlx::Result<Vec<Uuid>> {
+pub async fn fought_placements(
+    executor: impl PgExecutor<'_>,
+    war_id: Uuid,
+) -> sqlx::Result<Vec<Uuid>> {
     sqlx::query_scalar!(
         "SELECT id FROM war_defense_placement WHERE war_id = $1 AND attacker_champion_user_id IS NOT NULL \
          AND fight_status <> 'NOT_DONE' ORDER BY ctid",
@@ -247,7 +317,9 @@ pub async fn fought_placements(executor: impl PgExecutor<'_>, war_id: Uuid) -> s
 }
 
 pub async fn mark_snapshotted(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("UPDATE war SET snapshotted_at = now() WHERE id = $1", id).execute(executor).await?;
+    sqlx::query!("UPDATE war SET snapshotted_at = now() WHERE id = $1", id)
+        .execute(executor)
+        .await?;
     Ok(())
 }
 
@@ -276,13 +348,26 @@ pub async fn create_record(transaction: &mut PgConnection, placement_id: Uuid) -
 }
 
 /// The placement's record, its note detached first.
-pub async fn drop_node_record(transaction: &mut PgConnection, placement_id: Uuid) -> sqlx::Result<()> {
-    let record: Option<Uuid> = sqlx::query_scalar!("SELECT id FROM war_fight_record WHERE war_defense_placement_id = $1", placement_id)
-        .fetch_optional(&mut *transaction)
-        .await?;
+pub async fn drop_node_record(
+    transaction: &mut PgConnection,
+    placement_id: Uuid,
+) -> sqlx::Result<()> {
+    let record: Option<Uuid> = sqlx::query_scalar!(
+        "SELECT id FROM war_fight_record WHERE war_defense_placement_id = $1",
+        placement_id
+    )
+    .fetch_optional(&mut *transaction)
+    .await?;
     if let Some(record) = record {
-        sqlx::query!("UPDATE war_fight_note SET war_fight_record_id = NULL WHERE war_fight_record_id = $1", record).execute(&mut *transaction).await?;
-        sqlx::query!("DELETE FROM war_fight_record WHERE id = $1", record).execute(&mut *transaction).await?;
+        sqlx::query!(
+            "UPDATE war_fight_note SET war_fight_record_id = NULL WHERE war_fight_record_id = $1",
+            record
+        )
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query!("DELETE FROM war_fight_record WHERE id = $1", record)
+            .execute(&mut *transaction)
+            .await?;
     }
     Ok(())
 }
@@ -293,7 +378,10 @@ pub struct PlacementFight {
     pub fight_status: FightStatus,
 }
 
-pub async fn placement_fight(executor: impl PgExecutor<'_>, placement_id: Uuid) -> sqlx::Result<PlacementFight> {
+pub async fn placement_fight(
+    executor: impl PgExecutor<'_>,
+    placement_id: Uuid,
+) -> sqlx::Result<PlacementFight> {
     sqlx::query_as!(
         PlacementFight,
         r#"SELECT war_id, attacker_champion_user_id, fight_status FROM war_defense_placement WHERE id = $1"#,
@@ -303,7 +391,10 @@ pub async fn placement_fight(executor: impl PgExecutor<'_>, placement_id: Uuid) 
     .await
 }
 
-pub async fn snapshotted_at(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Option<Option<DateTime<Utc>>>> {
+pub async fn snapshotted_at(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+) -> sqlx::Result<Option<Option<DateTime<Utc>>>> {
     sqlx::query_scalar!("SELECT snapshotted_at FROM war WHERE id = $1", id)
         .fetch_optional(executor)
         .await
@@ -314,8 +405,11 @@ pub async fn has_record(executor: impl PgExecutor<'_>, placement_id: Uuid) -> sq
 }
 
 /// The record takes the attacker's current rank and ascension again.
-pub async fn refreeze_record(executor: impl PgExecutor<'_>, placement_id: Uuid) -> sqlx::Result<()> {
-            sqlx::query!(
+pub async fn refreeze_record(
+    executor: impl PgExecutor<'_>,
+    placement_id: Uuid,
+) -> sqlx::Result<()> {
+    sqlx::query!(
                 "UPDATE war_fight_record r SET rank = cu.rank, ascension = cu.ascension FROM war_defense_placement p \
                  JOIN champion_user cu ON cu.id = p.attacker_champion_user_id WHERE p.id = $1 AND r.war_defense_placement_id = p.id",
                 placement_id
@@ -323,7 +417,12 @@ pub async fn refreeze_record(executor: impl PgExecutor<'_>, placement_id: Uuid) 
     Ok(())
 }
 
-pub async fn find_placement(executor: impl PgExecutor<'_>, war_id: Uuid, battlegroup: i32, node: i32) -> sqlx::Result<Option<Placement>> {
+pub async fn find_placement(
+    executor: impl PgExecutor<'_>,
+    war_id: Uuid,
+    battlegroup: i32,
+    node: i32,
+) -> sqlx::Result<Option<Placement>> {
     sqlx::query_as!(
         Placement,
         r#"SELECT p.id, p.war_id, p.battlegroup, p.node_number, p.champion_id, p.stars, p.rank, p.ascension, p.placed_by_id, p.created_at, p.attacker_champion_user_id, p.assist_champion_user_id, p.ko_count, p.assist_ko_count, p.war_boost, p.has_defense_boost, p.has_power_boost, p.has_specials_boost, p.is_planning_error, p.fight_status FROM war_defense_placement p WHERE p.war_id = $1 AND p.battlegroup = $2 AND p.node_number = $3"#,
@@ -369,7 +468,11 @@ pub async fn placement(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<
 }
 
 /// Heap order.
-pub async fn placements_of_bg(executor: impl PgExecutor<'_>, war_id: Uuid, battlegroup: i32) -> sqlx::Result<Vec<Placement>> {
+pub async fn placements_of_bg(
+    executor: impl PgExecutor<'_>,
+    war_id: Uuid,
+    battlegroup: i32,
+) -> sqlx::Result<Vec<Placement>> {
     sqlx::query_as!(
         Placement,
         r#"SELECT p.id, p.war_id, p.battlegroup, p.node_number, p.champion_id, p.stars, p.rank, p.ascension, p.placed_by_id, p.created_at, p.attacker_champion_user_id, p.assist_champion_user_id, p.ko_count, p.assist_ko_count, p.war_boost, p.has_defense_boost, p.has_power_boost, p.has_specials_boost, p.is_planning_error, p.fight_status FROM war_defense_placement p WHERE p.war_id = $1 AND p.battlegroup = $2 ORDER BY p.ctid"#,
@@ -387,7 +490,11 @@ pub struct NoteSummary {
     pub reports: i64,
 }
 
-pub async fn bg_notes(executor: impl PgExecutor<'_>, war_id: Uuid, battlegroup: i32) -> sqlx::Result<Vec<NoteSummary>> {
+pub async fn bg_notes(
+    executor: impl PgExecutor<'_>,
+    war_id: Uuid,
+    battlegroup: i32,
+) -> sqlx::Result<Vec<NoteSummary>> {
     sqlx::query_as!(
         NoteSummary,
         r#"SELECT n.id, n.node_number, n.content,
@@ -406,7 +513,10 @@ pub struct BattlegroupProgress {
     pub kos: i64,
 }
 
-pub async fn progress(executor: impl PgExecutor<'_>, war_id: Uuid) -> sqlx::Result<Vec<BattlegroupProgress>> {
+pub async fn progress(
+    executor: impl PgExecutor<'_>,
+    war_id: Uuid,
+) -> sqlx::Result<Vec<BattlegroupProgress>> {
     sqlx::query_as!(
         BattlegroupProgress,
         r#"SELECT battlegroup, COALESCE(SUM(CASE WHEN fight_status <> 'PENDING' THEN 1 ELSE 0 END), 0)::bigint AS "fought!", COALESCE(SUM(ko_count + assist_ko_count), 0)::bigint AS "kos!" FROM war_defense_placement WHERE war_id = $1 GROUP BY battlegroup"#,
@@ -416,8 +526,12 @@ pub async fn progress(executor: impl PgExecutor<'_>, war_id: Uuid) -> sqlx::Resu
     .await
 }
 
-pub async fn mark_ready(executor: impl PgExecutor<'_>, war_id: Uuid, battlegroup: i32) -> sqlx::Result<()> {
-        sqlx::query!(
+pub async fn mark_ready(
+    executor: impl PgExecutor<'_>,
+    war_id: Uuid,
+    battlegroup: i32,
+) -> sqlx::Result<()> {
+    sqlx::query!(
             "INSERT INTO war_ready_battlegroup (id, war_id, battlegroup) SELECT $1, $2, $3 \
              WHERE NOT EXISTS (SELECT 1 FROM war_ready_battlegroup WHERE war_id = $2 AND battlegroup = $3)",
             Uuid::now_v7(),
@@ -427,12 +541,18 @@ pub async fn mark_ready(executor: impl PgExecutor<'_>, war_id: Uuid, battlegroup
     Ok(())
 }
 
-pub async fn unmark_ready(executor: impl PgExecutor<'_>, war_id: Uuid, battlegroup: i32) -> sqlx::Result<()> {
-        sqlx::query!(
-            "DELETE FROM war_ready_battlegroup WHERE war_id = $1 AND battlegroup = $2",
-            war_id,
-            battlegroup
-        ).execute(executor).await?;
+pub async fn unmark_ready(
+    executor: impl PgExecutor<'_>,
+    war_id: Uuid,
+    battlegroup: i32,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "DELETE FROM war_ready_battlegroup WHERE war_id = $1 AND battlegroup = $2",
+        war_id,
+        battlegroup
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
@@ -458,7 +578,9 @@ pub async fn cleanup_attacker_associations(
                 war_id,
                 battlegroup,
                 cu
-            ).execute(&mut *transaction).await?;
+            )
+            .execute(&mut *transaction)
+            .await?;
         }
     }
     if let Some(node) = node {
@@ -473,8 +595,13 @@ pub async fn cleanup_attacker_associations(
 }
 
 /// Same champion on the node: new rarity, ascension and author.
-pub async fn restate_defender(executor: impl PgExecutor<'_>, id: Uuid, body: &WarPlacementCreateRequest, placed_by: Uuid) -> sqlx::Result<()> {
-            sqlx::query!(
+pub async fn restate_defender(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    body: &WarPlacementCreateRequest,
+    placed_by: Uuid,
+) -> sqlx::Result<()> {
+    sqlx::query!(
                 "UPDATE war_defense_placement SET stars = $2, rank = $3, ascension = $4, placed_by_id = $5 WHERE id = $1",
                 id,
                 body.stars,
@@ -487,7 +614,9 @@ pub async fn restate_defender(executor: impl PgExecutor<'_>, id: Uuid, body: &Wa
 }
 
 pub async fn delete_placement(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("DELETE FROM war_defense_placement WHERE id = $1", id).execute(executor).await?;
+    sqlx::query!("DELETE FROM war_defense_placement WHERE id = $1", id)
+        .execute(executor)
+        .await?;
     Ok(())
 }
 
@@ -518,22 +647,33 @@ pub async fn insert_defender(
 }
 
 /// Every defender of the battlegroup, with its synergies and prefights; how many defenders went.
-pub async fn clear_bg(transaction: &mut PgConnection, war_id: Uuid, battlegroup: i32) -> sqlx::Result<u64> {
+pub async fn clear_bg(
+    transaction: &mut PgConnection,
+    war_id: Uuid,
+    battlegroup: i32,
+) -> sqlx::Result<u64> {
     let deleted = sqlx::query!(
         "DELETE FROM war_defense_placement WHERE war_id = $1 AND battlegroup = $2",
         war_id,
         battlegroup
-    ).execute(&mut *transaction).await?.rows_affected();
+    )
+    .execute(&mut *transaction)
+    .await?
+    .rows_affected();
     sqlx::query!(
         "DELETE FROM war_synergy_attacker WHERE war_id = $1 AND battlegroup = $2",
         war_id,
         battlegroup
-    ).execute(&mut *transaction).await?;
+    )
+    .execute(&mut *transaction)
+    .await?;
     sqlx::query!(
         "DELETE FROM war_prefight_attacker WHERE war_id = $1 AND battlegroup = $2",
         war_id,
         battlegroup
-    ).execute(&mut *transaction).await?;
+    )
+    .execute(&mut *transaction)
+    .await?;
     Ok(deleted)
 }
 
@@ -543,7 +683,11 @@ pub struct UnfinishedAttack {
     pub attacker_champion_user_id: Uuid,
 }
 
-pub async fn unfinished_attacks(executor: impl PgExecutor<'_>, war_id: Uuid, battlegroup: i32) -> sqlx::Result<Vec<UnfinishedAttack>> {
+pub async fn unfinished_attacks(
+    executor: impl PgExecutor<'_>,
+    war_id: Uuid,
+    battlegroup: i32,
+) -> sqlx::Result<Vec<UnfinishedAttack>> {
     sqlx::query_as!(
         UnfinishedAttack,
         r#"SELECT id, node_number, attacker_champion_user_id AS "attacker_champion_user_id!" FROM war_defense_placement WHERE war_id = $1 AND battlegroup = $2 AND attacker_champion_user_id IS NOT NULL AND fight_status <> 'COMPLETED'"#,
@@ -565,7 +709,12 @@ pub async fn detach_attacks(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx
     Ok(())
 }
 
-pub async fn delete_prefights_on(executor: impl PgExecutor<'_>, war_id: Uuid, battlegroup: i32, nodes: &[i32]) -> sqlx::Result<()> {
+pub async fn delete_prefights_on(
+    executor: impl PgExecutor<'_>,
+    war_id: Uuid,
+    battlegroup: i32,
+    nodes: &[i32],
+) -> sqlx::Result<()> {
     sqlx::query!(
         "DELETE FROM war_prefight_attacker WHERE war_id = $1 AND battlegroup = $2 AND target_node_number = ANY($3)",
         war_id,

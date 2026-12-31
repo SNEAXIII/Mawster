@@ -39,7 +39,6 @@ pub enum UserSortField {
     LastImportAt,
 }
 
-
 #[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
 pub struct VisionUsersQuery {
     #[serde(default = "thirty")]
@@ -71,4 +70,3 @@ pub struct ImportsQuery {
     pub status: Option<VisionImportStatus>,
     pub user_id: Option<Uuid>,
 }
-

@@ -19,7 +19,10 @@ pub struct AdminUser(pub User);
 impl FromRequestParts<AppState> for AdminUser {
     type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         let CurrentUser(user) = CurrentUser::from_request_parts(parts, state).await?;
         let slot = parts.extensions.get::<AuditSlot>().cloned();
         if let Some(slot) = &slot {
@@ -42,7 +45,10 @@ pub struct SuperAdminUser(pub User);
 impl FromRequestParts<AppState> for SuperAdminUser {
     type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         let AdminUser(user) = AdminUser::from_request_parts(parts, state).await?;
         if user.role != Role::SuperAdmin {
             return Err(forbidden(INSUFFICIENT_ROLE));
@@ -58,7 +64,10 @@ pub struct OnlySuperAdminUser(pub User);
 impl FromRequestParts<AppState> for OnlySuperAdminUser {
     type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         let CurrentUser(user) = CurrentUser::from_request_parts(parts, state).await?;
         if user.role != Role::SuperAdmin {
             return Err(forbidden(INSUFFICIENT_ROLE));

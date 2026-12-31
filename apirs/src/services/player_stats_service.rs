@@ -23,7 +23,11 @@ async fn guard_can_view(pool: &PgPool, user_id: Uuid, game_account_id: Uuid) -> 
 pub use crate::dto::statistic_dto::PlayerSeasonOption;
 
 /// Seasons the account fought in, newest first.
-pub async fn seasons(pool: &PgPool, user_id: Uuid, game_account_id: Uuid) -> ApiResult<Vec<PlayerSeasonOption>> {
+pub async fn seasons(
+    pool: &PgPool,
+    user_id: Uuid,
+    game_account_id: Uuid,
+) -> ApiResult<Vec<PlayerSeasonOption>> {
     guard_can_view(pool, user_id, game_account_id).await?;
     Ok(statistic_repository::seasons_of_account(pool, game_account_id).await?)
 }
@@ -66,12 +70,19 @@ pub struct PlayerStatsResponse {
     pub alliances: Vec<PlayerSeasonAllianceResponse>,
 }
 
-pub async fn stats(pool: &PgPool, user_id: Uuid, game_account_id: Uuid, season_id: Option<Uuid>) -> ApiResult<PlayerStatsResponse> {
+pub async fn stats(
+    pool: &PgPool,
+    user_id: Uuid,
+    game_account_id: Uuid,
+    season_id: Option<Uuid>,
+) -> ApiResult<PlayerStatsResponse> {
     guard_can_view(pool, user_id, game_account_id).await?;
     let card = statistic_repository::player_card(pool, game_account_id, season_id).await?;
     let assists = statistic_repository::player_assists(pool, game_account_id, season_id).await?;
-    let evolution = statistic_repository::player_evolution(pool, game_account_id, season_id).await?;
-    let alliances = statistic_repository::player_alliances(pool, game_account_id, season_id).await?;
+    let evolution =
+        statistic_repository::player_evolution(pool, game_account_id, season_id).await?;
+    let alliances =
+        statistic_repository::player_alliances(pool, game_account_id, season_id).await?;
     Ok(PlayerStatsResponse {
         card: PlayerStatsCardResponse {
             ratio: card.3.unwrap_or(100.0),
@@ -84,9 +95,16 @@ pub async fn stats(pool: &PgPool, user_id: Uuid, game_account_id: Uuid, season_i
         },
         evolution: evolution
             .into_iter()
-            .map(|(label, r, f)| RatioEvolutionPoint { label, ratio: r.unwrap_or(100.0), fights: f.unwrap_or(0.0) })
+            .map(|(label, r, f)| RatioEvolutionPoint {
+                label,
+                ratio: r.unwrap_or(100.0),
+                fights: f.unwrap_or(0.0),
+            })
             .collect(),
-        alliances: alliances.into_iter().map(|(name, tag)| PlayerSeasonAllianceResponse { name, tag }).collect(),
+        alliances: alliances
+            .into_iter()
+            .map(|(name, tag)| PlayerSeasonAllianceResponse { name, tag })
+            .collect(),
     })
 }
 
@@ -113,7 +131,19 @@ pub struct PlayerUsageQuery {
     pub perspective: String,
 }
 
-pub async fn champion_usage(pool: &PgPool, user_id: Uuid, game_account_id: Uuid, query: &PlayerUsageQuery) -> ApiResult<Vec<ChampionUsage>> {
+pub async fn champion_usage(
+    pool: &PgPool,
+    user_id: Uuid,
+    game_account_id: Uuid,
+    query: &PlayerUsageQuery,
+) -> ApiResult<Vec<ChampionUsage>> {
     guard_can_view(pool, user_id, game_account_id).await?;
-    Ok(statistic_repository::player_champion_usage(pool, game_account_id, query.season_id, query.deathless, &query.perspective).await?)
+    Ok(statistic_repository::player_champion_usage(
+        pool,
+        game_account_id,
+        query.season_id,
+        query.deathless,
+        &query.perspective,
+    )
+    .await?)
 }

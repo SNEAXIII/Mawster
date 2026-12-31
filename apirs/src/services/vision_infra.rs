@@ -37,14 +37,23 @@ pub fn infra() -> MutexGuard<'static, Infra> {
 }
 
 pub fn put_bytes(key: &str, data: Vec<u8>, content_type: &str) {
-    infra().objects.insert(key.to_owned(), StoredObject { data, content_type: content_type.to_owned() });
+    infra().objects.insert(
+        key.to_owned(),
+        StoredObject {
+            data,
+            content_type: content_type.to_owned(),
+        },
+    );
 }
 
 /// `None` when the source is missing (the Python fake raises a `KeyError`).
 pub fn copy_object(src_key: &str, dst_key: &str) -> Option<()> {
     let mut infra = infra();
     let source = infra.objects.get(src_key)?;
-    let copy = StoredObject { data: source.data.clone(), content_type: source.content_type.clone() };
+    let copy = StoredObject {
+        data: source.data.clone(),
+        content_type: source.content_type.clone(),
+    };
     infra.objects.insert(dst_key.to_owned(), copy);
     drop(infra);
     Some(())
@@ -64,11 +73,17 @@ pub fn presigned_get_url(bucket: &str, key: &str, expires_in: i64) -> String {
 
 /// `(size, content type)` of an object, or `None` when it was never uploaded.
 pub fn stat_object(key: &str) -> Option<(usize, String)> {
-    infra().objects.get(key).map(|o| (o.data.len(), o.content_type.clone()))
+    infra()
+        .objects
+        .get(key)
+        .map(|o| (o.data.len(), o.content_type.clone()))
 }
 
 pub fn head_bytes(key: &str, length: usize) -> Vec<u8> {
-    infra().objects.get(key).map_or_else(Vec::new, |o| o.data.iter().take(length).copied().collect())
+    infra()
+        .objects
+        .get(key)
+        .map_or_else(Vec::new, |o| o.data.iter().take(length).copied().collect())
 }
 
 /// `VisionPublisher.publish_job`; `false` when the broker refuses.

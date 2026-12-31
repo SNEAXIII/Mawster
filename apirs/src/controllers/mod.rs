@@ -17,9 +17,9 @@ pub mod game_account_controller;
 pub mod moderation_controller;
 pub mod season_controller;
 pub mod statistic_controller;
+pub mod user_controller;
 pub mod vision_controller;
 pub mod war_controller;
-pub mod user_controller;
 
 use utoipa_axum::router::OpenApiRouter;
 
@@ -33,7 +33,9 @@ pub fn router(dev_login_enabled: bool, audit: &Audit) -> OpenApiRouter<AppState>
         .merge(ported(audit))
         .merge(vision_controller::router());
     if dev_login_enabled {
-        return router.merge(dev_controller::router()).merge(vision_controller::dev_router());
+        return router
+            .merge(dev_controller::router())
+            .merge(vision_controller::dev_router());
     }
     router
 }

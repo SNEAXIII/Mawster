@@ -27,7 +27,9 @@ where
         axum::extract::Path::<T>::from_request_parts(parts, state)
             .await
             .map(|axum::extract::Path(value)| Self(value))
-            .map_err(|rejection| out_of_range(&rejection).unwrap_or_else(|| invalid("path", &rejection.body_text())))
+            .map_err(|rejection| {
+                out_of_range(&rejection).unwrap_or_else(|| invalid("path", &rejection.body_text()))
+            })
     }
 }
 
@@ -73,7 +75,8 @@ where
 
 /// serde_html_form: repeated keys (`?id=a&id=b`) land in a `Vec`, as FastAPI's `list[...]` does.
 fn parse_query<T: DeserializeOwned + Validate>(raw: &str) -> Result<Query<T>, ApiError> {
-    let value: T = serde_html_form::from_str(raw).map_err(|error| invalid("query", &error.to_string()))?;
+    let value: T =
+        serde_html_form::from_str(raw).map_err(|error| invalid("query", &error.to_string()))?;
     value.validate()?;
     Ok(Query(value))
 }
@@ -106,7 +109,11 @@ fn invalid(location: &str, message: &str) -> ApiError {
         .filter(|_| message.contains("field `"))
         .unwrap_or(location)
         .to_owned();
-    let kind = if message.contains("missing field") { "missing" } else { "value_error" };
+    let kind = if message.contains("missing field") {
+        "missing"
+    } else {
+        "value_error"
+    };
     let mut errors = serde_json::Map::new();
     errors.insert(field, json!({ "type": kind, "message": message }));
     ApiError::Invalid(errors)
@@ -137,8 +144,10 @@ pub mod py_bool {
 
     pub fn option<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<bool>, D::Error> {
         let raw: Option<String> = Option::deserialize(deserializer)?;
-        raw.map(|raw| parse(&raw).ok_or_else(|| D::Error::custom("Input should be a valid boolean")))
-            .transpose()
+        raw.map(|raw| {
+            parse(&raw).ok_or_else(|| D::Error::custom("Input should be a valid boolean"))
+        })
+        .transpose()
     }
 
     /// A `bool = False` query parameter.
@@ -168,7 +177,10 @@ pub fn sanitize_text(value: &str) -> Result<String, ApiError> {
         value = next;
     }
     let mut errors = serde_json::Map::new();
-    errors.insert("content".into(), json!({ "type": "value_error", "message": "text is nested too deeply" }));
+    errors.insert(
+        "content".into(),
+        json!({ "type": "value_error", "message": "text is nested too deeply" }),
+    );
     Err(ApiError::Invalid(errors))
 }
 
@@ -181,12 +193,23 @@ pub mod py_datetime {
         DateTime::parse_from_rfc3339(raw)
             .map(|d| d.with_timezone(&Utc))
             .ok()
-            .or_else(|| NaiveDateTime::parse_from_str(raw, "%Y-%m-%dT%H:%M:%S%.f").ok().map(|n| n.and_utc()))
-            .or_else(|| NaiveDateTime::parse_from_str(raw, "%Y-%m-%d %H:%M:%S%.f").ok().map(|n| n.and_utc()))
+            .or_else(|| {
+                NaiveDateTime::parse_from_str(raw, "%Y-%m-%dT%H:%M:%S%.f")
+                    .ok()
+                    .map(|n| n.and_utc())
+            })
+            .or_else(|| {
+                NaiveDateTime::parse_from_str(raw, "%Y-%m-%d %H:%M:%S%.f")
+                    .ok()
+                    .map(|n| n.and_utc())
+            })
     }
 
-    pub fn option<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<DateTime<Utc>>, D::Error> {
+    pub fn option<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<DateTime<Utc>>, D::Error> {
         let raw: Option<String> = Option::deserialize(deserializer)?;
-        raw.map(|r| parse(&r).ok_or_else(|| D::Error::custom("Input should be a valid datetime"))).transpose()
+        raw.map(|r| parse(&r).ok_or_else(|| D::Error::custom("Input should be a valid datetime")))
+            .transpose()
     }
 }

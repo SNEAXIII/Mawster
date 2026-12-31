@@ -11,8 +11,8 @@ use crate::services::player_stats_service::{
     self, PlayerSeasonOption, PlayerStatsQuery, PlayerStatsResponse, PlayerUsageQuery,
 };
 use crate::services::statistic_service::{
-    self, ChampionUsage, ChampionUsageQuery, PlayerSeasonStatsResponse, SeasonQuery, SeasonStatsQuery,
-    SeasonWarStatsResponse,
+    self, ChampionUsage, ChampionUsageQuery, PlayerSeasonStatsResponse, SeasonQuery,
+    SeasonStatsQuery, SeasonWarStatsResponse,
 };
 use crate::shared::error::ApiResult;
 use crate::shared::extract::{Path, Query};
@@ -49,7 +49,9 @@ async fn current_season(
     Path(alliance_id): Path<Uuid>,
     Query(query): Query<SeasonStatsQuery>,
 ) -> ApiResult<Json<Vec<PlayerSeasonStatsResponse>>> {
-    Ok(Json(statistic_service::season_statistics(&state.pool, user.id, alliance_id, &query).await?))
+    Ok(Json(
+        statistic_service::season_statistics(&state.pool, user.id, alliance_id, &query).await?,
+    ))
 }
 
 /// Deaths per war and battlegroup over a season.
@@ -70,7 +72,9 @@ async fn season_wars(
     Path(alliance_id): Path<Uuid>,
     Query(query): Query<SeasonQuery>,
 ) -> ApiResult<Json<Vec<SeasonWarStatsResponse>>> {
-    Ok(Json(statistic_service::season_wars(&state.pool, user.id, alliance_id, query.season_id).await?))
+    Ok(Json(
+        statistic_service::season_wars(&state.pool, user.id, alliance_id, query.season_id).await?,
+    ))
 }
 
 /// Fights and KOs per champion used (or faced, `perspective=defender`).
@@ -91,7 +95,9 @@ async fn champion_usage(
     Path(alliance_id): Path<Uuid>,
     Query(query): Query<ChampionUsageQuery>,
 ) -> ApiResult<Json<Vec<ChampionUsage>>> {
-    Ok(Json(statistic_service::champion_usage(&state.pool, user.id, alliance_id, &query).await?))
+    Ok(Json(
+        statistic_service::champion_usage(&state.pool, user.id, alliance_id, &query).await?,
+    ))
 }
 
 /// One of the caller's accounts, across alliances.
@@ -111,7 +117,9 @@ async fn player_stats(
     Path(game_account_id): Path<Uuid>,
     Query(query): Query<PlayerStatsQuery>,
 ) -> ApiResult<Json<PlayerStatsResponse>> {
-    Ok(Json(player_stats_service::stats(&state.pool, user.id, game_account_id, query.season_id).await?))
+    Ok(Json(
+        player_stats_service::stats(&state.pool, user.id, game_account_id, query.season_id).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -130,7 +138,9 @@ async fn player_usage(
     Path(game_account_id): Path<Uuid>,
     Query(query): Query<PlayerUsageQuery>,
 ) -> ApiResult<Json<Vec<ChampionUsage>>> {
-    Ok(Json(player_stats_service::champion_usage(&state.pool, user.id, game_account_id, &query).await?))
+    Ok(Json(
+        player_stats_service::champion_usage(&state.pool, user.id, game_account_id, &query).await?,
+    ))
 }
 
 /// Seasons the account fought in, for the season picker.
@@ -147,5 +157,7 @@ async fn player_seasons(
     State(state): State<AppState>,
     Path(game_account_id): Path<Uuid>,
 ) -> ApiResult<Json<Vec<PlayerSeasonOption>>> {
-    Ok(Json(player_stats_service::seasons(&state.pool, user.id, game_account_id).await?))
+    Ok(Json(
+        player_stats_service::seasons(&state.pool, user.id, game_account_id).await?,
+    ))
 }

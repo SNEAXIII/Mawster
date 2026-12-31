@@ -9,7 +9,10 @@ use crate::dto::fight_record_dto::{FightRecordsQuery, SeasonSelector, SortField,
 use crate::enums::game::{SeasonFormat, WarBoost};
 
 /// Alliances the user belongs to (any account) or visits (any account).
-pub async fn accessible_alliance_ids(executor: impl PgExecutor<'_>, user_id: Uuid) -> sqlx::Result<Vec<Uuid>> {
+pub async fn accessible_alliance_ids(
+    executor: impl PgExecutor<'_>,
+    user_id: Uuid,
+) -> sqlx::Result<Vec<Uuid>> {
     sqlx::query_scalar!(
         "SELECT alliance_id AS \"alliance_id!\" FROM game_account WHERE user_id = $1 AND alliance_id IS NOT NULL \
          UNION SELECT v.alliance_id FROM alliance_visitor v JOIN game_account g ON g.id = v.game_account_id WHERE g.user_id = $1",
@@ -28,22 +31,32 @@ fn push_season(sql: &mut QueryBuilder<Postgres>, table: &str, query: &FightRecor
             sql.push(format_args!(" AND {table}.season_id IS NULL"));
         }
         Some(SeasonSelector::Current) => {
-            sql.push(format_args!(" AND {table}.season_id IN (SELECT id FROM season WHERE status = 'ACTIVE')"));
+            sql.push(format_args!(
+                " AND {table}.season_id IN (SELECT id FROM season WHERE status = 'ACTIVE')"
+            ));
         }
         _ => {
             if let Some(id) = query.season_id {
-                sql.push(format_args!(" AND {table}.season_id = ")).push_bind(id);
+                sql.push(format_args!(" AND {table}.season_id = "))
+                    .push_bind(id);
             }
         }
     }
     if let Some(format) = query.season_format {
-        sql.push(format_args!(" AND {table}.season_id IN (SELECT id FROM season WHERE format = ")).push_bind(format).push(")");
+        sql.push(format_args!(
+            " AND {table}.season_id IN (SELECT id FROM season WHERE format = "
+        ))
+        .push_bind(format)
+        .push(")");
     }
 }
 
 /// One fight, regular or imported, as the knowledge base lists it.
 #[derive(Debug, sqlx::FromRow)]
-#[allow(clippy::struct_excessive_bools, reason = "the columns of the knowledge-base union")]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "the columns of the knowledge-base union"
+)]
 pub struct FightRecordRow {
     pub id: Uuid,
     pub alliance_id: Uuid,
@@ -131,13 +144,15 @@ fn push_union(sql: &mut QueryBuilder<Postgres>, ids: &[Uuid], query: &FightRecor
             sql.push(" AND p.is_planning_error = ").push_bind(pe);
         }
         if let Some(assisted) = query.assisted {
-            sql.push(" AND (p.assist_champion_user_id IS NOT NULL) = ").push_bind(assisted);
+            sql.push(" AND (p.assist_champion_user_id IS NOT NULL) = ")
+                .push_bind(assisted);
         }
         if let Some(id) = query.exclude_war_id {
             sql.push(" AND w.id <> ").push_bind(id);
         }
         if let Some(pseudo) = &query.game_account_pseudo {
-            sql.push(" AND g.game_pseudo ILIKE ").push_bind(format!("%{pseudo}%"));
+            sql.push(" AND g.game_pseudo ILIKE ")
+                .push_bind(format!("%{pseudo}%"));
         }
         if let Some(id) = query.alliance_id {
             sql.push(" AND w.alliance_id = ").push_bind(id);
@@ -182,7 +197,11 @@ fn push_union(sql: &mut QueryBuilder<Postgres>, ids: &[Uuid], query: &FightRecor
 }
 
 /// `None` when the query can match nothing (an imported-only search with player filters).
-pub async fn count(executor: impl PgExecutor<'_>, ids: &[Uuid], query: &FightRecordsQuery) -> sqlx::Result<Option<i64>> {
+pub async fn count(
+    executor: impl PgExecutor<'_>,
+    ids: &[Uuid],
+    query: &FightRecordsQuery,
+) -> sqlx::Result<Option<i64>> {
     let mut count = QueryBuilder::<Postgres>::new("SELECT count(*) FROM (");
     if !push_union(&mut count, ids, query) {
         return Ok(None);
@@ -191,7 +210,11 @@ pub async fn count(executor: impl PgExecutor<'_>, ids: &[Uuid], query: &FightRec
     Ok(Some(count.build_query_scalar().fetch_one(executor).await?))
 }
 
-pub async fn page(executor: impl PgExecutor<'_>, ids: &[Uuid], query: &FightRecordsQuery) -> sqlx::Result<Vec<FightRecordRow>> {
+pub async fn page(
+    executor: impl PgExecutor<'_>,
+    ids: &[Uuid],
+    query: &FightRecordsQuery,
+) -> sqlx::Result<Vec<FightRecordRow>> {
     let mut sql = QueryBuilder::<Postgres>::new("SELECT * FROM (");
     push_union(&mut sql, ids, query);
     let column = match query.sort_by {
@@ -205,8 +228,15 @@ pub async fn page(executor: impl PgExecutor<'_>, ids: &[Uuid], query: &FightReco
         SortField::DefenderChampionName => "defender_champion_name",
         SortField::AllianceName => "alliance_name",
     };
-    let dir = if query.sort_order == SortOrder::Desc { "DESC" } else { "ASC" };
-    sql.push(format_args!(") base ORDER BY {column} {dir} OFFSET ")).push_bind((query.page - 1) * query.size).push(" LIMIT ").push_bind(query.size);
+    let dir = if query.sort_order == SortOrder::Desc {
+        "DESC"
+    } else {
+        "ASC"
+    };
+    sql.push(format_args!(") base ORDER BY {column} {dir} OFFSET "))
+        .push_bind((query.page - 1) * query.size)
+        .push(" LIMIT ")
+        .push_bind(query.size);
     sql.build_query_as().fetch_all(executor).await
 }
 
@@ -226,7 +256,10 @@ pub struct TeamRow {
     pub unrecorded: bool,
 }
 
-pub async fn team_prefights(executor: impl PgExecutor<'_>, war_ids: &[Uuid]) -> sqlx::Result<Vec<TeamRow>> {
+pub async fn team_prefights(
+    executor: impl PgExecutor<'_>,
+    war_ids: &[Uuid],
+) -> sqlx::Result<Vec<TeamRow>> {
     sqlx::query_as!(
         TeamRow,
         r#"SELECT x.war_id, x.battlegroup, x.id AS key, x.target_node_number AS node, c.id AS champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars AS "stars?", cu.ascension AS "ascension?", (cu.id IS NULL) AS "unrecorded!" FROM war_prefight_attacker x JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid"#,
@@ -234,7 +267,10 @@ pub async fn team_prefights(executor: impl PgExecutor<'_>, war_ids: &[Uuid]) -> 
     ).fetch_all(executor).await
 }
 
-pub async fn team_synergies(executor: impl PgExecutor<'_>, war_ids: &[Uuid]) -> sqlx::Result<Vec<TeamRow>> {
+pub async fn team_synergies(
+    executor: impl PgExecutor<'_>,
+    war_ids: &[Uuid],
+) -> sqlx::Result<Vec<TeamRow>> {
     sqlx::query_as!(
         TeamRow,
         r#"SELECT x.war_id, x.battlegroup, x.target_champion_user_id AS key, NULL::int AS node, c.id AS champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars AS "stars?", cu.ascension AS "ascension?", (cu.id IS NULL) AS "unrecorded!" FROM war_synergy_attacker x JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid"#,
@@ -252,7 +288,10 @@ pub struct RecordNote {
     pub reports: i64,
 }
 
-pub async fn record_notes(executor: impl PgExecutor<'_>, record_ids: &[Uuid]) -> sqlx::Result<Vec<RecordNote>> {
+pub async fn record_notes(
+    executor: impl PgExecutor<'_>,
+    record_ids: &[Uuid],
+) -> sqlx::Result<Vec<RecordNote>> {
     sqlx::query_as!(
         RecordNote,
         "SELECT n.war_fight_record_id AS \"record!\", n.id, n.content, g.game_pseudo AS \"author?\", \
@@ -272,7 +311,10 @@ pub struct ImportKey {
     pub season_id: Option<Uuid>,
 }
 
-pub async fn import_keys(executor: impl PgExecutor<'_>, alliance_id: Uuid) -> sqlx::Result<Vec<ImportKey>> {
+pub async fn import_keys(
+    executor: impl PgExecutor<'_>,
+    alliance_id: Uuid,
+) -> sqlx::Result<Vec<ImportKey>> {
     sqlx::query_as!(
         ImportKey,
         "SELECT champion_id, defender_champion_id, node_number, season_id FROM war_fight_record_import WHERE alliance_id = $1",
@@ -311,7 +353,11 @@ pub struct SeasonWar {
     pub win: Option<bool>,
 }
 
-pub async fn ended_wars_of_season(executor: impl PgExecutor<'_>, alliance_id: Uuid, season_id: Uuid) -> sqlx::Result<Vec<SeasonWar>> {
+pub async fn ended_wars_of_season(
+    executor: impl PgExecutor<'_>,
+    alliance_id: Uuid,
+    season_id: Uuid,
+) -> sqlx::Result<Vec<SeasonWar>> {
     sqlx::query_as!(
         SeasonWar,
         r#"SELECT opponent_name, tier, elo_change, win FROM war WHERE alliance_id = $1 AND season_id = $2 AND status = 'ENDED' ORDER BY created_at"#,
@@ -323,7 +369,11 @@ pub async fn ended_wars_of_season(executor: impl PgExecutor<'_>, alliance_id: Uu
 }
 
 /// Elo the alliance won or lost in later seasons.
-pub async fn elo_after_season(executor: impl PgExecutor<'_>, alliance_id: Uuid, season_number: i32) -> sqlx::Result<i64> {
+pub async fn elo_after_season(
+    executor: impl PgExecutor<'_>,
+    alliance_id: Uuid,
+    season_number: i32,
+) -> sqlx::Result<i64> {
     sqlx::query_scalar!(
         r#"SELECT COALESCE(SUM(w.elo_change), 0)::bigint AS "value!" FROM war w JOIN season s ON s.id = w.season_id WHERE w.alliance_id = $1 AND w.status = 'ENDED' AND s.number > $2"#,
         alliance_id,

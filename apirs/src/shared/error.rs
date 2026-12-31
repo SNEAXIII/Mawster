@@ -84,7 +84,9 @@ enum Rendered {
 impl ApiError {
     fn into_parts(self) -> Rendered {
         match self {
-            Self::Unauthorized(message) => Rendered::Message(StatusCode::UNAUTHORIZED, json!(message)),
+            Self::Unauthorized(message) => {
+                Rendered::Message(StatusCode::UNAUTHORIZED, json!(message))
+            }
             Self::BadRequest(message) => Rendered::Message(StatusCode::BAD_REQUEST, json!(message)),
             Self::Forbidden(message) => Rendered::Message(StatusCode::FORBIDDEN, json!(message)),
             Self::NotFound(message) => Rendered::Message(StatusCode::NOT_FOUND, json!(message)),
@@ -125,7 +127,10 @@ fn collect(errors: &ValidationErrors, out: &mut serde_json::Map<String, serde_js
                         .message
                         .as_ref()
                         .map_or_else(|| error.code.to_string(), ToString::to_string);
-                    out.insert(field.to_string(), json!({ "type": error.code, "message": message }));
+                    out.insert(
+                        field.to_string(),
+                        json!({ "type": error.code, "message": message }),
+                    );
                 }
             }
             ValidationErrorsKind::Struct(inner) => collect(inner, out),

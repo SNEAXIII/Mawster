@@ -77,7 +77,11 @@ pub fn router(dev_login_enabled: bool) -> OpenApiRouter<AppState> {
         .merge(sign_in_router());
 
     // Minting a token from nothing but a login must not exist in a production router.
-    let router = if dev_login_enabled { router.routes(routes!(post_dev_login)) } else { router };
+    let router = if dev_login_enabled {
+        router.routes(routes!(post_dev_login))
+    } else {
+        router
+    };
     router.tagged(TAG)
 }
 

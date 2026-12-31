@@ -2,11 +2,11 @@
 
 use crate::dto::path_dto::WarNodePath;
 use crate::shared::openapi::{ErrorResponse, OkResponse, Tagged, ValidationErrorResponse};
-use utoipa_axum::routes;
-use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use axum::Json;
 use axum::extract::State;
 use http::StatusCode;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::controllers::champion_controller::audit;
@@ -15,9 +15,10 @@ use crate::extractors::admin_extractor::AdminUser;
 use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::access_service::{self, Rank};
 use crate::services::moderation_service::{
-    self, MuteCreateRequest, MuteResponse, MutesQuery, MyModerationResponse, NoteReportCreateRequest,
-    NoteReportResponse, NoteRevisionResponse, PaginatedNoteReports, ReportResolveRequest, ReportsQuery,
-    WarFightNoteResponse, WarFightNoteUpsertRequest, WarnCreateRequest, WarnResponse, WarnsQuery,
+    self, MuteCreateRequest, MuteResponse, MutesQuery, MyModerationResponse,
+    NoteReportCreateRequest, NoteReportResponse, NoteRevisionResponse, PaginatedNoteReports,
+    ReportResolveRequest, ReportsQuery, WarFightNoteResponse, WarFightNoteUpsertRequest,
+    WarnCreateRequest, WarnResponse, WarnsQuery,
 };
 use crate::shared::audit::{Audit, Dto, NoBody};
 use crate::shared::error::ApiResult;
@@ -42,7 +43,6 @@ pub fn router(audit_log: &Audit) -> OpenApiRouter<AppState> {
         .tagged(TAG)
 }
 
-
 /// Write or replace the fight note of a node; officers only.
 #[utoipa::path(
     put,
@@ -57,9 +57,28 @@ pub fn router(audit_log: &Audit) -> OpenApiRouter<AppState> {
         (status = 422, description = "Invalid body or battlegroup", body = ValidationErrorResponse),
     ),
 )]
-async fn upsert_note(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(state): State<AppState>, Path(path): Path<WarNodePath>, Body(body): Body<WarFightNoteUpsertRequest>) -> ApiResult<Json<WarFightNoteResponse>> {
-    let account = access_service::guard_rank_account(&state.pool, path.alliance_id, user.id, Rank::Officer).await?;
-    Ok(Json(moderation_service::upsert_note(&state.pool, &war, path.battlegroup.get(), path.node_number, &body.content, account.id, user.id).await?))
+async fn upsert_note(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarNodePath>,
+    Body(body): Body<WarFightNoteUpsertRequest>,
+) -> ApiResult<Json<WarFightNoteResponse>> {
+    let account =
+        access_service::guard_rank_account(&state.pool, path.alliance_id, user.id, Rank::Officer)
+            .await?;
+    Ok(Json(
+        moderation_service::upsert_note(
+            &state.pool,
+            &war,
+            path.battlegroup.get(),
+            path.node_number,
+            &body.content,
+            account.id,
+            user.id,
+        )
+        .await?,
+    ))
 }
 
 #[utoipa::path(
@@ -74,9 +93,22 @@ async fn upsert_note(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(
         (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
     ),
 )]
-async fn delete_note(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(state): State<AppState>, Path(path): Path<WarNodePath>) -> ApiResult<StatusCode> {
-    access_service::guard_rank_account(&state.pool, path.alliance_id, user.id, Rank::Officer).await?;
-    moderation_service::delete_note(&state.pool, &war, path.battlegroup.get(), path.node_number, user.id).await?;
+async fn delete_note(
+    CurrentUser(user): CurrentUser,
+    WarDep(war): WarDep,
+    State(state): State<AppState>,
+    Path(path): Path<WarNodePath>,
+) -> ApiResult<StatusCode> {
+    access_service::guard_rank_account(&state.pool, path.alliance_id, user.id, Rank::Officer)
+        .await?;
+    moderation_service::delete_note(
+        &state.pool,
+        &war,
+        path.battlegroup.get(),
+        path.node_number,
+        user.id,
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -92,8 +124,19 @@ async fn delete_note(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(
         (status = 409, description = "Already reported, or reviewed since its last edit", body = ErrorResponse),
     ),
 )]
-async fn report(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(note_id): Path<Uuid>, Body(body): Body<NoteReportCreateRequest>) -> ApiResult<(StatusCode, Json<NoteReportResponse>)> {
-    Ok((StatusCode::CREATED, Json(moderation_service::report_note(&state.pool, note_id, user.id, body.reason.as_deref()).await?)))
+async fn report(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+    Path(note_id): Path<Uuid>,
+    Body(body): Body<NoteReportCreateRequest>,
+) -> ApiResult<(StatusCode, Json<NoteReportResponse>)> {
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            moderation_service::report_note(&state.pool, note_id, user.id, body.reason.as_deref())
+                .await?,
+        ),
+    ))
 }
 
 #[utoipa::path(
@@ -106,8 +149,14 @@ async fn report(CurrentUser(user): CurrentUser, State(state): State<AppState>, P
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
 )]
-async fn list_reports(_admin: AdminUser, State(state): State<AppState>, Query(query): Query<ReportsQuery>) -> ApiResult<Json<PaginatedNoteReports>> {
-    Ok(Json(moderation_service::list_reports(&state.pool, &query).await?))
+async fn list_reports(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<ReportsQuery>,
+) -> ApiResult<Json<PaginatedNoteReports>> {
+    Ok(Json(
+        moderation_service::list_reports(&state.pool, &query).await?,
+    ))
 }
 
 /// `delete` the note, or `dismiss` the reports and whitelist it until its next edit.
@@ -121,7 +170,12 @@ async fn list_reports(_admin: AdminUser, State(state): State<AppState>, Query(qu
         (status = 404, description = "Unknown report", body = ErrorResponse),
     ),
 )]
-async fn resolve(AdminUser(admin): AdminUser, State(state): State<AppState>, Path(id): Path<Uuid>, Body(body): Body<ReportResolveRequest>) -> ApiResult<Json<OkResponse>> {
+async fn resolve(
+    AdminUser(admin): AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Body(body): Body<ReportResolveRequest>,
+) -> ApiResult<Json<OkResponse>> {
     moderation_service::resolve_report(&state.pool, id, admin.id, &body.action).await?;
     Ok(Json(OkResponse::new()))
 }
@@ -136,7 +190,11 @@ async fn resolve(AdminUser(admin): AdminUser, State(state): State<AppState>, Pat
         (status = 404, description = "Unknown or never reported note", body = ErrorResponse),
     ),
 )]
-async fn revisions(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Json<Vec<NoteRevisionResponse>>> {
+async fn revisions(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<Vec<NoteRevisionResponse>>> {
     Ok(Json(moderation_service::revisions(&state.pool, id).await?))
 }
 
@@ -150,8 +208,15 @@ async fn revisions(_admin: AdminUser, State(state): State<AppState>, Path(id): P
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
-async fn mute(AdminUser(admin): AdminUser, State(state): State<AppState>, Path(user_id): Path<Uuid>, Body(body): Body<MuteCreateRequest>) -> ApiResult<Json<MuteResponse>> {
-    Ok(Json(moderation_service::mute(&state.pool, user_id, admin.id, &body).await?))
+async fn mute(
+    AdminUser(admin): AdminUser,
+    State(state): State<AppState>,
+    Path(user_id): Path<Uuid>,
+    Body(body): Body<MuteCreateRequest>,
+) -> ApiResult<Json<MuteResponse>> {
+    Ok(Json(
+        moderation_service::mute(&state.pool, user_id, admin.id, &body).await?,
+    ))
 }
 
 /// Lift the active mute, if any.
@@ -163,7 +228,11 @@ async fn mute(AdminUser(admin): AdminUser, State(state): State<AppState>, Path(u
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
-async fn lift_mute(AdminUser(admin): AdminUser, State(state): State<AppState>, Path(user_id): Path<Uuid>) -> ApiResult<Json<OkResponse>> {
+async fn lift_mute(
+    AdminUser(admin): AdminUser,
+    State(state): State<AppState>,
+    Path(user_id): Path<Uuid>,
+) -> ApiResult<Json<OkResponse>> {
     moderation_service::lift_mute(&state.pool, user_id, admin.id).await?;
     Ok(Json(OkResponse::new()))
 }
@@ -178,8 +247,15 @@ async fn lift_mute(AdminUser(admin): AdminUser, State(state): State<AppState>, P
         (status = 403, description = "Not an admin", body = ErrorResponse),
     ),
 )]
-async fn warn(AdminUser(admin): AdminUser, State(state): State<AppState>, Path(user_id): Path<Uuid>, Body(body): Body<WarnCreateRequest>) -> ApiResult<Json<WarnResponse>> {
-    Ok(Json(moderation_service::warn(&state.pool, user_id, admin.id, &body.reason).await?))
+async fn warn(
+    AdminUser(admin): AdminUser,
+    State(state): State<AppState>,
+    Path(user_id): Path<Uuid>,
+    Body(body): Body<WarnCreateRequest>,
+) -> ApiResult<Json<WarnResponse>> {
+    Ok(Json(
+        moderation_service::warn(&state.pool, user_id, admin.id, &body.reason).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -192,8 +268,14 @@ async fn warn(AdminUser(admin): AdminUser, State(state): State<AppState>, Path(u
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
 )]
-async fn mutes(_admin: AdminUser, State(state): State<AppState>, Query(query): Query<MutesQuery>) -> ApiResult<Json<Vec<MuteResponse>>> {
-    Ok(Json(moderation_service::mutes(&state.pool, query.active_only).await?))
+async fn mutes(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<MutesQuery>,
+) -> ApiResult<Json<Vec<MuteResponse>>> {
+    Ok(Json(
+        moderation_service::mutes(&state.pool, query.active_only).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -206,8 +288,14 @@ async fn mutes(_admin: AdminUser, State(state): State<AppState>, Query(query): Q
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
 )]
-async fn warns(_admin: AdminUser, State(state): State<AppState>, Query(query): Query<WarnsQuery>) -> ApiResult<Json<Vec<WarnResponse>>> {
-    Ok(Json(moderation_service::warns(&state.pool, query.user_id).await?))
+async fn warns(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<WarnsQuery>,
+) -> ApiResult<Json<Vec<WarnResponse>>> {
+    Ok(Json(
+        moderation_service::warns(&state.pool, query.user_id).await?,
+    ))
 }
 
 /// The caller's active mute and warnings.
@@ -218,6 +306,11 @@ async fn warns(_admin: AdminUser, State(state): State<AppState>, Query(query): Q
         (status = 200, description = "Moderation state", body = MyModerationResponse),
     ),
 )]
-async fn me(CurrentUser(user): CurrentUser, State(state): State<AppState>) -> ApiResult<Json<MyModerationResponse>> {
-    Ok(Json(moderation_service::my_moderation(&state.pool, user.id).await?))
+async fn me(
+    CurrentUser(user): CurrentUser,
+    State(state): State<AppState>,
+) -> ApiResult<Json<MyModerationResponse>> {
+    Ok(Json(
+        moderation_service::my_moderation(&state.pool, user.id).await?,
+    ))
 }
