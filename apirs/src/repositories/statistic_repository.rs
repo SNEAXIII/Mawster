@@ -17,7 +17,7 @@ const NOT_DONE: &str = "(p.fight_status = 'NOT_DONE' AND NOT p.is_planning_error
 /// `ratio_percent`: 100 with no fight at all, rounded to one decimal.
 fn ratio_sql(kos: &str, fights: &str, not_fought: &str) -> String {
     format!(
-        "ROUND(COALESCE((1 - ({kos} + {NOT_FOUGHT_KOS} * {not_fought})::numeric / NULLIF(({fights} + {not_fought})::numeric, 0)) * 100, 100), 1)::float8"
+        "ROUND(  COALESCE((1 - ({kos} + {NOT_FOUGHT_KOS} * {not_fought})::numeric / NULLIF(({fights} + {not_fought})::numeric, 0)) * 100, 100), 1)::float8"
     )
 }
 
