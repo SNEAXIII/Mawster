@@ -1,5 +1,6 @@
 //! `/alliances/{alliance_id}/defense/*`: plans, their nodes, templates.
 
+use crate::dto::path_dto::{DefenseBattlegroupPath, PlanNodePath, PlanPath, TemplateNodePath, TemplatePath};
 use crate::shared::openapi::{ErrorResponse, ValidationErrorResponse, Tagged};
 use utoipa_axum::routes;
 use utoipa_axum::router::OpenApiRouter;
@@ -18,7 +19,7 @@ use crate::services::defense_service::{
 };
 use crate::services::season_service;
 use crate::shared::error::ApiResult;
-use crate::shared::extract::{Body, Path, Query, battlegroup, node_number};
+use crate::shared::extract::{Body, Path, Query};
 use crate::state::AppState;
 
 const TAG: &str = "Defense";
@@ -55,7 +56,7 @@ async fn load_template(state: &AppState, alliance_id: Uuid, template_id: Uuid, u
 #[utoipa::path(
     get,
     path = "/alliances/{alliance_id}/defense/bg/{battlegroup}/active",
-    params(("battlegroup", description = "1 to 3")),
+    params(DefenseBattlegroupPath),
     responses(
         (status = 200, description = "Active plan, `plan` null when none", body = ActivePlanResponse),
         (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
@@ -63,21 +64,20 @@ async fn load_template(state: &AppState, alliance_id: Uuid, template_id: Uuid, u
         (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
     ),
 )]
-async fn active(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, bg)): Path<(Uuid, i32)>) -> ApiResult<Json<ActivePlanResponse>> {
-    let bg = battlegroup(bg)?;
-    access_service::guard_visitor(&state.pool, alliance_id, user.id).await?;
+async fn active(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<DefenseBattlegroupPath>) -> ApiResult<Json<ActivePlanResponse>> {
+    access_service::guard_visitor(&state.pool, path.alliance_id, user.id).await?;
     let format = season_service::current_format(&state.pool).await?;
-    let plan = match defense_service::active_plan(&state.pool, alliance_id, bg, format).await? {
+    let plan = match defense_service::active_plan(&state.pool, path.alliance_id, path.battlegroup.get(), format).await? {
         Some(plan) => Some(defense_service::plan_response(&state.pool, &plan).await?),
         None => None,
     };
-    Ok(Json(ActivePlanResponse { battlegroup: bg, format, plan }))
+    Ok(Json(ActivePlanResponse { battlegroup: path.battlegroup.get(), format, plan }))
 }
 
 #[utoipa::path(
     get,
     path = "/alliances/{alliance_id}/defense/bg/{battlegroup}/plans",
-    params(("battlegroup", description = "1 to 3"), FormatQuery),
+    params(DefenseBattlegroupPath, FormatQuery),
     responses(
         (status = 200, description = "Plans with quota", body = DefensePlanListResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
@@ -85,17 +85,16 @@ async fn active(CurrentUser(user): CurrentUser, State(state): State<AppState>, P
         (status = 422, description = "Battlegroup out of range or invalid query", body = ValidationErrorResponse),
     ),
 )]
-async fn list_plans(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, bg)): Path<(Uuid, i32)>, Query(query): Query<FormatQuery>) -> ApiResult<Json<DefensePlanListResponse>> {
-    let bg = battlegroup(bg)?;
-    access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Strategist).await?;
-    Ok(Json(defense_service::plan_list_response(&state.pool, alliance_id, bg, query.format).await?))
+async fn list_plans(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<DefenseBattlegroupPath>, Query(query): Query<FormatQuery>) -> ApiResult<Json<DefensePlanListResponse>> {
+    access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Strategist).await?;
+    Ok(Json(defense_service::plan_list_response(&state.pool, path.alliance_id, path.battlegroup.get(), query.format).await?))
 }
 
 /// A new plan, empty or copied from a template or another plan.
 #[utoipa::path(
     post,
     path = "/alliances/{alliance_id}/defense/bg/{battlegroup}/plans",
-    params(("battlegroup", description = "1 to 3")),
+    params(DefenseBattlegroupPath),
     request_body = DefensePlanCreateRequest,
     responses(
         (status = 201, description = "Plan", body = DefensePlanResponse),
@@ -106,30 +105,31 @@ async fn list_plans(CurrentUser(user): CurrentUser, State(state): State<AppState
         (status = 422, description = "Invalid body or battlegroup", body = ValidationErrorResponse),
     ),
 )]
-async fn create_plan(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, bg)): Path<(Uuid, i32)>, Body(body): Body<DefensePlanCreateRequest>) -> ApiResult<(StatusCode, Json<DefensePlanResponse>)> {
-    let bg = battlegroup(bg)?;
-    access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Strategist).await?;
-    let plan = defense_service::create_plan(&state.pool, alliance_id, bg, &body).await?;
+async fn create_plan(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<DefenseBattlegroupPath>, Body(body): Body<DefensePlanCreateRequest>) -> ApiResult<(StatusCode, Json<DefensePlanResponse>)> {
+    access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Strategist).await?;
+    let plan = defense_service::create_plan(&state.pool, path.alliance_id, path.battlegroup.get(), &body).await?;
     Ok((StatusCode::CREATED, Json(defense_service::plan_response(&state.pool, &plan).await?)))
 }
 
 #[utoipa::path(
     get,
     path = "/alliances/{alliance_id}/defense/plans/{plan_id}",
+    params(PlanPath),
     responses(
         (status = 200, description = "Plan", body = DefensePlanResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or plan, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn get_plan(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, plan_id)): Path<(Uuid, Uuid)>) -> ApiResult<Json<DefensePlanResponse>> {
-    let plan = load_plan(&state, alliance_id, plan_id, user.id).await?;
+async fn get_plan(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<PlanPath>) -> ApiResult<Json<DefensePlanResponse>> {
+    let plan = load_plan(&state, path.alliance_id, path.plan_id, user.id).await?;
     Ok(Json(defense_service::plan_response(&state.pool, &plan).await?))
 }
 
 #[utoipa::path(
     patch,
     path = "/alliances/{alliance_id}/defense/plans/{plan_id}",
+    params(PlanPath),
     request_body = DefenseNameRequest,
     responses(
         (status = 200, description = "Plan", body = DefensePlanResponse),
@@ -138,8 +138,8 @@ async fn get_plan(CurrentUser(user): CurrentUser, State(state): State<AppState>,
         (status = 409, description = "Name taken", body = ErrorResponse),
     ),
 )]
-async fn rename_plan(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, plan_id)): Path<(Uuid, Uuid)>, Body(body): Body<DefenseNameRequest>) -> ApiResult<Json<DefensePlanResponse>> {
-    let plan = load_plan(&state, alliance_id, plan_id, user.id).await?;
+async fn rename_plan(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<PlanPath>, Body(body): Body<DefenseNameRequest>) -> ApiResult<Json<DefensePlanResponse>> {
+    let plan = load_plan(&state, path.alliance_id, path.plan_id, user.id).await?;
     let plan = defense_service::rename_plan(&state.pool, &plan, &body.name).await?;
     Ok(Json(defense_service::plan_response(&state.pool, &plan).await?))
 }
@@ -147,14 +147,15 @@ async fn rename_plan(CurrentUser(user): CurrentUser, State(state): State<AppStat
 #[utoipa::path(
     delete,
     path = "/alliances/{alliance_id}/defense/plans/{plan_id}",
+    params(PlanPath),
     responses(
         (status = 204, description = "Plan deleted"),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or plan, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn delete_plan(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, plan_id)): Path<(Uuid, Uuid)>) -> ApiResult<StatusCode> {
-    let plan = load_plan(&state, alliance_id, plan_id, user.id).await?;
+async fn delete_plan(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<PlanPath>) -> ApiResult<StatusCode> {
+    let plan = load_plan(&state, path.alliance_id, path.plan_id, user.id).await?;
     defense_service::delete_plan(&state.pool, plan.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -163,6 +164,7 @@ async fn delete_plan(CurrentUser(user): CurrentUser, State(state): State<AppStat
 #[utoipa::path(
     post,
     path = "/alliances/{alliance_id}/defense/plans/{plan_id}/activate",
+    params(PlanPath),
     responses(
         (status = 200, description = "Plan", body = DefensePlanResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
@@ -170,8 +172,8 @@ async fn delete_plan(CurrentUser(user): CurrentUser, State(state): State<AppStat
         (status = 409, description = "Plan not validated", body = ErrorResponse),
     ),
 )]
-async fn activate(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, plan_id)): Path<(Uuid, Uuid)>) -> ApiResult<Json<DefensePlanResponse>> {
-    let plan = load_plan(&state, alliance_id, plan_id, user.id).await?;
+async fn activate(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<PlanPath>) -> ApiResult<Json<DefensePlanResponse>> {
+    let plan = load_plan(&state, path.alliance_id, path.plan_id, user.id).await?;
     let plan = defense_service::activate(&state.pool, &plan).await?;
     Ok(Json(defense_service::plan_response(&state.pool, &plan).await?))
 }
@@ -180,6 +182,7 @@ async fn activate(CurrentUser(user): CurrentUser, State(state): State<AppState>,
 #[utoipa::path(
     post,
     path = "/alliances/{alliance_id}/defense/plans/{plan_id}/template",
+    params(PlanPath),
     request_body = DefenseNameRequest,
     responses(
         (status = 201, description = "Template", body = DefenseTemplateResponse),
@@ -188,8 +191,8 @@ async fn activate(CurrentUser(user): CurrentUser, State(state): State<AppState>,
         (status = 409, description = "Name taken or quota reached", body = ErrorResponse),
     ),
 )]
-async fn save_as_template(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, plan_id)): Path<(Uuid, Uuid)>, Body(body): Body<DefenseNameRequest>) -> ApiResult<(StatusCode, Json<DefenseTemplateResponse>)> {
-    let plan = load_plan(&state, alliance_id, plan_id, user.id).await?;
+async fn save_as_template(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<PlanPath>, Body(body): Body<DefenseNameRequest>) -> ApiResult<(StatusCode, Json<DefenseTemplateResponse>)> {
+    let plan = load_plan(&state, path.alliance_id, path.plan_id, user.id).await?;
     let template = defense_service::save_as_template(&state.pool, &plan, &body.name).await?;
     Ok((StatusCode::CREATED, Json(defense_service::template_response(&template))))
 }
@@ -198,7 +201,7 @@ async fn save_as_template(CurrentUser(user): CurrentUser, State(state): State<Ap
 #[utoipa::path(
     put,
     path = "/alliances/{alliance_id}/defense/plans/{plan_id}/nodes/{node_number}",
-    params(("node_number", description = "Within the format's map")),
+    params(PlanNodePath),
     request_body = DefensePlanNodeRequest,
     responses(
         (status = 200, description = "Plan", body = DefensePlanResponse),
@@ -212,20 +215,19 @@ async fn save_as_template(CurrentUser(user): CurrentUser, State(state): State<Ap
 async fn set_plan_node(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
-    Path((alliance_id, plan_id, node)): Path<(Uuid, Uuid, i32)>,
+    Path(path): Path<PlanNodePath>,
     Body(body): Body<DefensePlanNodeRequest>,
 ) -> ApiResult<Json<DefensePlanResponse>> {
-    let node = node_number(node)?;
-    let author = access_service::guard_rank_account(&state.pool, alliance_id, user.id, Rank::Strategist).await?;
-    let plan = defense_service::get_plan(&state.pool, alliance_id, plan_id).await?;
-    let plan = defense_service::set_plan_node(&state.pool, &plan, node, body.champion_id, body.champion_user_id, author.id).await?;
+    let author = access_service::guard_rank_account(&state.pool, path.alliance_id, user.id, Rank::Strategist).await?;
+    let plan = defense_service::get_plan(&state.pool, path.alliance_id, path.plan_id).await?;
+    let plan = defense_service::set_plan_node(&state.pool, &plan, path.node_number.get(), body.champion_id, body.champion_user_id, author.id).await?;
     Ok(Json(defense_service::plan_response(&state.pool, &plan).await?))
 }
 
 #[utoipa::path(
     delete,
     path = "/alliances/{alliance_id}/defense/plans/{plan_id}/nodes/{node_number}",
-    params(("node_number", description = "Within the format's map")),
+    params(PlanNodePath),
     responses(
         (status = 204, description = "Node cleared"),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
@@ -233,10 +235,9 @@ async fn set_plan_node(
         (status = 422, description = "Node number out of range", body = ValidationErrorResponse),
     ),
 )]
-async fn remove_plan_node(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, plan_id, node)): Path<(Uuid, Uuid, i32)>) -> ApiResult<StatusCode> {
-    let node = node_number(node)?;
-    let plan = load_plan(&state, alliance_id, plan_id, user.id).await?;
-    defense_service::remove_plan_node(&state.pool, &plan, node).await?;
+async fn remove_plan_node(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<PlanNodePath>) -> ApiResult<StatusCode> {
+    let plan = load_plan(&state, path.alliance_id, path.plan_id, user.id).await?;
+    defense_service::remove_plan_node(&state.pool, &plan, path.node_number.get()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -244,14 +245,15 @@ async fn remove_plan_node(CurrentUser(user): CurrentUser, State(state): State<Ap
 #[utoipa::path(
     delete,
     path = "/alliances/{alliance_id}/defense/plans/{plan_id}/nodes",
+    params(PlanPath),
     responses(
         (status = 204, description = "Plan cleared"),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or plan, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn clear_plan(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, plan_id)): Path<(Uuid, Uuid)>) -> ApiResult<StatusCode> {
-    let plan = load_plan(&state, alliance_id, plan_id, user.id).await?;
+async fn clear_plan(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<PlanPath>) -> ApiResult<StatusCode> {
+    let plan = load_plan(&state, path.alliance_id, path.plan_id, user.id).await?;
     defense_service::clear_plan(&state.pool, &plan).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -260,7 +262,7 @@ async fn clear_plan(CurrentUser(user): CurrentUser, State(state): State<AppState
 #[utoipa::path(
     get,
     path = "/alliances/{alliance_id}/defense/plans/{plan_id}/available-champions",
-    params(NodeQuery),
+    params(PlanPath, NodeQuery),
     responses(
         (status = 200, description = "Available champions by name", body = Vec<AvailableChampionResponse>),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
@@ -268,8 +270,8 @@ async fn clear_plan(CurrentUser(user): CurrentUser, State(state): State<AppState
         (status = 422, description = "Invalid query", body = ValidationErrorResponse),
     ),
 )]
-async fn available(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, plan_id)): Path<(Uuid, Uuid)>, Query(query): Query<NodeQuery>) -> ApiResult<Json<Vec<AvailableChampionResponse>>> {
-    let plan = load_plan(&state, alliance_id, plan_id, user.id).await?;
+async fn available(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<PlanPath>, Query(query): Query<NodeQuery>) -> ApiResult<Json<Vec<AvailableChampionResponse>>> {
+    let plan = load_plan(&state, path.alliance_id, path.plan_id, user.id).await?;
     Ok(Json(defense_service::available_champions(&state.pool, &plan, query.node_number).await?))
 }
 
@@ -277,22 +279,23 @@ async fn available(CurrentUser(user): CurrentUser, State(state): State<AppState>
 #[utoipa::path(
     get,
     path = "/alliances/{alliance_id}/defense/plans/{plan_id}/members",
+    params(PlanPath),
     responses(
         (status = 200, description = "Members", body = Vec<DefenseMemberResponse>),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or plan, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn plan_members(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, plan_id)): Path<(Uuid, Uuid)>) -> ApiResult<Json<Vec<DefenseMemberResponse>>> {
-    let plan = load_plan(&state, alliance_id, plan_id, user.id).await?;
-    Ok(Json(defense_service::members_with_counts(&state.pool, alliance_id, plan.battlegroup, Some(&plan)).await?))
+async fn plan_members(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<PlanPath>) -> ApiResult<Json<Vec<DefenseMemberResponse>>> {
+    let plan = load_plan(&state, path.alliance_id, path.plan_id, user.id).await?;
+    Ok(Json(defense_service::members_with_counts(&state.pool, path.alliance_id, plan.battlegroup, Some(&plan)).await?))
 }
 
 /// Battlegroup members with their defender count on the active plan.
 #[utoipa::path(
     get,
     path = "/alliances/{alliance_id}/defense/bg/{battlegroup}/members",
-    params(("battlegroup", description = "1 to 3")),
+    params(DefenseBattlegroupPath),
     responses(
         (status = 200, description = "Members", body = Vec<DefenseMemberResponse>),
         (status = 403, description = "Caller not a member or visitor", body = ErrorResponse),
@@ -300,12 +303,11 @@ async fn plan_members(CurrentUser(user): CurrentUser, State(state): State<AppSta
         (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
     ),
 )]
-async fn bg_members(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, bg)): Path<(Uuid, i32)>) -> ApiResult<Json<Vec<DefenseMemberResponse>>> {
-    let bg = battlegroup(bg)?;
-    access_service::guard_visitor(&state.pool, alliance_id, user.id).await?;
+async fn bg_members(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<DefenseBattlegroupPath>) -> ApiResult<Json<Vec<DefenseMemberResponse>>> {
+    access_service::guard_visitor(&state.pool, path.alliance_id, user.id).await?;
     let format = season_service::current_format(&state.pool).await?;
-    let plan = defense_service::active_plan(&state.pool, alliance_id, bg, format).await?;
-    Ok(Json(defense_service::members_with_counts(&state.pool, alliance_id, bg, plan.as_ref()).await?))
+    let plan = defense_service::active_plan(&state.pool, path.alliance_id, path.battlegroup.get(), format).await?;
+    Ok(Json(defense_service::members_with_counts(&state.pool, path.alliance_id, path.battlegroup.get(), plan.as_ref()).await?))
 }
 
 #[utoipa::path(
@@ -346,19 +348,21 @@ async fn create_template(CurrentUser(user): CurrentUser, State(state): State<App
 #[utoipa::path(
     get,
     path = "/alliances/{alliance_id}/defense/templates/{template_id}",
+    params(TemplatePath),
     responses(
         (status = 200, description = "Template", body = DefenseTemplateResponse),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or template, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn get_template(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, template_id)): Path<(Uuid, Uuid)>) -> ApiResult<Json<DefenseTemplateResponse>> {
-    Ok(Json(defense_service::template_response(&load_template(&state, alliance_id, template_id, user.id).await?)))
+async fn get_template(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<TemplatePath>) -> ApiResult<Json<DefenseTemplateResponse>> {
+    Ok(Json(defense_service::template_response(&load_template(&state, path.alliance_id, path.template_id, user.id).await?)))
 }
 
 #[utoipa::path(
     patch,
     path = "/alliances/{alliance_id}/defense/templates/{template_id}",
+    params(TemplatePath),
     request_body = DefenseNameRequest,
     responses(
         (status = 200, description = "Template", body = DefenseTemplateResponse),
@@ -367,22 +371,23 @@ async fn get_template(CurrentUser(user): CurrentUser, State(state): State<AppSta
         (status = 409, description = "Name taken", body = ErrorResponse),
     ),
 )]
-async fn rename_template(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, template_id)): Path<(Uuid, Uuid)>, Body(body): Body<DefenseNameRequest>) -> ApiResult<Json<DefenseTemplateResponse>> {
-    let template = load_template(&state, alliance_id, template_id, user.id).await?;
+async fn rename_template(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<TemplatePath>, Body(body): Body<DefenseNameRequest>) -> ApiResult<Json<DefenseTemplateResponse>> {
+    let template = load_template(&state, path.alliance_id, path.template_id, user.id).await?;
     Ok(Json(defense_service::template_response(&defense_service::rename_template(&state.pool, &template, &body.name).await?)))
 }
 
 #[utoipa::path(
     delete,
     path = "/alliances/{alliance_id}/defense/templates/{template_id}",
+    params(TemplatePath),
     responses(
         (status = 204, description = "Template deleted"),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance or template, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn delete_template(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, template_id)): Path<(Uuid, Uuid)>) -> ApiResult<StatusCode> {
-    let template = load_template(&state, alliance_id, template_id, user.id).await?;
+async fn delete_template(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<TemplatePath>) -> ApiResult<StatusCode> {
+    let template = load_template(&state, path.alliance_id, path.template_id, user.id).await?;
     defense_service::delete_template(&state.pool, template.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -390,7 +395,7 @@ async fn delete_template(CurrentUser(user): CurrentUser, State(state): State<App
 #[utoipa::path(
     put,
     path = "/alliances/{alliance_id}/defense/templates/{template_id}/nodes/{node_number}",
-    params(("node_number", description = "Within the format's map")),
+    params(TemplateNodePath),
     request_body = DefenseTemplateNodeRequest,
     responses(
         (status = 200, description = "Template", body = DefenseTemplateResponse),
@@ -403,18 +408,17 @@ async fn delete_template(CurrentUser(user): CurrentUser, State(state): State<App
 async fn set_template_node(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
-    Path((alliance_id, template_id, node)): Path<(Uuid, Uuid, i32)>,
+    Path(path): Path<TemplateNodePath>,
     Body(body): Body<DefenseTemplateNodeRequest>,
 ) -> ApiResult<Json<DefenseTemplateResponse>> {
-    let node = node_number(node)?;
-    let template = load_template(&state, alliance_id, template_id, user.id).await?;
-    Ok(Json(defense_service::template_response(&defense_service::set_template_node(&state.pool, &template, node, body.champion_id).await?)))
+    let template = load_template(&state, path.alliance_id, path.template_id, user.id).await?;
+    Ok(Json(defense_service::template_response(&defense_service::set_template_node(&state.pool, &template, path.node_number.get(), body.champion_id).await?)))
 }
 
 #[utoipa::path(
     delete,
     path = "/alliances/{alliance_id}/defense/templates/{template_id}/nodes/{node_number}",
-    params(("node_number", description = "Within the format's map")),
+    params(TemplateNodePath),
     responses(
         (status = 204, description = "Node cleared"),
         (status = 403, description = "Member below strategist rank", body = ErrorResponse),
@@ -422,9 +426,8 @@ async fn set_template_node(
         (status = 422, description = "Node number out of range", body = ValidationErrorResponse),
     ),
 )]
-async fn remove_template_node(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, template_id, node)): Path<(Uuid, Uuid, i32)>) -> ApiResult<StatusCode> {
-    let node = node_number(node)?;
-    let template = load_template(&state, alliance_id, template_id, user.id).await?;
-    defense_service::remove_template_node(&state.pool, &template, node).await?;
+async fn remove_template_node(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<TemplateNodePath>) -> ApiResult<StatusCode> {
+    let template = load_template(&state, path.alliance_id, path.template_id, user.id).await?;
+    defense_service::remove_template_node(&state.pool, &template, path.node_number.get()).await?;
     Ok(StatusCode::NO_CONTENT)
 }

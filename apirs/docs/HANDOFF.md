@@ -65,7 +65,7 @@ Rules for layers, SQL, transactions, OpenAPI and names: `../CLAUDE.md`. What is 
 - Runtime SQL left: `QueryBuilder` filters, a chosen sort column or scope, the statistics CTEs, the
   dev table wipe (point 4).
 - Extractors from `shared::extract`: `Path`, `Query` (serde_html_form, `py_bool`), `Body`,
-  `ValidList`, `battlegroup()` / `node_number()` range checks, `sanitize_text`, `py_datetime`.
+  `ValidList`, `sanitize_text`, `py_datetime`. Path structs and their range checks: `dto/path_dto.rs`.
 - Errors: `shared::error` helpers (`not_found`, `forbidden`, `conflict`, `bad_request`,
   `http_error`, `unprocessable`) render `{"message": ...}` like `api/main.py`.
 - Alliance ranks: `access_service::{guard_rank, guard_rank_account, guard_visitor,
@@ -113,14 +113,6 @@ Discussed, not started unless a point says so. A finished point is removed, the 
    waiting and keeps the locks: a stuck transaction makes writers queue, each holding one of the
    35 connections, until unrelated requests fail too. Proposed on every pool connection in
    `shared/db.rs`: `lock_timeout` 3 s, `statement_timeout` 9 s, idle-in-transaction 30 s.
-8. **`IntoParams` structs for the aliased paths** (to do): the 24 routes on `BgPath`, `NodePath` or `NotePath`
-   still list their types in `params(...)`, because utoipa cannot see through an alias. The generated OpenAPI
-   must not change, parameter order aside.
-9. **Path tuples are matched by position** (to do): in `Path((alliance_id, _war_id, bg, id))`,
-   swapping two `Uuid` still compiles and reads the wrong segment, `id` does not say which one it is
-   (`prefight_id`), and unused segments must be bound (`_war_id`). A struct matches by name: move
-   the multi-segment routes to the `IntoParams` structs of point 8. Until then, name each variable
-   after its URL segment.
 13. **Alliance access as extractors** (decided): the right a route needs shows in its signature, like
     `AdminUser`. One type per level (`AllianceVisitor`, `AllianceMember`, `AllianceStrategist`...) in
     `extractors/`, wrapping `CurrentUser` and returning the user; never take both, the user would be
@@ -133,12 +125,9 @@ Discussed, not started unless a point says so. A finished point is removed, the 
 14. **No rate limit outside `auth/`** (to do, limits not chosen): a logged-in user can spam a heavy
     route and hold the 35 pool connections. Add a global limit per user, not only per IP, stricter
     on heavy routes (statistics, `suggested-attackers`).
-15. **Typed URL parameters** (decided): the path structs of points 8 and 9 hold types that are valid
-    by construction, not bare `i32`: `Battlegroup` (1 to 3) and `NodeNumber` (1 to 50), checked while
-    deserializing (`#[serde(try_from = "i32")]`). They replace the `battlegroup()` / `node_number()`
-    calls in handlers, and services take them instead of `i32`.
+15. **Typed URL parameters, the services** (decided): `dto/path_dto.rs` holds `Battlegroup` and `NodeNumber`,
+    valid by construction, but handlers unwrap them with `.get()` and services still take `i32`. Pass the types down.
     - The map size still depends on the season format: `assert_node_on_map` stays in the service.
-    - Keep the 422 and its `errors: {battlegroup: ...}` key: `Path` reports every failure under `path`.
     - Ids (`AllianceId`, `WarId`...) could follow; not decided, it reaches every query.
 17. **Split the flat response structs** (to do): `WarPlacementResponse` (`war_service.rs`) lists 47 fields
     that are really a few objects: coords, champion, note, fight state, attacker, assistor.

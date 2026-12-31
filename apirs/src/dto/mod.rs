@@ -13,3 +13,4 @@ pub mod admin_dto;
 pub mod moderation_dto;
 pub mod war_dto;
 pub mod attacker_suggestion_dto;
+pub mod path_dto;

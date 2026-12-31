@@ -1,5 +1,6 @@
 //! `/admin/seasons` (admins, audited) and `/seasons` (members).
 
+use crate::dto::path_dto::SagaRolePath;
 use crate::shared::openapi::{ErrorResponse, Tagged};
 use utoipa_axum::routes;
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
@@ -119,6 +120,7 @@ async fn saga(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<U
 #[utoipa::path(
     put,
     path = "/admin/seasons/{season_id}/saga/{champion_id}",
+    params(SagaRolePath),
     request_body = SagaRoleUpsertRequest,
     responses(
         (status = 200, description = "Saga role", body = SagaRoleResponse),
@@ -128,10 +130,10 @@ async fn saga(_admin: AdminUser, State(state): State<AppState>, Path(id): Path<U
 async fn upsert_saga(
     _admin: AdminUser,
     State(state): State<AppState>,
-    Path((season_id, champion_id)): Path<(Uuid, Uuid)>,
+    Path(path): Path<SagaRolePath>,
     Body(body): Body<SagaRoleUpsertRequest>,
 ) -> ApiResult<Json<SagaRoleResponse>> {
-    Ok(Json(season_service::upsert_saga_role(&state.pool, season_id, champion_id, &body).await?))
+    Ok(Json(season_service::upsert_saga_role(&state.pool, path.season_id, path.champion_id, &body).await?))
 }
 
 /// Every season, for members and visitors of an alliance.

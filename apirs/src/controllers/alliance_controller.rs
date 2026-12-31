@@ -1,5 +1,6 @@
 //! `/alliances/*`: core, members and ranks, invitations, visitors, roster.
 
+use crate::dto::path_dto::{AlliancePlayerPath, InvitationPath};
 use crate::shared::openapi::{ErrorResponse, MessageResponse, ValidationErrorResponse, Tagged};
 use utoipa_axum::routes;
 use utoipa_axum::router::OpenApiRouter;
@@ -142,6 +143,7 @@ async fn alliance_invitations(CurrentUser(user): CurrentUser, State(state): Stat
 #[utoipa::path(
     delete,
     path = "/alliances/{alliance_id}/invitations/{invitation_id}",
+    params(InvitationPath),
     responses(
         (status = 200, description = "Invitation cancelled", body = MessageResponse),
         (status = 400, description = "Invitation no longer pending", body = ErrorResponse),
@@ -152,11 +154,11 @@ async fn alliance_invitations(CurrentUser(user): CurrentUser, State(state): Stat
 async fn cancel_invitation(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
-    Path((alliance_id, invitation_id)): Path<(Uuid, Uuid)>,
+    Path(path): Path<InvitationPath>,
 ) -> Ok<MessageResponse> {
-    alliance_service::get_live(&state.pool, alliance_id).await?;
-    access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Officer).await?;
-    alliance_social_service::cancel(&state.pool, invitation_id, alliance_id).await?;
+    alliance_service::get_live(&state.pool, path.alliance_id).await?;
+    access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Officer).await?;
+    alliance_social_service::cancel(&state.pool, path.invitation_id, path.alliance_id).await?;
     Ok(Json(MessageResponse::new("Invitation cancelled")))
 }
 
@@ -375,6 +377,7 @@ async fn delete_one(CurrentUser(user): CurrentUser, State(state): State<AppState
 #[utoipa::path(
     delete,
     path = "/alliances/{alliance_id}/members/{game_account_id}",
+    params(AlliancePlayerPath),
     responses(
         (status = 200, description = "Alliance", body = AllianceResponse),
         (status = 400, description = "Cannot remove the owner", body = ErrorResponse),
@@ -382,10 +385,10 @@ async fn delete_one(CurrentUser(user): CurrentUser, State(state): State<AppState
         (status = 404, description = "Unknown alliance or not a member", body = ErrorResponse),
     ),
 )]
-async fn remove_member(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, game_account_id)): Path<(Uuid, Uuid)>) -> Ok<AllianceResponse> {
-    let alliance = alliance_service::get_live(&state.pool, alliance_id).await?;
-    alliance_service::guard_can_remove_member(&state.pool, &alliance, user.id, game_account_id).await?;
-    Ok(Json(alliance_service::remove_member(&state.pool, alliance_id, game_account_id).await?))
+async fn remove_member(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<AlliancePlayerPath>) -> Ok<AllianceResponse> {
+    let alliance = alliance_service::get_live(&state.pool, path.alliance_id).await?;
+    alliance_service::guard_can_remove_member(&state.pool, &alliance, user.id, path.game_account_id).await?;
+    Ok(Json(alliance_service::remove_member(&state.pool, path.alliance_id, path.game_account_id).await?))
 }
 
 #[utoipa::path(
@@ -477,6 +480,7 @@ async fn transfer_ownership(CurrentUser(user): CurrentUser, State(state): State<
 #[utoipa::path(
     patch,
     path = "/alliances/{alliance_id}/members/{game_account_id}/group",
+    params(AlliancePlayerPath),
     request_body = AllianceSetGroupRequest,
     responses(
         (status = 200, description = "Alliance", body = AllianceResponse),
@@ -489,12 +493,12 @@ async fn transfer_ownership(CurrentUser(user): CurrentUser, State(state): State<
 async fn set_group(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
-    Path((alliance_id, game_account_id)): Path<(Uuid, Uuid)>,
+    Path(path): Path<AlliancePlayerPath>,
     Body(body): Body<AllianceSetGroupRequest>,
 ) -> Ok<AllianceResponse> {
-    alliance_service::get_live(&state.pool, alliance_id).await?;
-    access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Officer).await?;
-    Ok(Json(alliance_service::set_member_group(&state.pool, alliance_id, game_account_id, body.group).await?))
+    alliance_service::get_live(&state.pool, path.alliance_id).await?;
+    access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Officer).await?;
+    Ok(Json(alliance_service::set_member_group(&state.pool, path.alliance_id, path.game_account_id, body.group).await?))
 }
 
 #[utoipa::path(
@@ -531,16 +535,17 @@ async fn leave_as_visitor(CurrentUser(user): CurrentUser, State(state): State<Ap
 #[utoipa::path(
     delete,
     path = "/alliances/{alliance_id}/visitors/{game_account_id}",
+    params(AlliancePlayerPath),
     responses(
         (status = 204, description = "Visitor removed"),
         (status = 403, description = "Member below officer rank", body = ErrorResponse),
         (status = 404, description = "Unknown alliance, or caller not in it", body = ErrorResponse),
     ),
 )]
-async fn kick_visitor(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path((alliance_id, game_account_id)): Path<(Uuid, Uuid)>) -> ApiResult<StatusCode> {
-    alliance_service::get_live(&state.pool, alliance_id).await?;
-    access_service::guard_rank(&state.pool, alliance_id, user.id, Rank::Officer).await?;
-    alliance_social_service::remove_visitor(&state.pool, alliance_id, game_account_id).await?;
+async fn kick_visitor(CurrentUser(user): CurrentUser, State(state): State<AppState>, Path(path): Path<AlliancePlayerPath>) -> ApiResult<StatusCode> {
+    alliance_service::get_live(&state.pool, path.alliance_id).await?;
+    access_service::guard_rank(&state.pool, path.alliance_id, user.id, Rank::Officer).await?;
+    alliance_social_service::remove_visitor(&state.pool, path.alliance_id, path.game_account_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

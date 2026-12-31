@@ -1,5 +1,6 @@
 //! War notes, note reports, `/admin` moderation (audited) and `/me/moderation`.
 
+use crate::dto::path_dto::WarNodePath;
 use crate::shared::openapi::{ErrorResponse, OkResponse, Tagged, ValidationErrorResponse};
 use utoipa_axum::routes;
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
@@ -20,7 +21,7 @@ use crate::services::moderation_service::{
 };
 use crate::shared::audit::{Audit, Dto, NoBody};
 use crate::shared::error::ApiResult;
-use crate::shared::extract::{Body, Path, Query, battlegroup};
+use crate::shared::extract::{Body, Path, Query};
 use crate::state::AppState;
 
 const TAG: &str = "Moderation";
@@ -41,13 +42,12 @@ pub fn router(audit_log: &Audit) -> OpenApiRouter<AppState> {
         .tagged(TAG)
 }
 
-type NotePath = Path<(Uuid, Uuid, i32, i32)>;
 
 /// Write or replace the fight note of a node; officers only.
 #[utoipa::path(
     put,
     path = "/alliances/{alliance_id}/wars/{war_id}/nodes/{battlegroup}/{node_number}/note",
-    params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3"), ("node_number" = i32, Path)),
+    params(WarNodePath),
     request_body = WarFightNoteUpsertRequest,
     responses(
         (status = 200, description = "Note", body = WarFightNoteResponse),
@@ -57,16 +57,15 @@ type NotePath = Path<(Uuid, Uuid, i32, i32)>;
         (status = 422, description = "Invalid body or battlegroup", body = ValidationErrorResponse),
     ),
 )]
-async fn upsert_note(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(state): State<AppState>, Path((alliance_id, _war_id, bg, node)): NotePath, Body(body): Body<WarFightNoteUpsertRequest>) -> ApiResult<Json<WarFightNoteResponse>> {
-    let bg = battlegroup(bg)?;
-    let account = access_service::guard_rank_account(&state.pool, alliance_id, user.id, Rank::Officer).await?;
-    Ok(Json(moderation_service::upsert_note(&state.pool, &war, bg, node, &body.content, account.id, user.id).await?))
+async fn upsert_note(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(state): State<AppState>, Path(path): Path<WarNodePath>, Body(body): Body<WarFightNoteUpsertRequest>) -> ApiResult<Json<WarFightNoteResponse>> {
+    let account = access_service::guard_rank_account(&state.pool, path.alliance_id, user.id, Rank::Officer).await?;
+    Ok(Json(moderation_service::upsert_note(&state.pool, &war, path.battlegroup.get(), path.node_number, &body.content, account.id, user.id).await?))
 }
 
 #[utoipa::path(
     delete,
     path = "/alliances/{alliance_id}/wars/{war_id}/nodes/{battlegroup}/{node_number}/note",
-    params(("alliance_id" = Uuid, Path), ("war_id" = Uuid, Path), ("battlegroup" = i32, Path, description = "1 to 3"), ("node_number" = i32, Path)),
+    params(WarNodePath),
     responses(
         (status = 204, description = "Note deleted"),
         (status = 403, description = "Member below officer rank, or muted", body = ErrorResponse),
@@ -75,10 +74,9 @@ async fn upsert_note(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(
         (status = 422, description = "Battlegroup out of range", body = ValidationErrorResponse),
     ),
 )]
-async fn delete_note(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(state): State<AppState>, Path((alliance_id, _war_id, bg, node)): NotePath) -> ApiResult<StatusCode> {
-    let bg = battlegroup(bg)?;
-    access_service::guard_rank_account(&state.pool, alliance_id, user.id, Rank::Officer).await?;
-    moderation_service::delete_note(&state.pool, &war, bg, node, user.id).await?;
+async fn delete_note(CurrentUser(user): CurrentUser, WarDep(war): WarDep, State(state): State<AppState>, Path(path): Path<WarNodePath>) -> ApiResult<StatusCode> {
+    access_service::guard_rank_account(&state.pool, path.alliance_id, user.id, Rank::Officer).await?;
+    moderation_service::delete_note(&state.pool, &war, path.battlegroup.get(), path.node_number, user.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

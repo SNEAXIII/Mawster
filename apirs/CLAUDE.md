@@ -26,7 +26,7 @@ controller -> service -> repository, never backwards.
 ## Handlers
 
 - The auth extractor comes first, the body last: 401 and 403 win over 422.
-- One path parameter: `Path<Uuid>`. Several: a struct matched by name, never a tuple of `Uuid`.
+- One path parameter: `Path<Uuid>`. Several: a struct of `dto/path_dto.rs`, matched by name, never a tuple.
 - Name an unused extractor (`_user: CurrentUser`): `X(_)` breaks utoipa.
 - Responses are typed structs named after Python's DTOs, never `json!`.
 - Never `#[serde(flatten)]` an `Option<Struct>`: `None` drops the keys instead of sending `null`.
@@ -34,7 +34,8 @@ controller -> service -> repository, never backwards.
 ## OpenAPI
 
 - Every handler has `#[utoipa::path]` and is mounted by `routes!` in `router()`, or it does not exist.
-- `params` names match the URL segments and hold descriptions only: the types come from the handler.
+- A path or query struct is listed in `params(...)`: left out, it vanishes from the OpenAPI without an error.
+  A lone `Path<Uuid>` is read from the handler.
 - Do not write the 401 or the "Invalid body" 422: `document_extractor_errors` adds them. Public routes
   say `security(())`.
 

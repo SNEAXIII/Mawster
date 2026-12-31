@@ -13,6 +13,7 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 use validator::Validate;
 
+use crate::dto::path_dto::ImportScreenPath;
 use crate::extractors::current_user_extractor::CurrentUser;
 use crate::services::vision_infra;
 use crate::services::vision_service::{
@@ -168,6 +169,7 @@ async fn init(
 #[utoipa::path(
     post,
     path = "/vision/imports/{import_id}/screens/{job_id}/commit",
+    params(ImportScreenPath),
     responses(
         (status = 200, description = "The job", body = VisionJobResponse),
         (status = 400, description = "Never uploaded, too large, or not the declared image type", body = ErrorResponse),
@@ -179,11 +181,11 @@ async fn init(
 async fn commit_screen(
     CurrentUser(user): CurrentUser,
     State(state): State<AppState>,
-    Path((import_id, job_id)): Path<(Uuid, Uuid)>,
+    Path(path): Path<ImportScreenPath>,
 ) -> ApiResult<Json<VisionJobResponse>> {
     assert_vision_enabled(&state)?;
-    let import = vision_service::own_import(&state.pool, import_id, user.id).await?;
-    Ok(Json(vision_service::commit_screen(&state.pool, &import, job_id).await?))
+    let import = vision_service::own_import(&state.pool, path.import_id, user.id).await?;
+    Ok(Json(vision_service::commit_screen(&state.pool, &import, path.job_id).await?))
 }
 
 /// Phase 2, whole batch: a screenshot that fails verification fails its job, not the call.

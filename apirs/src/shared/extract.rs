@@ -2,6 +2,7 @@
 //!
 //! The front and the integration suite only read the status; the list keeps the shape honest.
 
+use axum::extract::path::ErrorKind;
 use axum::extract::rejection::{JsonRejection, PathRejection};
 use axum::extract::{FromRequest, FromRequestParts, Request};
 use http::request::Parts;
@@ -26,8 +27,28 @@ where
         axum::extract::Path::<T>::from_request_parts(parts, state)
             .await
             .map(|axum::extract::Path(value)| Self(value))
-            .map_err(|rejection: PathRejection| invalid("path", &rejection.body_text()))
+            .map_err(|rejection| out_of_range(&rejection).unwrap_or_else(|| invalid("path", &rejection.body_text())))
     }
+}
+
+/// FastAPI's `Path(ge=, le=)` error, under the segment's name, for a value `path_dto::Bounded` refused.
+fn out_of_range(rejection: &PathRejection) -> Option<ApiError> {
+    let PathRejection::FailedToDeserializePathParams(error) = rejection else {
+        return None;
+    };
+    let ErrorKind::DeserializeError { key, message, .. } = error.kind() else {
+        return None;
+    };
+    let kind = if message.starts_with("Input should be greater") {
+        "greater_than_equal"
+    } else if message.starts_with("Input should be less") {
+        "less_than_equal"
+    } else {
+        return None;
+    };
+    let mut errors = serde_json::Map::new();
+    errors.insert(key.clone(), json!({ "type": kind, "message": message }));
+    Some(ApiError::Invalid(errors))
 }
 
 /// A query string that does not parse.
@@ -129,29 +150,6 @@ pub mod py_bool {
         let raw = String::deserialize(deserializer)?;
         parse(&raw).ok_or_else(|| D::Error::custom("Input should be a valid boolean"))
     }
-}
-
-/// `Path(ge=min, le=max)` on an integer segment: the 422 FastAPI raises before the handler runs.
-pub fn path_in_range(name: &str, value: i32, min: i32, max: i32) -> Result<i32, ApiError> {
-    if (min..=max).contains(&value) {
-        return Ok(value);
-    }
-    let (kind, message) = if value < min {
-        ("greater_than_equal", format!("Input should be greater than or equal to {min}"))
-    } else {
-        ("less_than_equal", format!("Input should be less than or equal to {max}"))
-    };
-    let mut errors = serde_json::Map::new();
-    errors.insert(name.to_owned(), json!({ "type": kind, "message": message }));
-    Err(ApiError::Invalid(errors))
-}
-
-pub fn battlegroup(value: i32) -> Result<i32, ApiError> {
-    path_in_range("battlegroup", value, 1, 3)
-}
-
-pub fn node_number(value: i32) -> Result<i32, ApiError> {
-    path_in_range("node_number", value, 1, 50)
 }
 
 /// `sanitize_text`: strip every tag (nh3 is ammonia), unescape, repeat until stable, trim.
