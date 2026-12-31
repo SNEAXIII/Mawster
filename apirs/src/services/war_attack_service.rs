@@ -500,21 +500,20 @@ pub async fn available_prefight(pool: &PgPool, alliance_id: Uuid, bg: i32, war: 
 
 // ─── Attackers on a node ───────────────────────────────────────
 
-pub async fn assign_attacker(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32, node: i32, cu_id: Uuid) -> ApiResult<WarPlacementResponse> {
-    let war = war_service::load(pool, war_id).await?;
-    let format = war_service::war_format(pool, Some(&war)).await?;
+pub async fn assign_attacker(pool: &PgPool, war: &War, alliance_id: Uuid, bg: i32, node: i32, cu_id: Uuid) -> ApiResult<WarPlacementResponse> {
+    let format = war_service::war_format(pool, Some(war)).await?;
     assert_node_on_map(format, node)?;
-    let placement = war_repository::find_placement(pool, war_id, bg, node)
+    let placement = war_repository::find_placement(pool, war.id, bg, node)
         .await?
         .ok_or_else(|| unprocessable("This node has no defender — place a defender first"))?;
     assert_not_completed(&placement)?;
     if placement.attacker_champion_user_id.is_some() {
-        assert_attacker_unlocked(pool, &placement).await?;
+        assert_attacker_unlocked(pool, war, &placement).await?;
     }
     let copy = load_copy(pool, cu_id, CHAMPION_USER_NOT_FOUND).await?;
     assert_in_bg(copy.alliance_id, copy.alliance_group, alliance_id, bg)?;
-    assert_can_attack(pool, &war, format, alliance_id, bg, &copy, Some(node)).await?;
-    let attacked = nodes_by_account(pool, war_id, bg, "attacker").await?;
+    assert_can_attack(pool, war, format, alliance_id, bg, &copy, Some(node)).await?;
+    let attacked = nodes_by_account(pool, war.id, bg, "attacker").await?;
     let others: HashSet<i32> = attacked.get(&copy.game_account_id).cloned().unwrap_or_default().into_iter().filter(|n| *n != node).collect();
     if format == SeasonFormat::Regular {
         assert_lanes_compatible(&others, node)?;
@@ -529,25 +528,25 @@ pub async fn assign_attacker(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg:
     sync_node(pool, placement.id, changed).await?;
     if changed {
         let mut transaction = pool.begin().await?;
-        war_repository::cleanup_attacker_associations(&mut transaction, war_id, bg, None, previous).await?;
+        war_repository::cleanup_attacker_associations(&mut transaction, war.id, bg, None, previous).await?;
         transaction.commit().await?;
     }
-    placement_response(pool, placement.id).await
+    placement_response(pool, war, placement.id).await
 }
 
-pub async fn remove_attacker(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> ApiResult<WarPlacementResponse> {
-    let placement = get_placement(pool, war_id, bg, node).await?;
+pub async fn remove_attacker(pool: &PgPool, war: &War, bg: i32, node: i32) -> ApiResult<WarPlacementResponse> {
+    let placement = get_placement(pool, war.id, bg, node).await?;
     let Some(removed) = placement.attacker_champion_user_id else {
         return Err(not_found(NO_ATTACKER_ASSIGNED_ON_NODE));
     };
     assert_not_completed(&placement)?;
-    assert_attacker_unlocked(pool, &placement).await?;
+    assert_attacker_unlocked(pool, war, &placement).await?;
     war_attack_repository::clear_attack(pool, placement.id).await?;
     sync_node(pool, placement.id, false).await?;
     let mut transaction = pool.begin().await?;
-    war_repository::cleanup_attacker_associations(&mut transaction, war_id, bg, Some(node), Some(removed)).await?;
+    war_repository::cleanup_attacker_associations(&mut transaction, war.id, bg, Some(node), Some(removed)).await?;
     transaction.commit().await?;
-    placement_response(pool, placement.id).await
+    placement_response(pool, war, placement.id).await
 }
 
 async fn get_attacked_placement(pool: &PgPool, war_id: Uuid, bg: i32, node: i32, missing: &str) -> ApiResult<Placement> {
@@ -559,40 +558,39 @@ async fn get_attacked_placement(pool: &PgPool, war_id: Uuid, bg: i32, node: i32,
     Ok(placement)
 }
 
-pub async fn update_boosts(pool: &PgPool, war_id: Uuid, bg: i32, node: i32, body: &WarBoostUpdateRequest) -> ApiResult<WarPlacementResponse> {
-    let placement = get_attacked_placement(pool, war_id, bg, node, "Cannot set boosts: no attacker assigned to this node").await?;
+pub async fn update_boosts(pool: &PgPool, war: &War, bg: i32, node: i32, body: &WarBoostUpdateRequest) -> ApiResult<WarPlacementResponse> {
+    let placement = get_attacked_placement(pool, war.id, bg, node, "Cannot set boosts: no attacker assigned to this node").await?;
     war_attack_repository::set_boosts(pool, placement.id, body).await?;
-    placement_response(pool, placement.id).await
+    placement_response(pool, war, placement.id).await
 }
 
-async fn assert_ko_total_fits(pool: &PgPool, war_id: Uuid, total: i32) -> ApiResult<()> {
-    let war = war_service::load(pool, war_id).await?;
-    let max = for_format(war_service::war_format(pool, Some(&war)).await?).max_ko_count;
+async fn assert_ko_total_fits(pool: &PgPool, war: &War, total: i32) -> ApiResult<()> {
+    let max = for_format(war_service::war_format(pool, Some(war)).await?).max_ko_count;
     if total > max {
         return Err(unprocessable(format!("Attacker and assistor KOs together cannot exceed {max}")));
     }
     Ok(())
 }
 
-pub async fn update_ko(pool: &PgPool, war_id: Uuid, bg: i32, node: i32, ko: i32) -> ApiResult<WarPlacementResponse> {
-    let placement = get_attacked_placement(pool, war_id, bg, node, KO_COUNT_NO_ATTACKER_ASSIGNED).await?;
-    assert_ko_total_fits(pool, war_id, ko + placement.assist_ko_count).await?;
+pub async fn update_ko(pool: &PgPool, war: &War, bg: i32, node: i32, ko: i32) -> ApiResult<WarPlacementResponse> {
+    let placement = get_attacked_placement(pool, war.id, bg, node, KO_COUNT_NO_ATTACKER_ASSIGNED).await?;
+    assert_ko_total_fits(pool, war, ko + placement.assist_ko_count).await?;
     war_attack_repository::set_ko(pool, placement.id, ko).await?;
-    placement_response(pool, placement.id).await
+    placement_response(pool, war, placement.id).await
 }
 
-pub async fn update_assist_ko(pool: &PgPool, war_id: Uuid, bg: i32, node: i32, ko: i32) -> ApiResult<WarPlacementResponse> {
-    let placement = get_attacked_placement(pool, war_id, bg, node, KO_COUNT_NO_ATTACKER_ASSIGNED).await?;
+pub async fn update_assist_ko(pool: &PgPool, war: &War, bg: i32, node: i32, ko: i32) -> ApiResult<WarPlacementResponse> {
+    let placement = get_attacked_placement(pool, war.id, bg, node, KO_COUNT_NO_ATTACKER_ASSIGNED).await?;
     if placement.assist_champion_user_id.is_none() {
         return Err(bad_request("Cannot update assist KO count: no assistor on this node"));
     }
-    assert_ko_total_fits(pool, war_id, placement.ko_count + ko).await?;
+    assert_ko_total_fits(pool, war, placement.ko_count + ko).await?;
     war_attack_repository::set_assist_ko(pool, placement.id, ko).await?;
-    placement_response(pool, placement.id).await
+    placement_response(pool, war, placement.id).await
 }
 
-pub async fn toggle_completed(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> ApiResult<WarPlacementResponse> {
-    let placement = get_placement(pool, war_id, bg, node).await?;
+pub async fn toggle_completed(pool: &PgPool, war: &War, bg: i32, node: i32) -> ApiResult<WarPlacementResponse> {
+    let placement = get_placement(pool, war.id, bg, node).await?;
     if placement.attacker_champion_user_id.is_none() {
         return Err(unprocessable(NO_ATTACKER_ASSIGNED_ON_NODE));
     }
@@ -601,11 +599,11 @@ pub async fn toggle_completed(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -
     }
     let next = if placement.fight_status == FightStatus::Completed { FightStatus::Pending } else { FightStatus::Completed };
     war_attack_repository::set_fight_status(pool, placement.id, next).await?;
-    placement_response(pool, placement.id).await
+    placement_response(pool, war, placement.id).await
 }
 
-pub async fn toggle_not_done(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> ApiResult<WarPlacementResponse> {
-    let placement = get_placement(pool, war_id, bg, node).await?;
+pub async fn toggle_not_done(pool: &PgPool, war: &War, bg: i32, node: i32) -> ApiResult<WarPlacementResponse> {
+    let placement = get_placement(pool, war.id, bg, node).await?;
     if placement.attacker_champion_user_id.is_none() {
         return Err(unprocessable("Cannot flag this node: no attacker assigned"));
     }
@@ -617,20 +615,20 @@ pub async fn toggle_not_done(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) ->
     let next = if not_done { FightStatus::Pending } else { FightStatus::NotDone };
     war_attack_repository::set_fight_status(pool, placement.id, next).await?;
     sync_node(pool, placement.id, false).await?;
-    placement_response(pool, placement.id).await
+    placement_response(pool, war, placement.id).await
 }
 
-pub async fn toggle_planning_error(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> ApiResult<WarPlacementResponse> {
-    let placement = get_placement(pool, war_id, bg, node).await?;
+pub async fn toggle_planning_error(pool: &PgPool, war: &War, bg: i32, node: i32) -> ApiResult<WarPlacementResponse> {
+    let placement = get_placement(pool, war.id, bg, node).await?;
     if !placement.is_planning_error && placement.fight_status == FightStatus::NotDone {
         return Err(conflict("Cannot mark as planning error: fight is already marked as not done — untoggle it first"));
     }
     war_attack_repository::toggle_planning_error(pool, placement.id).await?;
-    placement_response(pool, placement.id).await
+    placement_response(pool, war, placement.id).await
 }
 
-pub async fn assign_assist(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32, node: i32, cu_id: Uuid) -> ApiResult<WarPlacementResponse> {
-    let placement = get_placement(pool, war_id, bg, node).await?;
+pub async fn assign_assist(pool: &PgPool, war: &War, alliance_id: Uuid, bg: i32, node: i32, cu_id: Uuid) -> ApiResult<WarPlacementResponse> {
+    let placement = get_placement(pool, war.id, bg, node).await?;
     let Some(attacker) = placement.attacker_champion_user_id else {
         return Err(unprocessable("Cannot assign assist: no attacker assigned to this node"));
     };
@@ -640,23 +638,22 @@ pub async fn assign_assist(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i
     if attacker_account == Some(assistor.game_account_id) {
         return Err(conflict("Assistor must be a different player than the attacker"));
     }
-    let war = war_service::load(pool, war_id).await?;
-    if war_service::war_format(pool, Some(&war)).await? == SeasonFormat::Regular {
-        let providers = provider_nodes_by_account(pool, war_id, bg).await?;
+    if war_service::war_format(pool, Some(war)).await? == SeasonFormat::Regular {
+        let providers = provider_nodes_by_account(pool, war.id, bg).await?;
         let others: HashSet<i32> = providers.get(&assistor.game_account_id).cloned().unwrap_or_default().into_iter().filter(|n| *n != node).collect();
         assert_lanes_compatible(&others, node)?;
     }
     war_attack_repository::set_assist(pool, placement.id, cu_id).await?;
-    placement_response(pool, placement.id).await
+    placement_response(pool, war, placement.id).await
 }
 
-pub async fn remove_assist(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) -> ApiResult<WarPlacementResponse> {
-    let placement = get_placement(pool, war_id, bg, node).await?;
+pub async fn remove_assist(pool: &PgPool, war: &War, bg: i32, node: i32) -> ApiResult<WarPlacementResponse> {
+    let placement = get_placement(pool, war.id, bg, node).await?;
     if placement.assist_champion_user_id.is_none() {
         return Err(not_found("No assist assigned to this node"));
     }
     war_attack_repository::clear_assist(pool, placement.id).await?;
-    placement_response(pool, placement.id).await
+    placement_response(pool, war, placement.id).await
 }
 
 // ─── Synergies & prefights ─────────────────────────────────────
@@ -769,23 +766,21 @@ async fn entry_dtos(pool: &PgPool, rows: Vec<Entry>, alliance_id: Uuid, war: &Wa
         .collect())
 }
 
-pub async fn synergies(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32) -> ApiResult<Vec<WarSynergyResponse>> {
-    let war = war_service::load(pool, war_id).await?;
-    let rows = war_attack_repository::synergies(pool, war_id, bg).await?;
-    Ok(entry_dtos(pool, rows, alliance_id, &war, bg).await?.into_iter().map(synergy_dto).collect())
+pub async fn synergies(pool: &PgPool, war: &War, alliance_id: Uuid, bg: i32) -> ApiResult<Vec<WarSynergyResponse>> {
+    let rows = war_attack_repository::synergies(pool, war.id, bg).await?;
+    Ok(entry_dtos(pool, rows, alliance_id, war, bg).await?.into_iter().map(synergy_dto).collect())
 }
 
-pub async fn prefights(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32) -> ApiResult<Vec<WarPrefightResponse>> {
-    let war = war_service::load(pool, war_id).await?;
-    let rows = war_attack_repository::prefights(pool, war_id, bg).await?;
-    Ok(entry_dtos(pool, rows, alliance_id, &war, bg).await?.into_iter().map(prefight_dto).collect())
+pub async fn prefights(pool: &PgPool, war: &War, alliance_id: Uuid, bg: i32) -> ApiResult<Vec<WarPrefightResponse>> {
+    let rows = war_attack_repository::prefights(pool, war.id, bg).await?;
+    Ok(entry_dtos(pool, rows, alliance_id, war, bg).await?.into_iter().map(prefight_dto).collect())
 }
 
 fn is_unique_violation(error: &sqlx::Error) -> bool {
     error.as_database_error().is_some_and(|e| e.code().as_deref() == Some("23505"))
 }
 
-pub async fn add_synergy(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32, body: &WarSynergyCreateRequest) -> ApiResult<WarSynergyResponse> {
+pub async fn add_synergy(pool: &PgPool, war: &War, alliance_id: Uuid, bg: i32, body: &WarSynergyCreateRequest) -> ApiResult<WarSynergyResponse> {
     let target = load_copy(pool, body.target_champion_user_id, "Target champion user not found").await?;
     let (account, alliance, group, champion_id, copy) = if let Some(cu_id) = body.champion_user_id {
         if cu_id == body.target_champion_user_id {
@@ -808,23 +803,22 @@ pub async fn add_synergy(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32
         (target.game_account_id, target.alliance_id, target.alliance_group, champion.id, None)
     };
     assert_in_bg(alliance, group, alliance_id, bg)?;
-    let on_node = war_attack_repository::attacks_a_node(pool, war_id, bg, body.target_champion_user_id).await?;
+    let on_node = war_attack_repository::attacks_a_node(pool, war.id, bg, body.target_champion_user_id).await?;
     if !on_node {
         return Err(unprocessable("Target champion is not assigned as a node attacker in this war+BG"));
     }
-    let war = war_service::load(pool, war_id).await?;
-    let format = war_service::war_format(pool, Some(&war)).await?;
+    let format = war_service::war_format(pool, Some(war)).await?;
     match &copy {
-        Some(copy) => assert_can_attack(pool, &war, format, alliance_id, bg, copy, None).await?,
-        None => assert_can_bring_unrecorded(pool, &war, format, alliance_id, bg, account, champion_id).await?,
+        Some(copy) => assert_can_attack(pool, war, format, alliance_id, bg, copy, None).await?,
+        None => assert_can_bring_unrecorded(pool, war, format, alliance_id, bg, account, champion_id).await?,
     }
     let id = Uuid::now_v7();
-    let inserted = war_attack_repository::insert_synergy(pool, id, (war_id, bg), account, (body.champion_user_id, champion_id), body.target_champion_user_id).await;
+    let inserted = war_attack_repository::insert_synergy(pool, id, (war.id, bg), account, (body.champion_user_id, champion_id), body.target_champion_user_id).await;
     if let Err(error) = inserted {
         return Err(if is_unique_violation(&error) { conflict("This champion is already a synergy provider in this war+BG") } else { error.into() });
     }
     let rows = war_attack_repository::synergy(pool, id).await?;
-    Ok(synergy_dto(entry_dtos(pool, rows, alliance_id, &war, bg).await?.remove(0)))
+    Ok(synergy_dto(entry_dtos(pool, rows, alliance_id, war, bg).await?.remove(0)))
 }
 
 pub async fn remove_synergy(pool: &PgPool, war_id: Uuid, bg: i32, id: Uuid) -> ApiResult<()> {
@@ -835,9 +829,8 @@ pub async fn remove_synergy(pool: &PgPool, war_id: Uuid, bg: i32, id: Uuid) -> A
     Ok(())
 }
 
-pub async fn add_prefight(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32, body: &WarPrefightCreateRequest) -> ApiResult<WarPrefightResponse> {
-    let war = war_service::load(pool, war_id).await?;
-    let format = war_service::war_format(pool, Some(&war)).await?;
+pub async fn add_prefight(pool: &PgPool, war: &War, alliance_id: Uuid, bg: i32, body: &WarPrefightCreateRequest) -> ApiResult<WarPrefightResponse> {
+    let format = war_service::war_format(pool, Some(war)).await?;
     assert_node_on_map(format, body.target_node_number)?;
     let (account, alliance, group, champion_id, has_prefight, copy) = if let Some(cu_id) = body.champion_user_id {
         let copy = load_copy(pool, cu_id, CHAMPION_USER_NOT_FOUND).await?;
@@ -859,29 +852,29 @@ pub async fn add_prefight(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i3
         return Err(unprocessable("This champion does not have a pre-fight ability"));
     }
     assert_in_bg(alliance, group, alliance_id, bg)?;
-    let target = war_repository::find_placement(pool, war_id, bg, body.target_node_number)
+    let target = war_repository::find_placement(pool, war.id, bg, body.target_node_number)
         .await?
         .ok_or_else(|| unprocessable("Target node has no defender placed in this war+BG"))?;
     if target.attacker_champion_user_id.is_none() {
         return Err(unprocessable("Target node has no attacker assigned"));
     }
     match &copy {
-        Some(copy) => assert_can_attack(pool, &war, format, alliance_id, bg, copy, None).await?,
-        None => assert_can_bring_unrecorded(pool, &war, format, alliance_id, bg, account, champion_id).await?,
+        Some(copy) => assert_can_attack(pool, war, format, alliance_id, bg, copy, None).await?,
+        None => assert_can_bring_unrecorded(pool, war, format, alliance_id, bg, account, champion_id).await?,
     }
     if format == SeasonFormat::Regular {
-        let providers = provider_nodes_by_account(pool, war_id, bg).await?;
+        let providers = provider_nodes_by_account(pool, war.id, bg).await?;
         let node = body.target_node_number;
         let others: HashSet<i32> = providers.get(&account).cloned().unwrap_or_default().into_iter().filter(|n| *n != node).collect();
         assert_lanes_compatible(&others, node)?;
     }
     let id = Uuid::now_v7();
-    let inserted = war_attack_repository::insert_prefight(pool, id, (war_id, bg), account, (body.champion_user_id, champion_id), body.target_node_number).await;
+    let inserted = war_attack_repository::insert_prefight(pool, id, (war.id, bg), account, (body.champion_user_id, champion_id), body.target_node_number).await;
     if let Err(error) = inserted {
         return Err(if is_unique_violation(&error) { conflict("This champion is already assigned as pre-fight on this node") } else { error.into() });
     }
     let rows = war_attack_repository::prefight(pool, id).await?;
-    Ok(prefight_dto(entry_dtos(pool, rows, alliance_id, &war, bg).await?.remove(0)))
+    Ok(prefight_dto(entry_dtos(pool, rows, alliance_id, war, bg).await?.remove(0)))
 }
 
 pub async fn remove_prefight(pool: &PgPool, war_id: Uuid, bg: i32, id: Uuid) -> ApiResult<()> {

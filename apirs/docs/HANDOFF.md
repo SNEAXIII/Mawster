@@ -127,11 +127,11 @@ Discussed, not started unless a point says so. A finished point is removed, the 
       Never flatten an `Option<Struct>`: `None` drops the keys instead of sending `null`.
     - After phase 1, nested JSON: `attacker` and `assistor` as `Option<FighterResponse>`, one struct for
       both. It changes the contract, so the front, Cypress and the pytest suite move with it.
-18. **Hunt duplication, function by function** (to do): go through every service and repository. Known so far:
-    - Same row loaded twice in one request: `placement_dtos` and `progress` each `load` the war for the
-      defense page. Load it once and pass `&War`.
+18. **What the duplication hunt left** (2026-12-31): kept on purpose.
+    - A service that only forwards stays when a controller calls it: controllers never touch a repository.
     - `entry_dtos` reads the war format itself, only when an entry has no roster copy: a second read for
       `add_synergy` and `add_prefight`, none for the lists. Kept so that the lists do not pay for it.
+    - Writes in a loop (bans, plan nodes, corrections, imports): one `INSERT ... SELECT unnest` each if they get slow.
 19. **Access errors documented by the extractor** (to do, with point 13): each `Alliance*` type gets a
     `utoipa::IntoResponses` enum for its 403 and 404, listed in `responses(...)` instead of the copied lines.
     - A status appears once per route: a type giving a 404 excludes a second one with another text.

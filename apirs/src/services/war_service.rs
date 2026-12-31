@@ -355,12 +355,11 @@ fn locked(war: &War, placement: &Placement, attacker: Option<&Fighter>) -> bool 
         && attacker.is_some_and(|a| a.alliance_id != Some(war.alliance_id) || a.alliance_group != Some(placement.battlegroup))
 }
 
-pub async fn assert_attacker_unlocked(pool: &PgPool, placement: &Placement) -> ApiResult<()> {
-    let war = load(pool, placement.war_id).await?;
+pub async fn assert_attacker_unlocked(pool: &PgPool, war: &War, placement: &Placement) -> ApiResult<()> {
     let ids: Vec<Uuid> = placement.attacker_champion_user_id.into_iter().collect();
     let attackers = fighters(pool, &ids).await?;
     let attacker = placement.attacker_champion_user_id.and_then(|id| attackers.get(&id));
-    if locked(&war, placement, attacker) {
+    if locked(war, placement, attacker) {
         return Err(conflict("This fight belongs to a player no longer in this battlegroup — it cannot be changed"));
     }
     Ok(())
@@ -508,10 +507,9 @@ pub async fn placement_dtos<S: BuildHasher + Sync>(pool: &PgPool, war: &War, pla
     Ok(out)
 }
 
-pub async fn placement_response(pool: &PgPool, placement_id: Uuid) -> ApiResult<WarPlacementResponse> {
+pub async fn placement_response(pool: &PgPool, war: &War, placement_id: Uuid) -> ApiResult<WarPlacementResponse> {
     let placement = war_repository::placement(pool, placement_id).await?;
-    let war = load(pool, placement.war_id).await?;
-    Ok(placement_dtos(pool, &war, &[placement], &HashMap::new()).await?.remove(0))
+    Ok(placement_dtos(pool, war, &[placement], &HashMap::new()).await?.remove(0))
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -586,13 +584,13 @@ pub async fn set_ready(pool: &PgPool, war: &War, battlegroup: i32, ready: bool) 
     Ok(ready)
 }
 
-pub async fn place_defender(pool: &PgPool, war_id: Uuid, battlegroup: i32, body: &WarPlacementCreateRequest, placed_by: Uuid) -> ApiResult<WarPlacementResponse> {
+pub async fn place_defender(pool: &PgPool, war: &War, battlegroup: i32, body: &WarPlacementCreateRequest, placed_by: Uuid) -> ApiResult<WarPlacementResponse> {
     if champion_repository::find(pool, body.champion_id).await?.is_none() {
         return Err(not_found("Champion not found"));
     }
-    let old = war_repository::find_placement(pool, war_id, battlegroup, body.node_number).await?;
+    let old = war_repository::find_placement(pool, war.id, battlegroup, body.node_number).await?;
     if let Some(old) = &old {
-        assert_attacker_unlocked(pool, old).await?;
+        assert_attacker_unlocked(pool, war, old).await?;
     }
     let mut transaction = pool.begin().await?;
     let mut old_attacker = None;
@@ -600,28 +598,28 @@ pub async fn place_defender(pool: &PgPool, war_id: Uuid, battlegroup: i32, body:
         if old.champion_id == body.champion_id {
             war_repository::restate_defender(&mut *transaction, old.id, body, placed_by).await?;
             transaction.commit().await?;
-            return placement_response(pool, old.id).await;
+            return placement_response(pool, war, old.id).await;
         }
         old_attacker = old.attacker_champion_user_id;
         war_repository::drop_node_record(&mut transaction, old.id).await?;
         war_repository::delete_placement(&mut *transaction, old.id).await?;
     }
     let id = Uuid::now_v7();
-    war_repository::insert_defender(&mut *transaction, id, (war_id, battlegroup), body, placed_by).await?;
+    war_repository::insert_defender(&mut *transaction, id, (war.id, battlegroup), body, placed_by).await?;
     if old.is_some() {
-        war_repository::cleanup_attacker_associations(&mut transaction, war_id, battlegroup, Some(body.node_number), old_attacker).await?;
+        war_repository::cleanup_attacker_associations(&mut transaction, war.id, battlegroup, Some(body.node_number), old_attacker).await?;
     }
     transaction.commit().await?;
-    placement_response(pool, id).await
+    placement_response(pool, war, id).await
 }
 
-pub async fn remove_defender(pool: &PgPool, war_id: Uuid, battlegroup: i32, node: i32) -> ApiResult<()> {
-    let placement = get_placement(pool, war_id, battlegroup, node).await?;
-    assert_attacker_unlocked(pool, &placement).await?;
+pub async fn remove_defender(pool: &PgPool, war: &War, battlegroup: i32, node: i32) -> ApiResult<()> {
+    let placement = get_placement(pool, war.id, battlegroup, node).await?;
+    assert_attacker_unlocked(pool, war, &placement).await?;
     let mut transaction = pool.begin().await?;
     war_repository::drop_node_record(&mut transaction, placement.id).await?;
     war_repository::delete_placement(&mut *transaction, placement.id).await?;
-    war_repository::cleanup_attacker_associations(&mut transaction, war_id, battlegroup, Some(node), placement.attacker_champion_user_id).await?;
+    war_repository::cleanup_attacker_associations(&mut transaction, war.id, battlegroup, Some(node), placement.attacker_champion_user_id).await?;
     transaction.commit().await?;
     Ok(())
 }
