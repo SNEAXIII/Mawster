@@ -1,4 +1,6 @@
 {
+  "python.defaultInterpreterPath": "${workspaceFolder}/api/.venv/bin/python",
+  "oxc.path.tsgolint": "${workspaceFolder}/front/node_modules/.bin/tsgolint",
   "oxc.configPath": "front/.oxlintrc.json",
   "oxc.tsConfigPath": "front/tsconfig.json",
   "rust-analyzer.cargo.features": "all",
