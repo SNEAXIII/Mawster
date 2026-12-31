@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                EXISTS(\n                    SELECT 1 FROM war_defense_placement\n                    WHERE\n                        war_id = $1 AND battlegroup = $2 AND attacker_champion_user_id = $3\n                ) AS \"value!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "349cc3cf3048f32237807fa66f2ec88add5d08ea67bc4a2b2806553bfb555300"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM defense_template_node\n        WHERE template_id = $1 AND node_number = $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e8de28b67e0a293328b448ebe77a0ecb33e85c2b793eb76ebcd353b2e27e5fd7"
+}

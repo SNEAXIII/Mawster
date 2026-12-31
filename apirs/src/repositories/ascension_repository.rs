@@ -18,8 +18,11 @@ pub async fn insert(
     requester: Uuid,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-        "INSERT INTO ascension_request (id, created_at, champion_id, requester_user_id) \
-         VALUES ($1, now(), $2, $3) ON CONFLICT DO NOTHING",
+        r"
+        INSERT INTO
+            ascension_request (id, created_at, champion_id, requester_user_id)
+        VALUES ($1, now(), $2, $3) ON CONFLICT DO NOTHING
+        ",
         Uuid::now_v7(),
         champion_id,
         requester
@@ -32,11 +35,17 @@ pub async fn insert(
 pub async fn pending(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<AscensionRequestResponse>> {
     sqlx::query_as!(
         AscensionRequestResponse,
-        r#"SELECT r.id, c.name AS champion_name, c.image_url, u.login AS requester_login
-           FROM ascension_request r
-           JOIN champion c ON c.id = r.champion_id
-           JOIN "user" u ON u.id = r.requester_user_id
-           ORDER BY r.created_at, r.id"#
+        r#"
+        SELECT
+            r.id,
+            c.name AS champion_name,
+            c.image_url,
+            u.login AS requester_login
+        FROM ascension_request r
+        JOIN champion c ON c.id = r.champion_id
+        JOIN "user" u ON u.id = r.requester_user_id
+        ORDER BY r.created_at, r.id
+        "#
     )
     .fetch_all(executor)
     .await
@@ -47,7 +56,10 @@ pub async fn find_requested_champion_id(
     request_id: Uuid,
 ) -> sqlx::Result<Option<Uuid>> {
     sqlx::query_scalar!(
-        "SELECT champion_id FROM ascension_request WHERE id = $1",
+        r"
+        SELECT champion_id FROM ascension_request
+        WHERE id = $1
+        ",
         request_id
     )
     .fetch_optional(executor)
@@ -55,8 +67,14 @@ pub async fn find_requested_champion_id(
 }
 
 pub async fn delete(executor: impl PgExecutor<'_>, request_id: Uuid) -> sqlx::Result<bool> {
-    let result = sqlx::query!("DELETE FROM ascension_request WHERE id = $1", request_id)
-        .execute(executor)
-        .await?;
+    let result = sqlx::query!(
+        r"
+        DELETE FROM ascension_request
+        WHERE id = $1
+        ",
+        request_id
+    )
+    .execute(executor)
+    .await?;
     Ok(result.rows_affected() > 0)
 }

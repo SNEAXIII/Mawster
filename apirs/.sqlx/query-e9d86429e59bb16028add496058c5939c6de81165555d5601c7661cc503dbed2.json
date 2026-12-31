@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            EXISTS(\n                SELECT 1 FROM alliance\n                WHERE owner_id = $1 AND deleted_at IS NULL\n            ) AS \"value!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e9d86429e59bb16028add496058c5939c6de81165555d5601c7661cc503dbed2"
+}

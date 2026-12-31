@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            count(p.id) AS \"predictions!\",\n            avg(p.confidence) AS mean,\n            min(p.confidence) AS lowest,\n            coalesce(sum(CASE WHEN p.confidence <= $2 THEN 1 ELSE 0 END), 0)::bigint\n                AS \"low!\"\n        FROM vision_prediction p\n        JOIN vision_job j ON j.id = p.job_id\n        WHERE ($1::timestamptz IS NULL OR j.created_at >= $1)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "predictions!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "mean",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "lowest",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "low!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "bf8377e70e134bf118a04fe566e0b2be1ec2c3ac5c5883490bf51fd376771eda"
+}

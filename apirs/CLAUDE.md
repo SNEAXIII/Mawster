@@ -44,7 +44,8 @@ controller -> service -> repository, never backwards.
 - Checked macros: `query_as!` into a named struct, `query_scalar!` for one value. Never a tuple.
 - `AS "x!"` when Postgres cannot prove non-null (count, EXISTS), `AS "x?"` for an outer join.
 - `QueryBuilder` only when the statement itself changes at runtime. Values are always bound.
-- After any query change: `make prepare`, and commit `.sqlx/`.
+- After any query change: `make fmt-sql FILES=<file>`, `make prepare`, and commit `.sqlx/`.
+- `LIMIT` before `OFFSET`: the SQL formatter cannot parse the other order.
 - No query inside a loop: load by batch with `= ANY($1)`, then read from a `HashMap`.
 - Load a row once per request and pass it down (`&War`, `SeasonFormat`).
 - Python lists without ORDER BY: `ORDER BY ctid`.

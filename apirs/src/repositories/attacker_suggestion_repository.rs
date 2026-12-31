@@ -44,7 +44,7 @@ pub async fn recorded_fights(
 ) -> sqlx::Result<Vec<RecordedFight>> {
     sqlx::query_as!(
         RecordedFight,
-        r#"
+        r"
         SELECT
             c.id AS champion_id,
             c.name AS champion_name,
@@ -81,7 +81,7 @@ pub async fn recorded_fights(
             AND NOT p.is_planning_error
             AND p.assist_champion_user_id IS NULL
         ORDER BY f.ctid
-        "#,
+        ",
         alliance_id,
         war_id,
         defender_id,
@@ -114,7 +114,7 @@ pub async fn imported_fights(
 ) -> sqlx::Result<Vec<ImportedFight>> {
     sqlx::query_as!(
         ImportedFight,
-        r#"
+        r"
         SELECT
             c.id AS champion_id,
             c.name AS champion_name,
@@ -133,7 +133,7 @@ pub async fn imported_fights(
             AND i.defender_champion_id = $2
             AND s.format = $3
         ORDER BY i.ctid
-        "#,
+        ",
         alliance_id,
         defender_id,
         format

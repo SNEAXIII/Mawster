@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE vision_import SET status = $2\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "visionimportstatus",
+            "kind": {
+              "Enum": [
+                "AWAITING_UPLOAD",
+                "PENDING",
+                "RUNNING",
+                "DONE",
+                "FAILED",
+                "CONFIRMED",
+                "CANCELLED"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5451e4d72f55fc044c5570257f403b8b293c78e2f1e5817d38090862f1ba432d"
+}

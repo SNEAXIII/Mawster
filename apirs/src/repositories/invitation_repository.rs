@@ -12,11 +12,30 @@ pub async fn get(
 ) -> sqlx::Result<AllianceInvitationResponse> {
     sqlx::query_as!(
         AllianceInvitationResponse,
-        r#"SELECT i.id, i.alliance_id, a.name AS alliance_name, a.tag AS alliance_tag, i.game_account_id, g.game_pseudo AS game_account_pseudo, i.invited_by_game_account_id, b.game_pseudo AS invited_by_pseudo, i.status, i.type AS kind, i.created_at, i.responded_at FROM alliance_invitation i JOIN alliance a ON a.id = i.alliance_id JOIN game_account g ON g.id = i.game_account_id JOIN game_account b ON b.id = i.invited_by_game_account_id WHERE i.id = $1"#,
+        r"
+        SELECT
+            i.id,
+            i.alliance_id,
+            a.name AS alliance_name,
+            a.tag AS alliance_tag,
+            i.game_account_id,
+            g.game_pseudo AS game_account_pseudo,
+            i.invited_by_game_account_id,
+            b.game_pseudo AS invited_by_pseudo,
+            i.status,
+            i.type AS kind,
+            i.created_at,
+            i.responded_at
+        FROM alliance_invitation i
+        JOIN alliance a ON a.id = i.alliance_id
+        JOIN game_account g ON g.id = i.game_account_id
+        JOIN game_account b ON b.id = i.invited_by_game_account_id
+        WHERE i.id = $1
+        ",
         id
     )
-        .fetch_one(executor)
-        .await
+    .fetch_one(executor)
+    .await
 }
 
 /// Pending invitations to the user's live accounts.
@@ -26,7 +45,27 @@ pub async fn pending_for_user(
 ) -> sqlx::Result<Vec<AllianceInvitationResponse>> {
     sqlx::query_as!(
         AllianceInvitationResponse,
-        r#"SELECT i.id, i.alliance_id, a.name AS alliance_name, a.tag AS alliance_tag, i.game_account_id, g.game_pseudo AS game_account_pseudo, i.invited_by_game_account_id, b.game_pseudo AS invited_by_pseudo, i.status, i.type AS kind, i.created_at, i.responded_at FROM alliance_invitation i JOIN alliance a ON a.id = i.alliance_id JOIN game_account g ON g.id = i.game_account_id JOIN game_account b ON b.id = i.invited_by_game_account_id WHERE g.user_id = $1 AND g.deleted_at IS NULL AND i.status = 'PENDING' ORDER BY i.ctid"#,
+        r"
+        SELECT
+            i.id,
+            i.alliance_id,
+            a.name AS alliance_name,
+            a.tag AS alliance_tag,
+            i.game_account_id,
+            g.game_pseudo AS game_account_pseudo,
+            i.invited_by_game_account_id,
+            b.game_pseudo AS invited_by_pseudo,
+            i.status,
+            i.type AS kind,
+            i.created_at,
+            i.responded_at
+        FROM alliance_invitation i
+        JOIN alliance a ON a.id = i.alliance_id
+        JOIN game_account g ON g.id = i.game_account_id
+        JOIN game_account b ON b.id = i.invited_by_game_account_id
+        WHERE g.user_id = $1 AND g.deleted_at IS NULL AND i.status = 'PENDING'
+        ORDER BY i.ctid
+        ",
         user_id
     )
     .fetch_all(executor)
@@ -40,7 +79,31 @@ pub async fn pending_for_account(
 ) -> sqlx::Result<Vec<AllianceInvitationResponse>> {
     sqlx::query_as!(
         AllianceInvitationResponse,
-        r#"SELECT i.id, i.alliance_id, a.name AS alliance_name, a.tag AS alliance_tag, i.game_account_id, g.game_pseudo AS game_account_pseudo, i.invited_by_game_account_id, b.game_pseudo AS invited_by_pseudo, i.status, i.type AS kind, i.created_at, i.responded_at FROM alliance_invitation i JOIN alliance a ON a.id = i.alliance_id JOIN game_account g ON g.id = i.game_account_id JOIN game_account b ON b.id = i.invited_by_game_account_id WHERE g.user_id = $1 AND g.deleted_at IS NULL AND i.status = 'PENDING' AND i.game_account_id = $2 ORDER BY i.ctid"#,
+        r"
+        SELECT
+            i.id,
+            i.alliance_id,
+            a.name AS alliance_name,
+            a.tag AS alliance_tag,
+            i.game_account_id,
+            g.game_pseudo AS game_account_pseudo,
+            i.invited_by_game_account_id,
+            b.game_pseudo AS invited_by_pseudo,
+            i.status,
+            i.type AS kind,
+            i.created_at,
+            i.responded_at
+        FROM alliance_invitation i
+        JOIN alliance a ON a.id = i.alliance_id
+        JOIN game_account g ON g.id = i.game_account_id
+        JOIN game_account b ON b.id = i.invited_by_game_account_id
+        WHERE
+            g.user_id = $1
+            AND g.deleted_at IS NULL
+            AND i.status = 'PENDING'
+            AND i.game_account_id = $2
+        ORDER BY i.ctid
+        ",
         user_id,
         game_account_id
     )
@@ -54,7 +117,27 @@ pub async fn pending_of_alliance(
 ) -> sqlx::Result<Vec<AllianceInvitationResponse>> {
     sqlx::query_as!(
         AllianceInvitationResponse,
-        r#"SELECT i.id, i.alliance_id, a.name AS alliance_name, a.tag AS alliance_tag, i.game_account_id, g.game_pseudo AS game_account_pseudo, i.invited_by_game_account_id, b.game_pseudo AS invited_by_pseudo, i.status, i.type AS kind, i.created_at, i.responded_at FROM alliance_invitation i JOIN alliance a ON a.id = i.alliance_id JOIN game_account g ON g.id = i.game_account_id JOIN game_account b ON b.id = i.invited_by_game_account_id WHERE i.alliance_id = $1 AND i.status = 'PENDING' ORDER BY i.ctid"#,
+        r"
+        SELECT
+            i.id,
+            i.alliance_id,
+            a.name AS alliance_name,
+            a.tag AS alliance_tag,
+            i.game_account_id,
+            g.game_pseudo AS game_account_pseudo,
+            i.invited_by_game_account_id,
+            b.game_pseudo AS invited_by_pseudo,
+            i.status,
+            i.type AS kind,
+            i.created_at,
+            i.responded_at
+        FROM alliance_invitation i
+        JOIN alliance a ON a.id = i.alliance_id
+        JOIN game_account g ON g.id = i.game_account_id
+        JOIN game_account b ON b.id = i.invited_by_game_account_id
+        WHERE i.alliance_id = $1 AND i.status = 'PENDING'
+        ORDER BY i.ctid
+        ",
         alliance_id
     )
     .fetch_all(executor)
@@ -68,7 +151,17 @@ pub async fn has_pending(
     kind: InvitationType,
 ) -> sqlx::Result<bool> {
     sqlx::query_scalar!(
-        r#"SELECT EXISTS(SELECT 1 FROM alliance_invitation WHERE alliance_id = $1 AND game_account_id = $2 AND status = 'PENDING' AND type = $3) AS "value!""#,
+        r#"
+        SELECT
+            EXISTS(
+                SELECT 1 FROM alliance_invitation
+                WHERE
+                    alliance_id = $1
+                    AND game_account_id = $2
+                    AND status = 'PENDING'
+                    AND type = $3
+            ) AS "value!"
+        "#,
         alliance_id,
         game_account_id,
         kind
@@ -86,8 +179,19 @@ pub async fn insert(
     kind: InvitationType,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-        "INSERT INTO alliance_invitation (id, created_at, alliance_id, game_account_id, invited_by_game_account_id, status, type) \
-         VALUES ($1, now(), $2, $3, $4, 'PENDING', $5)",
+        r"
+        INSERT INTO
+            alliance_invitation (
+                id,
+                created_at,
+                alliance_id,
+                game_account_id,
+                invited_by_game_account_id,
+                status,
+                type
+            )
+        VALUES ($1, now(), $2, $3, $4, 'PENDING', $5)
+        ",
         id,
         alliance_id,
         game_account_id,
@@ -114,11 +218,20 @@ pub async fn find(
 ) -> sqlx::Result<Option<PendingInvitation>> {
     sqlx::query_as!(
         PendingInvitation,
-        "SELECT id, alliance_id, game_account_id, status, type AS kind FROM alliance_invitation WHERE id = $1",
+        r"
+        SELECT
+            id,
+            alliance_id,
+            game_account_id,
+            status,
+            type AS kind
+        FROM alliance_invitation
+        WHERE id = $1
+        ",
         id
     )
-        .fetch_optional(executor)
-        .await
+    .fetch_optional(executor)
+    .await
 }
 
 pub async fn respond(
@@ -127,7 +240,10 @@ pub async fn respond(
     status: InvitationStatus,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-        "UPDATE alliance_invitation SET status = $2, responded_at = now() WHERE id = $1",
+        r"
+        UPDATE alliance_invitation SET status = $2, responded_at = now()
+        WHERE id = $1
+        ",
         id,
         status
     )
@@ -142,8 +258,11 @@ pub async fn decline_other_member_invitations(
     kept: Uuid,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-        "UPDATE alliance_invitation SET status = 'DECLINED', responded_at = now() \
-         WHERE game_account_id = $1 AND status = 'PENDING' AND id <> $2 AND type = 'MEMBER'",
+        r"
+        UPDATE alliance_invitation SET status = 'DECLINED', responded_at = now()
+        WHERE
+            game_account_id = $1 AND status = 'PENDING' AND id <> $2 AND type = 'MEMBER'
+        ",
         game_account_id,
         kept
     )
@@ -153,8 +272,14 @@ pub async fn decline_other_member_invitations(
 }
 
 pub async fn delete(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("DELETE FROM alliance_invitation WHERE id = $1", id)
-        .execute(executor)
-        .await?;
+    sqlx::query!(
+        r"
+        DELETE FROM alliance_invitation
+        WHERE id = $1
+        ",
+        id
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }

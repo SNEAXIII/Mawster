@@ -1,0 +1,97 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE season SET status = $2\n        WHERE id = $1 RETURNING id, number, status, format\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "season",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "season",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status",
+        "type_info": {
+          "Custom": {
+            "name": "seasonstatus",
+            "kind": {
+              "Enum": [
+                "UPCOMING",
+                "ACTIVE",
+                "ENDED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "season",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "format",
+        "type_info": {
+          "Custom": {
+            "name": "seasonformat",
+            "kind": {
+              "Enum": [
+                "REGULAR",
+                "BIG_THING"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "season",
+            "name": "format"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "seasonstatus",
+            "kind": {
+              "Enum": [
+                "UPCOMING",
+                "ACTIVE",
+                "ENDED"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e2977cc9c7e4ce3c22ade0ac59cbba5a1aa141f44857d19820af96de5dba2128"
+}

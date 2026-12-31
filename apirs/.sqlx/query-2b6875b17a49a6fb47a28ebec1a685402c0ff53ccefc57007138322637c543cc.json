@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM ascension_request\n        WHERE champion_id IN (\n            SELECT id FROM champion\n            WHERE is_ascendable\n        )\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "2b6875b17a49a6fb47a28ebec1a685402c0ff53ccefc57007138322637c543cc"
+}

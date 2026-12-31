@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(id) AS \"value!\"\n        FROM game_account\n        WHERE alliance_id = $1 AND alliance_group = $2 AND id <> $3\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fb1c24f31da18ca995fd00290aa024419ee6f78ff8f35467a9016b1ba64d98a1"
+}

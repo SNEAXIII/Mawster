@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE champion SET is_ascendable = NOT is_ascendable\n                WHERE id = $1 RETURNING is_ascendable\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_ascendable",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "is_ascendable"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "946e4ddb27942636217b67c09e14f245210a3ba730c4fc192dd7d537ccc99e92"
+}

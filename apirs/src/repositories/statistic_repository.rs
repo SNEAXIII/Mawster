@@ -143,10 +143,21 @@ pub async fn season_war_deaths(
 ) -> sqlx::Result<Vec<WarDeathsRow>> {
     sqlx::query_as!(
         WarDeathsRow,
-        "SELECT w.id, w.opponent_name, w.win, w.opponent_deaths, p.battlegroup AS \"battlegroup?\", \
-         COALESCE(SUM(p.ko_count + p.assist_ko_count), 0)::int AS \"deaths!\" \
-         FROM war w LEFT JOIN war_defense_placement p ON p.war_id = w.id WHERE w.alliance_id = $1 AND w.season_id = $2 AND w.status = 'ENDED' \
-         GROUP BY w.id, w.opponent_name, w.win, w.opponent_deaths, w.created_at, p.battlegroup ORDER BY w.created_at ASC, p.battlegroup ASC",
+        r#"
+        SELECT
+            w.id,
+            w.opponent_name,
+            w.win,
+            w.opponent_deaths,
+            p.battlegroup AS "battlegroup?",
+            COALESCE(SUM(p.ko_count + p.assist_ko_count), 0)::int AS "deaths!"
+        FROM war w
+        LEFT JOIN war_defense_placement p ON p.war_id = w.id
+        WHERE w.alliance_id = $1 AND w.season_id = $2 AND w.status = 'ENDED'
+        GROUP BY
+            w.id, w.opponent_name, w.win, w.opponent_deaths, w.created_at, p.battlegroup
+        ORDER BY w.created_at ASC, p.battlegroup ASC
+        "#,
         alliance_id,
         season
     )
@@ -162,12 +173,30 @@ pub async fn seasons_of_account(
 ) -> sqlx::Result<Vec<PlayerSeasonOption>> {
     sqlx::query_as!(
         PlayerSeasonOption,
-        "SELECT s.id AS season_id, s.number, s.status FROM season s WHERE s.id IN ( \
-           SELECT w.season_id FROM war w JOIN war_defense_placement p ON p.war_id = w.id \
-           JOIN champion_user cu ON cu.id = p.attacker_champion_user_id OR cu.id = p.assist_champion_user_id \
-           WHERE cu.game_account_id = $1 AND w.status = 'ENDED') ORDER BY s.number DESC",
+        r"
+        SELECT
+            s.id AS season_id,
+            s.number,
+            s.status
+        FROM season s
+        WHERE
+            s.id IN (
+                SELECT w.season_id
+                FROM war w
+                JOIN war_defense_placement p ON p.war_id = w.id
+                JOIN
+                    champion_user cu
+                    ON
+                        cu.id = p.attacker_champion_user_id
+                        OR cu.id = p.assist_champion_user_id
+                WHERE cu.game_account_id = $1 AND w.status = 'ENDED'
+            )
+        ORDER BY s.number DESC
+        ",
         game_account_id
-    ).fetch_all(executor).await
+    )
+    .fetch_all(executor)
+    .await
 }
 
 /// Attacker fights and assists, each at weight 1; not-fought is attacker-only.
@@ -210,10 +239,21 @@ pub async fn player_assists(
     season_id: Option<Uuid>,
 ) -> sqlx::Result<i64> {
     sqlx::query_scalar!(
-        r#"SELECT count(p.id) AS "value!" FROM war_defense_placement p JOIN war w ON w.id = p.war_id JOIN champion_user cu ON cu.id = p.assist_champion_user_id WHERE cu.game_account_id = $1 AND w.status = 'ENDED' AND ($2::uuid IS NULL OR w.season_id = $2)"#,
+        r#"
+        SELECT count(p.id) AS "value!"
+        FROM war_defense_placement p
+        JOIN war w ON w.id = p.war_id
+        JOIN champion_user cu ON cu.id = p.assist_champion_user_id
+        WHERE
+            cu.game_account_id = $1
+            AND w.status = 'ENDED'
+            AND ($2::uuid IS NULL OR w.season_id = $2)
+        "#,
         game_account_id,
         season_id
-    ).fetch_one(executor).await
+    )
+    .fetch_one(executor)
+    .await
 }
 
 /// `(label, ratio, fights)`: by war inside a season, else by season.
@@ -265,7 +305,44 @@ pub async fn streak_fights(
 ) -> sqlx::Result<Vec<StreakFight>> {
     sqlx::query_as!(
         StreakFight,
-        r#"SELECT f.ko_count AS "ko_count!", f.status AS "status!: FightStatus" FROM (SELECT p.ko_count, p.fight_status AS status, w.created_at, w.id AS war_id, p.node_number FROM war_defense_placement p JOIN war w ON w.id = p.war_id JOIN champion_user cu ON cu.id = p.attacker_champion_user_id WHERE cu.game_account_id = $1 AND w.status = 'ENDED' AND w.season_id IS NOT NULL AND NOT p.is_planning_error UNION ALL SELECT p.assist_ko_count, p.fight_status, w.created_at, w.id, p.node_number FROM war_defense_placement p JOIN war w ON w.id = p.war_id JOIN champion_user cu ON cu.id = p.assist_champion_user_id WHERE cu.game_account_id = $1 AND w.status = 'ENDED' AND w.season_id IS NOT NULL AND NOT p.is_planning_error AND p.assist_ko_count > 0) f ORDER BY f.created_at DESC, f.war_id DESC, f.node_number DESC"#,
+        r#"
+        SELECT
+            f.ko_count AS "ko_count!",
+            f.status AS "status!: FightStatus"
+        FROM (
+            SELECT
+                p.ko_count,
+                p.fight_status AS status,
+                w.created_at,
+                w.id AS war_id,
+                p.node_number
+            FROM war_defense_placement p
+            JOIN war w ON w.id = p.war_id
+            JOIN champion_user cu ON cu.id = p.attacker_champion_user_id
+            WHERE
+                cu.game_account_id = $1
+                AND w.status = 'ENDED'
+                AND w.season_id IS NOT NULL
+                AND NOT p.is_planning_error
+            UNION ALL
+            SELECT
+                p.assist_ko_count,
+                p.fight_status,
+                w.created_at,
+                w.id,
+                p.node_number
+            FROM war_defense_placement p
+            JOIN war w ON w.id = p.war_id
+            JOIN champion_user cu ON cu.id = p.assist_champion_user_id
+            WHERE
+                cu.game_account_id = $1
+                AND w.status = 'ENDED'
+                AND w.season_id IS NOT NULL
+                AND NOT p.is_planning_error
+                AND p.assist_ko_count > 0
+        ) f
+        ORDER BY f.created_at DESC, f.war_id DESC, f.node_number DESC
+        "#,
         game_account_id
     )
     .fetch_all(executor)

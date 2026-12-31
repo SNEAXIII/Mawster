@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE champion SET has_prefight = NOT has_prefight\n                WHERE id = $1 RETURNING has_prefight\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "has_prefight",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "champion",
+            "name": "has_prefight"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6ebc3c9d91f342c903d0f860993fd26b8f84b73ca89bed0fd876a75c3c8ca47b"
+}

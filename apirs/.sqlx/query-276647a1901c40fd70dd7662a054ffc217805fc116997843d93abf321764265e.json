@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            EXISTS(\n                SELECT 1 FROM alliance_invitation\n                WHERE\n                    alliance_id = $1\n                    AND game_account_id = $2\n                    AND status = 'PENDING'\n                    AND type = $3\n            ) AS \"value!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "invitationtype",
+            "kind": {
+              "Enum": [
+                "MEMBER",
+                "VISITOR"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "276647a1901c40fd70dd7662a054ffc217805fc116997843d93abf321764265e"
+}

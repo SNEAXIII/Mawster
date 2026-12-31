@@ -175,8 +175,13 @@ async fn record(
     details: Option<&Value>,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-        "INSERT INTO admin_audit_entry (id, created_at, user_id, role, method, route, status_code, details) \
-         VALUES ($1, now(), $2, $3, $4, $5, $6, $7::text::json)",
+        r"
+        INSERT INTO
+            admin_audit_entry (
+                id, created_at, user_id, role, method, route, status_code, details
+            )
+        VALUES ($1, now(), $2, $3, $4, $5, $6, $7::text::json)
+        ",
         Uuid::now_v7(),
         user.map(|(id, _)| id),
         user.map(|(_, role)| role) as Option<Role>,

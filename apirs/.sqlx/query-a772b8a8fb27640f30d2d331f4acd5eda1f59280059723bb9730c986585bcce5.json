@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT champion_user_id FROM requested_upgrade\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "champion_user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requested_upgrade",
+            "name": "champion_user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a772b8a8fb27640f30d2d331f4acd5eda1f59280059723bb9730c986585bcce5"
+}

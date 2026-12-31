@@ -135,7 +135,8 @@ fmt: ## Format the workspace
 fmt-sql: ## Format the SQL of the sqlx macros, then `make prepare`: make fmt-sql FILES=src/repositories/x.rs
 	@test -n "$(FILES)" || { echo "usage: make fmt-sql FILES=<file or directory>"; exit 1; }
 	@command -v sqlx-inline-fmt >/dev/null 2>&1 || { echo "sqlx-inline-fmt is missing -- run: make tools"; exit 1; }
-	sqlx-inline-fmt --formatter "uvx sqlfluff@4.6.1 format --dialect postgres" $(FILES)
+	@# sqlfluff exits 1 on a first pass over EXISTS(...), though its output is right.
+	sqlx-inline-fmt --ignore-exit-code --formatter "uvx sqlfluff@4.6.1 format --dialect postgres" $(FILES)
 
 check: fmt lint sqlx-check test ## Format, lint, cache and tests -- run before pushing
 

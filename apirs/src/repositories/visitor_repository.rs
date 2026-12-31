@@ -11,17 +11,26 @@ pub async fn is_visitor(
     game_account_id: Uuid,
 ) -> sqlx::Result<bool> {
     sqlx::query_scalar!(
-        r#"SELECT EXISTS(SELECT 1 FROM alliance_visitor WHERE alliance_id = $1 AND game_account_id = $2) AS "value!""#,
+        r#"
+        SELECT
+            EXISTS(
+                SELECT 1 FROM alliance_visitor
+                WHERE alliance_id = $1 AND game_account_id = $2
+            ) AS "value!"
+        "#,
         alliance_id,
         game_account_id
     )
-        .fetch_one(executor)
-        .await
+    .fetch_one(executor)
+    .await
 }
 
 pub async fn count(executor: impl PgExecutor<'_>, alliance_id: Uuid) -> sqlx::Result<i64> {
     sqlx::query_scalar!(
-        r#"SELECT count(id) AS "value!" FROM alliance_visitor WHERE alliance_id = $1"#,
+        r#"
+        SELECT count(id) AS "value!" FROM alliance_visitor
+        WHERE alliance_id = $1
+        "#,
         alliance_id
     )
     .fetch_one(executor)
@@ -34,13 +43,17 @@ pub async fn insert(
     game_account_id: Uuid,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-            "INSERT INTO alliance_visitor (id, alliance_id, game_account_id, visited_at) VALUES ($1, $2, $3, now())",
-            Uuid::now_v7(),
-            alliance_id,
-            game_account_id
-        )
-            .execute(executor)
-            .await?;
+        r"
+        INSERT INTO
+            alliance_visitor (id, alliance_id, game_account_id, visited_at)
+        VALUES ($1, $2, $3, now())
+        ",
+        Uuid::now_v7(),
+        alliance_id,
+        game_account_id
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
@@ -50,7 +63,10 @@ pub async fn delete_all(
     game_account_id: Uuid,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-        "DELETE FROM alliance_visitor WHERE alliance_id = $1 AND game_account_id = $2",
+        r"
+        DELETE FROM alliance_visitor
+        WHERE alliance_id = $1 AND game_account_id = $2
+        ",
         alliance_id,
         game_account_id
     )
@@ -65,8 +81,18 @@ pub async fn of_alliance(
 ) -> sqlx::Result<Vec<AllianceVisitorResponse>> {
     sqlx::query_as!(
         AllianceVisitorResponse,
-        "SELECT v.game_account_id, g.game_pseudo, v.id, v.alliance_id, v.visited_at FROM alliance_visitor v \
-         JOIN game_account g ON g.id = v.game_account_id WHERE v.alliance_id = $1 ORDER BY v.ctid",
+        r"
+        SELECT
+            v.game_account_id,
+            g.game_pseudo,
+            v.id,
+            v.alliance_id,
+            v.visited_at
+        FROM alliance_visitor v
+        JOIN game_account g ON g.id = v.game_account_id
+        WHERE v.alliance_id = $1
+        ORDER BY v.ctid
+        ",
         alliance_id
     )
     .fetch_all(executor)
@@ -80,7 +106,13 @@ pub async fn delete_one(
     game_account_id: Uuid,
 ) -> sqlx::Result<bool> {
     sqlx::query!(
-        "DELETE FROM alliance_visitor WHERE id = (SELECT id FROM alliance_visitor WHERE alliance_id = $1 AND game_account_id = $2 LIMIT 1)",
+        r"
+        DELETE FROM alliance_visitor
+        WHERE id = (
+            SELECT id FROM alliance_visitor
+            WHERE alliance_id = $1 AND game_account_id = $2 LIMIT 1
+        )
+        ",
         alliance_id,
         game_account_id
     )

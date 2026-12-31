@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE user_mute SET lifted_at = now(), lifted_by_id = $2\n        WHERE\n            user_id = $1\n            AND lifted_at IS NULL\n            AND (expires_at IS NULL OR expires_at > now())\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4f530c6b65f60335fd5e7cafd44428135f80447886d44b33154077a6c6c8dea7"
+}

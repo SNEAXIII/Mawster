@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(p.id) AS \"value!\"\n        FROM war_defense_placement p\n        JOIN war w ON w.id = p.war_id\n        JOIN champion_user cu ON cu.id = p.assist_champion_user_id\n        WHERE\n            cu.game_account_id = $1\n            AND w.status = 'ENDED'\n            AND ($2::uuid IS NULL OR w.season_id = $2)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "356ee0f02b62f7c8ca98d495cd5a661d27b80fa1a5d2946e595c78272e521139"
+}

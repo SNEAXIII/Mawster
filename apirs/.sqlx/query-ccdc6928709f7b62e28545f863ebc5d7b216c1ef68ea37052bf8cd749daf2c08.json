@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM requested_upgrade r USING champion_user cu\n        WHERE\n            cu.id = r.champion_user_id AND cu.game_account_id = $1 AND r.done_at IS NULL\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ccdc6928709f7b62e28545f863ebc5d7b216c1ef68ea37052bf8cd749daf2c08"
+}

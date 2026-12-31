@@ -14,8 +14,16 @@ pub async fn accessible_alliance_ids(
     user_id: Uuid,
 ) -> sqlx::Result<Vec<Uuid>> {
     sqlx::query_scalar!(
-        "SELECT alliance_id AS \"alliance_id!\" FROM game_account WHERE user_id = $1 AND alliance_id IS NOT NULL \
-         UNION SELECT v.alliance_id FROM alliance_visitor v JOIN game_account g ON g.id = v.game_account_id WHERE g.user_id = $1",
+        r#"
+        SELECT alliance_id AS "alliance_id!"
+        FROM game_account
+        WHERE user_id = $1 AND alliance_id IS NOT NULL
+        UNION
+        SELECT v.alliance_id
+        FROM alliance_visitor v
+        JOIN game_account g ON g.id = v.game_account_id
+        WHERE g.user_id = $1
+        "#,
         user_id
     )
     .fetch_all(executor)
@@ -262,9 +270,29 @@ pub async fn team_prefights(
 ) -> sqlx::Result<Vec<TeamRow>> {
     sqlx::query_as!(
         TeamRow,
-        r#"SELECT x.war_id, x.battlegroup, x.id AS key, x.target_node_number AS node, c.id AS champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars AS "stars?", cu.ascension AS "ascension?", (cu.id IS NULL) AS "unrecorded!" FROM war_prefight_attacker x JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid"#,
+        r#"
+        SELECT
+            x.war_id,
+            x.battlegroup,
+            x.id AS key,
+            x.target_node_number AS node,
+            c.id AS champion_id,
+            c.name AS champion_name,
+            c.champion_class,
+            c.image_url,
+            cu.stars AS "stars?",
+            cu.ascension AS "ascension?",
+            (cu.id IS NULL) AS "unrecorded!"
+        FROM war_prefight_attacker x
+        JOIN champion c ON c.id = x.champion_id
+        LEFT JOIN champion_user cu ON cu.id = x.champion_user_id
+        WHERE x.war_id = ANY($1)
+        ORDER BY x.ctid
+        "#,
         war_ids
-    ).fetch_all(executor).await
+    )
+    .fetch_all(executor)
+    .await
 }
 
 pub async fn team_synergies(
@@ -273,9 +301,29 @@ pub async fn team_synergies(
 ) -> sqlx::Result<Vec<TeamRow>> {
     sqlx::query_as!(
         TeamRow,
-        r#"SELECT x.war_id, x.battlegroup, x.target_champion_user_id AS key, NULL::int AS node, c.id AS champion_id, c.name AS champion_name, c.champion_class, c.image_url, cu.stars AS "stars?", cu.ascension AS "ascension?", (cu.id IS NULL) AS "unrecorded!" FROM war_synergy_attacker x JOIN champion c ON c.id = x.champion_id LEFT JOIN champion_user cu ON cu.id = x.champion_user_id WHERE x.war_id = ANY($1) ORDER BY x.ctid"#,
+        r#"
+        SELECT
+            x.war_id,
+            x.battlegroup,
+            x.target_champion_user_id AS key,
+            NULL::int AS node,
+            c.id AS champion_id,
+            c.name AS champion_name,
+            c.champion_class,
+            c.image_url,
+            cu.stars AS "stars?",
+            cu.ascension AS "ascension?",
+            (cu.id IS NULL) AS "unrecorded!"
+        FROM war_synergy_attacker x
+        JOIN champion c ON c.id = x.champion_id
+        LEFT JOIN champion_user cu ON cu.id = x.champion_user_id
+        WHERE x.war_id = ANY($1)
+        ORDER BY x.ctid
+        "#,
         war_ids
-    ).fetch_all(executor).await
+    )
+    .fetch_all(executor)
+    .await
 }
 
 /// The live note of a fight record, with its author and pending reports.
@@ -294,12 +342,25 @@ pub async fn record_notes(
 ) -> sqlx::Result<Vec<RecordNote>> {
     sqlx::query_as!(
         RecordNote,
-        "SELECT n.war_fight_record_id AS \"record!\", n.id, n.content, g.game_pseudo AS \"author?\", \
-         (SELECT count(*) FROM note_report r WHERE r.note_id = n.id AND r.status = 'PENDING') AS \"reports!\" \
-         FROM war_fight_note n LEFT JOIN game_account g ON g.id = n.updated_by_game_account_id \
-         WHERE n.war_fight_record_id = ANY($1) AND n.deleted_at IS NULL ORDER BY n.ctid",
+        r#"
+        SELECT
+            n.war_fight_record_id AS "record!",
+            n.id,
+            n.content,
+            g.game_pseudo AS "author?",
+            (
+                SELECT count(*) FROM note_report r
+                WHERE r.note_id = n.id AND r.status = 'PENDING'
+            ) AS "reports!"
+        FROM war_fight_note n
+        LEFT JOIN game_account g ON g.id = n.updated_by_game_account_id
+        WHERE n.war_fight_record_id = any($1) AND n.deleted_at IS NULL
+        ORDER BY n.ctid
+        "#,
         record_ids
-    ).fetch_all(executor).await
+    )
+    .fetch_all(executor)
+    .await
 }
 
 /// What makes an imported fight a duplicate.
@@ -317,7 +378,15 @@ pub async fn import_keys(
 ) -> sqlx::Result<Vec<ImportKey>> {
     sqlx::query_as!(
         ImportKey,
-        "SELECT champion_id, defender_champion_id, node_number, season_id FROM war_fight_record_import WHERE alliance_id = $1",
+        r"
+        SELECT
+            champion_id,
+            defender_champion_id,
+            node_number,
+            season_id
+        FROM war_fight_record_import
+        WHERE alliance_id = $1
+        ",
         alliance_id
     )
     .fetch_all(executor)
@@ -332,8 +401,21 @@ pub async fn insert_import(
     imported_by: Uuid,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-        "INSERT INTO war_fight_record_import (id, created_at, alliance_id, season_id, node_number, champion_id, defender_champion_id, ko_count, imported_by_id) \
-         VALUES ($1, now(), $2, $3, $4, $5, $6, $7, $8)",
+        r"
+        INSERT INTO
+            war_fight_record_import (
+                id,
+                created_at,
+                alliance_id,
+                season_id,
+                node_number,
+                champion_id,
+                defender_champion_id,
+                ko_count,
+                imported_by_id
+            )
+        VALUES ($1, now(), $2, $3, $4, $5, $6, $7, $8)
+        ",
         Uuid::now_v7(),
         alliance_id,
         key.season_id,
@@ -342,7 +424,9 @@ pub async fn insert_import(
         key.defender_champion_id,
         ko_count,
         imported_by
-    ).execute(executor).await?;
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
@@ -360,7 +444,16 @@ pub async fn ended_wars_of_season(
 ) -> sqlx::Result<Vec<SeasonWar>> {
     sqlx::query_as!(
         SeasonWar,
-        r#"SELECT opponent_name, tier, elo_change, win FROM war WHERE alliance_id = $1 AND season_id = $2 AND status = 'ENDED' ORDER BY created_at"#,
+        r"
+        SELECT
+            opponent_name,
+            tier,
+            elo_change,
+            win
+        FROM war
+        WHERE alliance_id = $1 AND season_id = $2 AND status = 'ENDED'
+        ORDER BY created_at
+        ",
         alliance_id,
         season_id
     )
@@ -375,8 +468,15 @@ pub async fn elo_after_season(
     season_number: i32,
 ) -> sqlx::Result<i64> {
     sqlx::query_scalar!(
-        r#"SELECT COALESCE(SUM(w.elo_change), 0)::bigint AS "value!" FROM war w JOIN season s ON s.id = w.season_id WHERE w.alliance_id = $1 AND w.status = 'ENDED' AND s.number > $2"#,
+        r#"
+        SELECT COALESCE(SUM(w.elo_change), 0)::bigint AS "value!"
+        FROM war w
+        JOIN season s ON s.id = w.season_id
+        WHERE w.alliance_id = $1 AND w.status = 'ENDED' AND s.number > $2
+        "#,
         alliance_id,
         season_number
-    ).fetch_one(executor).await
+    )
+    .fetch_one(executor)
+    .await
 }

@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            champion_id,\n            defender_champion_id,\n            node_number,\n            season_id\n        FROM war_fight_record_import\n        WHERE alliance_id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "champion_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_fight_record_import",
+            "name": "champion_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "defender_champion_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_fight_record_import",
+            "name": "defender_champion_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "node_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_fight_record_import",
+            "name": "node_number"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "season_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_fight_record_import",
+            "name": "season_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "c2f15465d30368149b7d09cfd2fbadc39301958b04c361c5602e872a62f5c7c6"
+}

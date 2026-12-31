@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(DISTINCT cu.game_account_id) AS \"value!\"\n        FROM war_fight_record f\n        JOIN war_defense_placement p ON f.war_defense_placement_id = p.id\n        JOIN war w ON p.war_id = w.id\n        JOIN champion_user cu ON p.attacker_champion_user_id = cu.id\n        WHERE p.fight_status <> 'NOT_DONE'\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4528b14a4eb6aad914f693d3d5eb28bc3ff56ae0faec23a125dfd16d18a0ffaf"
+}

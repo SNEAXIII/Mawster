@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO\n            war_fight_note (\n                id,\n                war_defense_placement_id,\n                war_id,\n                alliance_id,\n                battlegroup,\n                node_number,\n                content,\n                created_by_game_account_id,\n                updated_by_game_account_id,\n                created_at,\n                updated_at\n            )\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, now(), now())\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9b7858c12534d5b48ecd3530c58a2ca171a25f67174dc12d5cfffc25964bd311"
+}

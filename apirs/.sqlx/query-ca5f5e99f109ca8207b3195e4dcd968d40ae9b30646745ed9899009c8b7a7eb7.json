@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO login_log (id, user_id, date_connexion, kind) VALUES\n            ($1, $2, now(), 'LOGIN')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ca5f5e99f109ca8207b3195e4dcd968d40ae9b30646745ed9899009c8b7a7eb7"
+}

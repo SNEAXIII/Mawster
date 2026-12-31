@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE champion SET\n            champion_class = $2,\n            image_url = COALESCE(NULLIF($3, ''), image_url),\n            alias = COALESCE($4, alias),\n            is_7_stars_available = COALESCE($5, is_7_stars_available),\n            is_ascendable = COALESCE($6, is_ascendable),\n            has_prefight = COALESCE($7, has_prefight)\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Text",
+        "Varchar",
+        "Bool",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b93d7a25e19085a225c94581a7112c139f4600a0505b4d405cb91cfdc71e30b5"
+}

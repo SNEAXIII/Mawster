@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(*) AS \"value!\"\n        FROM (\n            SELECT\n                u.id,\n                u.login,\n                u.role,\n                count(i.id) AS imports_total,\n                coalesce(\n                    sum(CASE WHEN i.status = 'CONFIRMED' THEN 1 ELSE 0 END), 0\n                )::bigint AS imports_confirmed,\n                coalesce(\n                    sum(CASE WHEN i.status = 'CANCELLED' THEN 1 ELSE 0 END), 0\n                )::bigint AS imports_cancelled,\n                coalesce(\n                    sum(CASE WHEN i.status = 'FAILED' THEN 1 ELSE 0 END), 0\n                )::bigint\n                    AS imports_failed,\n                coalesce(sum(i.screens_total), 0)::bigint AS screens_total,\n                coalesce(sum(CASE WHEN i.share_dataset THEN 1 ELSE 0 END), 0)::bigint\n                    AS shared_dataset_imports,\n                min(i.created_at) AS first_import_at,\n                max(i.created_at) AS last_import_at\n            FROM vision_import i\n            JOIN game_account g ON g.id = i.game_account_id\n            JOIN \"user\" u ON u.id = g.user_id\n            WHERE ($1::timestamptz IS NULL OR i.created_at >= $1)\n            GROUP BY u.id, u.login, u.role\n        ) s\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a95b04f44e04d40add194f033f47214bfbf2b51f6f410fdfb6263d17dfdbc0ef"
+}

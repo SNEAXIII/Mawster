@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO\n            war_fight_record (id, created_at, war_defense_placement_id, rank, ascension)\n        SELECT\n            $1,\n            now(),\n            p.id,\n            cu.rank,\n            cu.ascension\n        FROM war_defense_placement p\n        JOIN champion_user cu ON cu.id = p.attacker_champion_user_id\n        WHERE p.id = $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8c2e08983937c33e5be35df5ac16e12dc7c97d84fba1ded17b2b5513872a19d9"
+}

@@ -1,0 +1,84 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            w.id,\n            w.opponent_name,\n            w.win,\n            w.opponent_deaths,\n            p.battlegroup AS \"battlegroup?\",\n            COALESCE(SUM(p.ko_count + p.assist_ko_count), 0)::int AS \"deaths!\"\n        FROM war w\n        LEFT JOIN war_defense_placement p ON p.war_id = w.id\n        WHERE w.alliance_id = $1 AND w.season_id = $2 AND w.status = 'ENDED'\n        GROUP BY\n            w.id, w.opponent_name, w.win, w.opponent_deaths, w.created_at, p.battlegroup\n        ORDER BY w.created_at ASC, p.battlegroup ASC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "opponent_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "opponent_name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "win",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "win"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "opponent_deaths",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war",
+            "name": "opponent_deaths"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "battlegroup?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "war_defense_placement",
+            "name": "battlegroup"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "deaths!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "2beff9dd234f0e8260a0ea3ace80ec8d99e81781749490964c98d14ab6ef5dd6"
+}

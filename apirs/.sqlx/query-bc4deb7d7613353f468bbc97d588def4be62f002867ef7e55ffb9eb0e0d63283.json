@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id\n        FROM war_defense_placement\n        WHERE\n            war_id = $1\n            AND attacker_champion_user_id IS NOT NULL\n            AND fight_status <> 'NOT_DONE'\n        ORDER BY ctid\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "war_defense_placement",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "bc4deb7d7613353f468bbc97d588def4be62f002867ef7e55ffb9eb0e0d63283"
+}

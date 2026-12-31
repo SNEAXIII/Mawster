@@ -17,15 +17,34 @@ pub async fn plan_nodes(
     plan_ids: &[Uuid],
 ) -> sqlx::Result<HashMap<Uuid, Vec<PlanNode>>> {
     let rows = sqlx::query!(
-        r#"SELECT n.plan_id, n.id, n.node_number, n.champion_user_id, n.placed_by_id, pb.game_pseudo AS "placed_by_pseudo?",
-                  c.id AS champion_id, c.name AS champion_name, c.alias AS champion_alias, c.champion_class,
-                  c.image_url AS champion_image_url, c.is_ascendable AS champion_is_ascendable,
-                  cu.game_account_id AS "cu_game_account_id?", g.game_pseudo AS "cu_pseudo?", cu.stars AS "cu_stars?",
-                  cu.rank AS "cu_rank?", cu.signature AS "cu_signature?", cu.ascension AS "cu_ascension?",
-                  cu.attack_preference AS "cu_attack_preference?"
-           FROM defense_plan_node n JOIN champion c ON c.id = n.champion_id
-           LEFT JOIN champion_user cu ON cu.id = n.champion_user_id LEFT JOIN game_account g ON g.id = cu.game_account_id
-           LEFT JOIN game_account pb ON pb.id = n.placed_by_id WHERE n.plan_id = ANY($1) ORDER BY n.ctid"#,
+        r#"
+        SELECT
+            n.plan_id,
+            n.id,
+            n.node_number,
+            n.champion_user_id,
+            n.placed_by_id,
+            pb.game_pseudo AS "placed_by_pseudo?",
+            c.id AS champion_id,
+            c.name AS champion_name,
+            c.alias AS champion_alias,
+            c.champion_class,
+            c.image_url AS champion_image_url,
+            c.is_ascendable AS champion_is_ascendable,
+            cu.game_account_id AS "cu_game_account_id?",
+            g.game_pseudo AS "cu_pseudo?",
+            cu.stars AS "cu_stars?",
+            cu.rank AS "cu_rank?",
+            cu.signature AS "cu_signature?",
+            cu.ascension AS "cu_ascension?",
+            cu.attack_preference AS "cu_attack_preference?"
+        FROM defense_plan_node n JOIN champion c ON c.id = n.champion_id
+        LEFT JOIN champion_user cu ON cu.id = n.champion_user_id
+        LEFT JOIN game_account g ON g.id = cu.game_account_id
+        LEFT JOIN game_account pb ON pb.id = n.placed_by_id
+        WHERE n.plan_id = ANY($1)
+        ORDER BY n.ctid
+        "#,
         plan_ids
     )
     .fetch_all(executor)
@@ -64,9 +83,21 @@ pub async fn template_nodes(
     ids: &[Uuid],
 ) -> sqlx::Result<HashMap<Uuid, Vec<TemplateNode>>> {
     let rows = sqlx::query!(
-        "SELECT n.template_id, n.node_number, c.id AS champion_id, c.name AS champion_name, c.alias AS champion_alias, \
-         c.champion_class, c.image_url AS champion_image_url, c.is_ascendable AS champion_is_ascendable \
-         FROM defense_template_node n JOIN champion c ON c.id = n.champion_id WHERE n.template_id = ANY($1) ORDER BY n.ctid",
+        r"
+        SELECT
+            n.template_id,
+            n.node_number,
+            c.id AS champion_id,
+            c.name AS champion_name,
+            c.alias AS champion_alias,
+            c.champion_class,
+            c.image_url AS champion_image_url,
+            c.is_ascendable AS champion_is_ascendable
+        FROM defense_template_node n
+        JOIN champion c ON c.id = n.champion_id
+        WHERE n.template_id = ANY($1)
+        ORDER BY n.ctid
+        ",
         ids
     )
     .fetch_all(executor)
@@ -95,7 +126,18 @@ pub async fn find_plan(
     plan_id: Uuid,
 ) -> sqlx::Result<Option<Plan>> {
     let row = sqlx::query!(
-        "SELECT id, alliance_id, battlegroup, format, name, source_template_id, created_at FROM defense_plan WHERE id = $1 AND alliance_id = $2",
+        r"
+        SELECT
+            id,
+            alliance_id,
+            battlegroup,
+            format,
+            name,
+            source_template_id,
+            created_at
+        FROM defense_plan
+        WHERE id = $1 AND alliance_id = $2
+        ",
         plan_id,
         alliance_id
     )
@@ -121,8 +163,19 @@ pub async fn plans(
     format: SeasonFormat,
 ) -> sqlx::Result<Vec<Plan>> {
     let rows = sqlx::query!(
-        "SELECT id, alliance_id, battlegroup, format, name, source_template_id, created_at FROM defense_plan \
-         WHERE alliance_id = $1 AND battlegroup = $2 AND format = $3 ORDER BY created_at",
+        r"
+        SELECT
+            id,
+            alliance_id,
+            battlegroup,
+            format,
+            name,
+            source_template_id,
+            created_at
+        FROM defense_plan
+        WHERE alliance_id = $1 AND battlegroup = $2 AND format = $3
+        ORDER BY created_at
+        ",
         alliance_id,
         battlegroup,
         format
@@ -151,7 +204,11 @@ pub async fn active_plan_id(
     format: SeasonFormat,
 ) -> sqlx::Result<Option<Uuid>> {
     sqlx::query_scalar!(
-        "SELECT plan_id FROM defense_active_plan WHERE alliance_id = $1 AND battlegroup = $2 AND format = $3",
+        r"
+        SELECT plan_id
+        FROM defense_active_plan
+        WHERE alliance_id = $1 AND battlegroup = $2 AND format = $3
+        ",
         alliance_id,
         battlegroup,
         format
@@ -167,7 +224,11 @@ pub async fn active_plan_ids(
     format: SeasonFormat,
 ) -> sqlx::Result<HashSet<Uuid>> {
     Ok(sqlx::query_scalar!(
-        "SELECT plan_id FROM defense_active_plan WHERE alliance_id = $1 AND battlegroup = $2 AND format = $3",
+        r"
+        SELECT plan_id
+        FROM defense_active_plan
+        WHERE alliance_id = $1 AND battlegroup = $2 AND format = $3
+        ",
         alliance_id,
         battlegroup,
         format
@@ -185,7 +246,14 @@ pub async fn bg_members(
 ) -> sqlx::Result<Vec<AccountPseudo>> {
     sqlx::query_as!(
         AccountPseudo,
-        r#"SELECT id, game_pseudo FROM game_account WHERE alliance_id = $1 AND alliance_group = $2 ORDER BY ctid"#,
+        r"
+        SELECT
+            id,
+            game_pseudo
+        FROM game_account
+        WHERE alliance_id = $1 AND alliance_group = $2
+        ORDER BY ctid
+        ",
         alliance_id,
         battlegroup
     )
@@ -200,7 +268,16 @@ pub async fn find_template(
     id: Uuid,
 ) -> sqlx::Result<Option<Template>> {
     let row = sqlx::query!(
-        "SELECT id, alliance_id, format, name, created_at FROM defense_template WHERE id = $1 AND alliance_id = $2",
+        r"
+        SELECT
+            id,
+            alliance_id,
+            format,
+            name,
+            created_at
+        FROM defense_template
+        WHERE id = $1 AND alliance_id = $2
+        ",
         id,
         alliance_id
     )
@@ -223,7 +300,17 @@ pub async fn templates(
     format: SeasonFormat,
 ) -> sqlx::Result<Vec<Template>> {
     let rows = sqlx::query!(
-        "SELECT id, alliance_id, format, name, created_at FROM defense_template WHERE alliance_id = $1 AND format = $2 ORDER BY created_at",
+        r"
+        SELECT
+            id,
+            alliance_id,
+            format,
+            name,
+            created_at
+        FROM defense_template
+        WHERE alliance_id = $1 AND format = $2
+        ORDER BY created_at
+        ",
         alliance_id,
         format
     )
@@ -248,10 +335,16 @@ pub async fn template_count(
     format: SeasonFormat,
 ) -> sqlx::Result<i64> {
     sqlx::query_scalar!(
-        r#"SELECT count(id) AS "value!" FROM defense_template WHERE alliance_id = $1 AND format = $2"#,
+        r#"
+        SELECT count(id) AS "value!"
+        FROM defense_template
+        WHERE alliance_id = $1 AND format = $2
+        "#,
         alliance_id,
         format
-    ).fetch_one(executor).await
+    )
+    .fetch_one(executor)
+    .await
 }
 
 pub async fn insert_template(
@@ -262,12 +355,18 @@ pub async fn insert_template(
     name: &str,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-        "INSERT INTO defense_template (id, created_at, alliance_id, format, name) VALUES ($1, now(), $2, $3, $4)",
+        r"
+        INSERT INTO
+            defense_template (id, created_at, alliance_id, format, name)
+        VALUES ($1, now(), $2, $3, $4)
+        ",
         id,
         alliance_id,
         format,
         name
-    ).execute(executor).await?;
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
@@ -278,12 +377,18 @@ pub async fn insert_template_node(
     champion_id: Uuid,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-            "INSERT INTO defense_template_node (id, template_id, node_number, champion_id) VALUES ($1, $2, $3, $4)",
-            Uuid::now_v7(),
-            id,
-            node_number,
-            champion_id
-        ).execute(executor).await?;
+        r"
+        INSERT INTO
+            defense_template_node (id, template_id, node_number, champion_id)
+        VALUES ($1, $2, $3, $4)
+        ",
+        Uuid::now_v7(),
+        id,
+        node_number,
+        champion_id
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
@@ -294,11 +399,17 @@ pub async fn template_name_count(
     name: &str,
 ) -> sqlx::Result<i64> {
     sqlx::query_scalar!(
-        r#"SELECT count(id) AS "value!" FROM defense_template WHERE name = $1 AND alliance_id = $2 AND format = $3"#,
+        r#"
+        SELECT count(id) AS "value!"
+        FROM defense_template
+        WHERE name = $1 AND alliance_id = $2 AND format = $3
+        "#,
         name,
         alliance_id,
         format
-    ).fetch_one(executor).await
+    )
+    .fetch_one(executor)
+    .await
 }
 
 pub async fn rename_template(
@@ -307,7 +418,10 @@ pub async fn rename_template(
     name: &str,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-        "UPDATE defense_template SET name = $2 WHERE id = $1",
+        r"
+        UPDATE defense_template SET name = $2
+        WHERE id = $1
+        ",
         id,
         name
     )
@@ -317,15 +431,26 @@ pub async fn rename_template(
 }
 
 pub async fn delete_template(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("DELETE FROM defense_template WHERE id = $1", id)
-        .execute(executor)
-        .await?;
+    sqlx::query!(
+        r"
+        DELETE FROM defense_template
+        WHERE id = $1
+        ",
+        id
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
 pub async fn champion_exists(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<bool> {
     sqlx::query_scalar!(
-        r#"SELECT EXISTS(SELECT 1 FROM champion WHERE id = $1) AS "value!""#,
+        r#"
+        SELECT EXISTS(
+            SELECT 1 FROM champion
+            WHERE id = $1
+        ) AS "value!"
+        "#,
         id
     )
     .fetch_one(executor)
@@ -339,13 +464,19 @@ pub async fn upsert_template_node(
     champion_id: Uuid,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-        "INSERT INTO defense_template_node (id, template_id, node_number, champion_id) VALUES ($1, $2, $3, $4) \
-         ON CONFLICT (template_id, node_number) DO UPDATE SET champion_id = EXCLUDED.champion_id",
+        r"
+        INSERT INTO
+            defense_template_node (id, template_id, node_number, champion_id)
+        VALUES ($1, $2, $3, $4) ON CONFLICT (template_id, node_number) DO UPDATE
+            SET champion_id = excluded.champion_id
+        ",
         Uuid::now_v7(),
         template_id,
         node_number,
         champion_id
-    ).execute(executor).await?;
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
@@ -356,7 +487,10 @@ pub async fn delete_template_node(
     node_number: i32,
 ) -> sqlx::Result<bool> {
     sqlx::query!(
-        "DELETE FROM defense_template_node WHERE template_id = $1 AND node_number = $2",
+        r"
+        DELETE FROM defense_template_node
+        WHERE template_id = $1 AND node_number = $2
+        ",
         template_id,
         node_number
     )
@@ -373,12 +507,18 @@ pub async fn plan_name_count(
     name: &str,
 ) -> sqlx::Result<i64> {
     sqlx::query_scalar!(
-        r#"SELECT count(id) AS "value!" FROM defense_plan WHERE name = $1 AND alliance_id = $2 AND battlegroup = $3 AND format = $4"#,
+        r#"
+        SELECT count(id) AS "value!"
+        FROM defense_plan
+        WHERE name = $1 AND alliance_id = $2 AND battlegroup = $3 AND format = $4
+        "#,
         name,
         alliance_id,
         battlegroup,
         format
-    ).fetch_one(executor).await
+    )
+    .fetch_one(executor)
+    .await
 }
 
 pub async fn plan_count(
@@ -388,11 +528,17 @@ pub async fn plan_count(
     format: SeasonFormat,
 ) -> sqlx::Result<i64> {
     sqlx::query_scalar!(
-        r#"SELECT count(id) AS "value!" FROM defense_plan WHERE alliance_id = $1 AND battlegroup = $2 AND format = $3"#,
+        r#"
+        SELECT count(id) AS "value!"
+        FROM defense_plan
+        WHERE alliance_id = $1 AND battlegroup = $2 AND format = $3
+        "#,
         alliance_id,
         battlegroup,
         format
-    ).fetch_one(executor).await
+    )
+    .fetch_one(executor)
+    .await
 }
 
 pub async fn insert_plan(
@@ -404,8 +550,19 @@ pub async fn insert_plan(
     source_template: Option<Uuid>,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-        "INSERT INTO defense_plan (id, created_at, alliance_id, battlegroup, format, name, source_template_id) \
-         VALUES ($1, now(), $2, $3, $4, $5, $6)",
+        r"
+        INSERT INTO
+            defense_plan (
+                id,
+                created_at,
+                alliance_id,
+                battlegroup,
+                format,
+                name,
+                source_template_id
+            )
+        VALUES ($1, now(), $2, $3, $4, $5, $6)
+        ",
         id,
         alliance_id,
         battlegroup,
@@ -413,7 +570,8 @@ pub async fn insert_plan(
         name,
         source_template
     )
-    .execute(executor).await?;
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
@@ -426,49 +584,80 @@ pub async fn insert_plan_node(
     placed_by_id: Option<Uuid>,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-            "INSERT INTO defense_plan_node (id, plan_id, node_number, champion_id, champion_user_id, placed_by_id) \
-             VALUES ($1, $2, $3, $4, $5, $6)",
-            Uuid::now_v7(),
-            id,
-            node_number,
-            champion_id,
-            champion_user_id,
-            placed_by_id
-        )
-        .execute(executor).await?;
+        r"
+        INSERT INTO
+            defense_plan_node (
+                id, plan_id, node_number, champion_id, champion_user_id, placed_by_id
+            )
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ",
+        Uuid::now_v7(),
+        id,
+        node_number,
+        champion_id,
+        champion_user_id,
+        placed_by_id
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
 pub async fn rename_plan(executor: impl PgExecutor<'_>, id: Uuid, name: &str) -> sqlx::Result<()> {
-    sqlx::query!("UPDATE defense_plan SET name = $2 WHERE id = $1", id, name)
-        .execute(executor)
-        .await?;
+    sqlx::query!(
+        r"
+        UPDATE defense_plan SET name = $2
+        WHERE id = $1
+        ",
+        id,
+        name
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
 /// The plan, and its active slot if it held one.
 pub async fn delete_plan(transaction: &mut PgConnection, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("DELETE FROM defense_active_plan WHERE plan_id = $1", id)
-        .execute(&mut *transaction)
-        .await?;
-    sqlx::query!("DELETE FROM defense_plan WHERE id = $1", id)
-        .execute(&mut *transaction)
-        .await?;
+    sqlx::query!(
+        r"
+        DELETE FROM defense_active_plan
+        WHERE plan_id = $1
+        ",
+        id
+    )
+    .execute(&mut *transaction)
+    .await?;
+    sqlx::query!(
+        r"
+        DELETE FROM defense_plan
+        WHERE id = $1
+        ",
+        id
+    )
+    .execute(&mut *transaction)
+    .await?;
     Ok(())
 }
 
 /// Make the plan its battlegroup's active one for its format.
 pub async fn activate(executor: impl PgExecutor<'_>, plan: &Plan) -> sqlx::Result<()> {
     sqlx::query!(
-        "INSERT INTO defense_active_plan (id, alliance_id, battlegroup, format, plan_id) VALUES ($1, $2, $3, $4, $5) \
-         ON CONFLICT (alliance_id, battlegroup, format) DO UPDATE SET plan_id = EXCLUDED.plan_id",
+        r"
+        INSERT INTO
+            defense_active_plan (id, alliance_id, battlegroup, format, plan_id)
+        VALUES ($1, $2, $3, $4, $5) ON CONFLICT (
+            alliance_id, battlegroup, format
+        ) DO UPDATE SET plan_id = excluded.plan_id
+        ",
         Uuid::now_v7(),
         plan.alliance_id,
         plan.battlegroup,
         plan.format,
         plan.id
     )
-    .execute(executor).await?;
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
@@ -480,9 +669,17 @@ pub async fn upsert_plan_node(
     placed_by: Uuid,
 ) -> sqlx::Result<()> {
     sqlx::query!(
-        "INSERT INTO defense_plan_node (id, plan_id, node_number, champion_id, champion_user_id, placed_by_id) \
-         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (plan_id, node_number) DO UPDATE \
-         SET champion_id = EXCLUDED.champion_id, champion_user_id = EXCLUDED.champion_user_id, placed_by_id = EXCLUDED.placed_by_id",
+        r"
+        INSERT INTO
+            defense_plan_node (
+                id, plan_id, node_number, champion_id, champion_user_id, placed_by_id
+            )
+        VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (plan_id, node_number) DO UPDATE
+            SET
+                champion_id = excluded.champion_id,
+                champion_user_id = excluded.champion_user_id,
+                placed_by_id = excluded.placed_by_id
+        ",
         Uuid::now_v7(),
         plan_id,
         node_number,
@@ -490,7 +687,8 @@ pub async fn upsert_plan_node(
         champion_user_id,
         placed_by
     )
-    .execute(executor).await?;
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
@@ -501,7 +699,10 @@ pub async fn delete_plan_node(
     node_number: i32,
 ) -> sqlx::Result<bool> {
     sqlx::query!(
-        "DELETE FROM defense_plan_node WHERE plan_id = $1 AND node_number = $2",
+        r"
+        DELETE FROM defense_plan_node
+        WHERE plan_id = $1 AND node_number = $2
+        ",
         plan_id,
         node_number
     )
@@ -511,9 +712,15 @@ pub async fn delete_plan_node(
 }
 
 pub async fn clear_plan(executor: impl PgExecutor<'_>, plan_id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("DELETE FROM defense_plan_node WHERE plan_id = $1", plan_id)
-        .execute(executor)
-        .await?;
+    sqlx::query!(
+        r"
+        DELETE FROM defense_plan_node
+        WHERE plan_id = $1
+        ",
+        plan_id
+    )
+    .execute(executor)
+    .await?;
     Ok(())
 }
 
@@ -532,9 +739,26 @@ pub async fn member_copies(
     ids: &[Uuid],
 ) -> sqlx::Result<Vec<MemberCopy>> {
     let rows = sqlx::query!(
-        "SELECT cu.id, cu.game_account_id, cu.champion_id, cu.stars, cu.rank, cu.signature, cu.ascension, cu.attack_preference, \
-         c.name AS c_name, c.alias AS c_alias, c.champion_class AS c_class, c.is_ascendable AS c_ascendable, c.image_url AS c_image_url \
-         FROM champion_user cu JOIN champion c ON c.id = cu.champion_id WHERE cu.game_account_id = ANY($1) ORDER BY cu.ctid",
+        r"
+        SELECT
+            cu.id,
+            cu.game_account_id,
+            cu.champion_id,
+            cu.stars,
+            cu.rank,
+            cu.signature,
+            cu.ascension,
+            cu.attack_preference,
+            c.name AS c_name,
+            c.alias AS c_alias,
+            c.champion_class AS c_class,
+            c.is_ascendable AS c_ascendable,
+            c.image_url AS c_image_url
+        FROM champion_user cu
+        JOIN champion c ON c.id = cu.champion_id
+        WHERE cu.game_account_id = ANY($1)
+        ORDER BY cu.ctid
+        ",
         ids
     )
     .fetch_all(executor)

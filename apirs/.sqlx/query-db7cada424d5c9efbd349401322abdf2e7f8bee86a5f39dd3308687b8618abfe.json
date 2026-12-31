@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            id,\n            game_pseudo\n        FROM game_account\n        WHERE\n            alliance_id IS NULL\n            AND deleted_at IS NULL\n            AND id NOT IN (\n                SELECT game_account_id FROM alliance_invitation\n                WHERE status = 'PENDING'\n            )\n        ORDER BY ctid\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "game_pseudo",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "game_account",
+            "name": "game_pseudo"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "db7cada424d5c9efbd349401322abdf2e7f8bee86a5f39dd3308687b8618abfe"
+}

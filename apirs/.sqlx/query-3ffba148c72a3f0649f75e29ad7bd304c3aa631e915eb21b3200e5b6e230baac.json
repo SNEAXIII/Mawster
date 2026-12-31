@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(*) AS \"value!\"\n        FROM admin_audit_entry e\n        WHERE\n            ($1::text[] IS NULL OR e.route = any($1))\n            AND ($2::text IS NULL OR e.method = $2)\n            AND CASE $3::text\n                WHEN 'success' THEN e.status_code < 400 WHEN\n                    'refused'\n                    THEN e.status_code IN (401, 403)\n                WHEN\n                    'error'\n                    THEN e.status_code >= 400 AND e.status_code NOT IN (401, 403)\n                ELSE TRUE\n            END\n            AND ($4::uuid IS NULL OR e.user_id = $4)\n            AND ($5::timestamptz IS NULL OR e.created_at >= $5)\n            AND ($6::timestamptz IS NULL OR e.created_at <= $6)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Text",
+        "Text",
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3ffba148c72a3f0649f75e29ad7bd304c3aa631e915eb21b3200e5b6e230baac"
+}

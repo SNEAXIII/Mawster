@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO war_ready_battlegroup (id, war_id, battlegroup)\n        SELECT\n            $1,\n            $2,\n            $3\n        WHERE NOT EXISTS (\n            SELECT 1 FROM war_ready_battlegroup\n            WHERE war_id = $2 AND battlegroup = $3\n        )\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0f9bc6cd663f6f3c60eee040dd70dfeaaad2e4a31cdb23549902166a9625c14f"
+}
