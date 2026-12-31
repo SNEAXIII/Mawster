@@ -1,0 +1,135 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO\n        vision_import (\n            id,\n            created_at,\n            game_account_id,\n            status,\n            screens_total,\n            screens_done,\n            share_dataset\n        )\n        VALUES ($1, $2, $3, $4, $5, 0, $6) RETURNING\n            id,\n            game_account_id,\n            created_at,\n            status,\n            screens_total,\n            screens_done,\n            share_dataset\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "vision_import",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "game_account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "vision_import",
+            "name": "game_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "vision_import",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": {
+          "Custom": {
+            "name": "visionimportstatus",
+            "kind": {
+              "Enum": [
+                "AWAITING_UPLOAD",
+                "PENDING",
+                "RUNNING",
+                "DONE",
+                "FAILED",
+                "CONFIRMED",
+                "CANCELLED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "vision_import",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "screens_total",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vision_import",
+            "name": "screens_total"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "screens_done",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vision_import",
+            "name": "screens_done"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "share_dataset",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "vision_import",
+            "name": "share_dataset"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "visionimportstatus",
+            "kind": {
+              "Enum": [
+                "AWAITING_UPLOAD",
+                "PENDING",
+                "RUNNING",
+                "DONE",
+                "FAILED",
+                "CONFIRMED",
+                "CANCELLED"
+              ]
+            }
+          }
+        },
+        "Int4",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2215b759a79033e9c79454947e19565ce0ceddb635f75c85973c298dc44349a0"
+}

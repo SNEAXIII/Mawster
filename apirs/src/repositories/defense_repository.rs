@@ -357,7 +357,7 @@ pub async fn insert_template(
     sqlx::query!(
         r"
         INSERT INTO
-            defense_template (id, created_at, alliance_id, format, name)
+        defense_template (id, created_at, alliance_id, format, name)
         VALUES ($1, now(), $2, $3, $4)
         ",
         id,
@@ -379,7 +379,7 @@ pub async fn insert_template_node(
     sqlx::query!(
         r"
         INSERT INTO
-            defense_template_node (id, template_id, node_number, champion_id)
+        defense_template_node (id, template_id, node_number, champion_id)
         VALUES ($1, $2, $3, $4)
         ",
         Uuid::now_v7(),
@@ -466,7 +466,7 @@ pub async fn upsert_template_node(
     sqlx::query!(
         r"
         INSERT INTO
-            defense_template_node (id, template_id, node_number, champion_id)
+        defense_template_node (id, template_id, node_number, champion_id)
         VALUES ($1, $2, $3, $4) ON CONFLICT (template_id, node_number) DO UPDATE
             SET champion_id = excluded.champion_id
         ",
@@ -552,15 +552,15 @@ pub async fn insert_plan(
     sqlx::query!(
         r"
         INSERT INTO
-            defense_plan (
-                id,
-                created_at,
-                alliance_id,
-                battlegroup,
-                format,
-                name,
-                source_template_id
-            )
+        defense_plan (
+            id,
+            created_at,
+            alliance_id,
+            battlegroup,
+            format,
+            name,
+            source_template_id
+        )
         VALUES ($1, now(), $2, $3, $4, $5, $6)
         ",
         id,
@@ -586,9 +586,9 @@ pub async fn insert_plan_node(
     sqlx::query!(
         r"
         INSERT INTO
-            defense_plan_node (
-                id, plan_id, node_number, champion_id, champion_user_id, placed_by_id
-            )
+        defense_plan_node (
+            id, plan_id, node_number, champion_id, champion_user_id, placed_by_id
+        )
         VALUES ($1, $2, $3, $4, $5, $6)
         ",
         Uuid::now_v7(),
@@ -645,7 +645,7 @@ pub async fn activate(executor: impl PgExecutor<'_>, plan: &Plan) -> sqlx::Resul
     sqlx::query!(
         r"
         INSERT INTO
-            defense_active_plan (id, alliance_id, battlegroup, format, plan_id)
+        defense_active_plan (id, alliance_id, battlegroup, format, plan_id)
         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (
             alliance_id, battlegroup, format
         ) DO UPDATE SET plan_id = excluded.plan_id
@@ -671,9 +671,9 @@ pub async fn upsert_plan_node(
     sqlx::query!(
         r"
         INSERT INTO
-            defense_plan_node (
-                id, plan_id, node_number, champion_id, champion_user_id, placed_by_id
-            )
+        defense_plan_node (
+            id, plan_id, node_number, champion_id, champion_user_id, placed_by_id
+        )
         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (plan_id, node_number) DO UPDATE
             SET
                 champion_id = excluded.champion_id,

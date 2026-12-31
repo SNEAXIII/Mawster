@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO\n        defense_active_plan (id, alliance_id, battlegroup, format, plan_id)\n        VALUES ($1, $2, $3, $4, $5) ON CONFLICT (\n            alliance_id, battlegroup, format\n        ) DO UPDATE SET plan_id = excluded.plan_id\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        {
+          "Custom": {
+            "name": "seasonformat",
+            "kind": {
+              "Enum": [
+                "REGULAR",
+                "BIG_THING"
+              ]
+            }
+          }
+        },
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df500fac24124cd2b458a78a784a7df7cbe2a86ca41fa3fd5dd076188ed73090"
+}

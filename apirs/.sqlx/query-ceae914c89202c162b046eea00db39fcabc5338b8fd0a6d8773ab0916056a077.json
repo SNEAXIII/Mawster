@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO\n        war_defense_placement (\n            id,\n            created_at,\n            war_id,\n            battlegroup,\n            node_number,\n            champion_id,\n            stars,\n            rank,\n            ascension,\n            attacker_champion_user_id,\n            ko_count,\n            assist_ko_count,\n            has_defense_boost,\n            has_power_boost,\n            has_specials_boost,\n            is_planning_error,\n            fight_status\n        )\n        VALUES\n        (\n            $1,\n            now(),\n            $2,\n            $3,\n            $4,\n            $5,\n            7,\n            3,\n            0,\n            $6,\n            $7,\n            0,\n            false,\n            false,\n            false,\n            false,\n            'PENDING'\n        )\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ceae914c89202c162b046eea00db39fcabc5338b8fd0a6d8773ab0916056a077"
+}

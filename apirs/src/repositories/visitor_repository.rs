@@ -45,7 +45,7 @@ pub async fn insert(
     sqlx::query!(
         r"
         INSERT INTO
-            alliance_visitor (id, alliance_id, game_account_id, visited_at)
+        alliance_visitor (id, alliance_id, game_account_id, visited_at)
         VALUES ($1, $2, $3, now())
         ",
         Uuid::now_v7(),

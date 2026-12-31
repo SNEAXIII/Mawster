@@ -265,15 +265,15 @@ pub async fn insert(
     sqlx::query!(
         r"
         INSERT INTO
-            war (
-                id,
-                created_at,
-                alliance_id,
-                season_id,
-                opponent_name,
-                status,
-                created_by_id
-            )
+        war (
+            id,
+            created_at,
+            alliance_id,
+            season_id,
+            opponent_name,
+            status,
+            created_by_id
+        )
         VALUES ($1, now(), $2, $3, $4, 'ACTIVE', $5)
         ",
         id,
@@ -475,7 +475,7 @@ pub async fn create_record(transaction: &mut PgConnection, placement_id: Uuid) -
     sqlx::query!(
         r"
         INSERT INTO
-            war_fight_record (id, created_at, war_defense_placement_id, rank, ascension)
+        war_fight_record (id, created_at, war_defense_placement_id, rank, ascension)
         SELECT
             $1,
             now(),
@@ -1003,45 +1003,45 @@ pub async fn insert_defender(
     sqlx::query!(
         r"
         INSERT INTO
-            war_defense_placement (
-                id,
-                created_at,
-                war_id,
-                battlegroup,
-                node_number,
-                champion_id,
-                stars,
-                rank,
-                ascension,
-                placed_by_id,
-                ko_count,
-                assist_ko_count,
-                has_defense_boost,
-                has_power_boost,
-                has_specials_boost,
-                is_planning_error,
-                fight_status
-            )
+        war_defense_placement (
+            id,
+            created_at,
+            war_id,
+            battlegroup,
+            node_number,
+            champion_id,
+            stars,
+            rank,
+            ascension,
+            placed_by_id,
+            ko_count,
+            assist_ko_count,
+            has_defense_boost,
+            has_power_boost,
+            has_specials_boost,
+            is_planning_error,
+            fight_status
+        )
         VALUES
-            (
-                $1,
-                now(),
-                $2,
-                $3,
-                $4,
-                $5,
-                $6,
-                $7,
-                $8,
-                $9,
-                0,
-                0,
-                false,
-                false,
-                false,
-                false,
-                'PENDING'
-            )
+        (
+            $1,
+            now(),
+            $2,
+            $3,
+            $4,
+            $5,
+            $6,
+            $7,
+            $8,
+            $9,
+            0,
+            0,
+            false,
+            false,
+            false,
+            false,
+            'PENDING'
+        )
         ",
         id,
         war_id,

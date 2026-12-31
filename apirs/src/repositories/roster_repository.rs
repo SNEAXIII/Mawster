@@ -101,16 +101,16 @@ pub async fn merge(
         ChampionUser,
         r"
         INSERT INTO
-            champion_user AS cu (
-                id,
-                game_account_id,
-                champion_id,
-                stars,
-                rank,
-                signature,
-                attack_preference,
-                ascension
-            )
+        champion_user AS cu (
+            id,
+            game_account_id,
+            champion_id,
+            stars,
+            rank,
+            signature,
+            attack_preference,
+            ascension
+        )
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING
             cu.id,
             cu.game_account_id,
@@ -588,14 +588,14 @@ pub async fn insert_upgrade(
     sqlx::query!(
         r"
         INSERT INTO
-            requested_upgrade (
-                id,
-                created_at,
-                champion_user_id,
-                requester_game_account_id,
-                requested_stars,
-                requested_rank
-            )
+        requested_upgrade (
+            id,
+            created_at,
+            champion_user_id,
+            requester_game_account_id,
+            requested_stars,
+            requested_rank
+        )
         VALUES ($1, now(), $2, $3, $4, $5)
         ",
         id,

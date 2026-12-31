@@ -299,16 +299,16 @@ pub async fn insert_from_load(
     sqlx::query!(
         r"
         INSERT INTO
-            champion (
-                id,
-                name,
-                champion_class,
-                image_url,
-                alias,
-                is_7_stars_available,
-                is_ascendable,
-                has_prefight
-            )
+        champion (
+            id,
+            name,
+            champion_class,
+            image_url,
+            alias,
+            is_7_stars_available,
+            is_ascendable,
+            has_prefight
+        )
         VALUES ($1, $2, $3, $4, $5, COALESCE($6, true), $7, $8)
         ",
         Uuid::now_v7(),

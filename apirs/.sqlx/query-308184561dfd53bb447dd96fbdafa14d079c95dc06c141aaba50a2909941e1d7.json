@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO alliance (id, created_at, name, tag, owner_id, elo, tier) VALUES\n        ($1, now(), $2, $3, $4, 0, 20)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "308184561dfd53bb447dd96fbdafa14d079c95dc06c141aaba50a2909941e1d7"
+}

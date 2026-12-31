@@ -57,7 +57,7 @@ pub async fn log_login(executor: impl PgExecutor<'_>, user_id: Uuid) -> sqlx::Re
     sqlx::query!(
         r"
         INSERT INTO login_log (id, user_id, date_connexion, kind) VALUES
-            ($1, $2, now(), 'LOGIN')
+        ($1, $2, now(), 'LOGIN')
         ",
         Uuid::now_v7(),
         user_id
@@ -103,17 +103,17 @@ pub async fn insert_seeded_war(
     sqlx::query!(
         r"
         INSERT INTO
-            war (
-                id,
-                created_at,
-                alliance_id,
-                season_id,
-                opponent_name,
-                status,
-                created_by_id,
-                tier,
-                snapshotted_at
-            )
+        war (
+            id,
+            created_at,
+            alliance_id,
+            season_id,
+            opponent_name,
+            status,
+            created_by_id,
+            tier,
+            snapshotted_at
+        )
         VALUES ($1, now(), $2, $3, 'Seeded fights', 'ENDED', $4, $5, now())
         ",
         war,
@@ -149,16 +149,16 @@ pub async fn insert_attacker(
     sqlx::query!(
         r"
         INSERT INTO
-            champion_user (
-                id,
-                game_account_id,
-                champion_id,
-                stars,
-                rank,
-                signature,
-                ascension,
-                attack_preference
-            )
+        champion_user (
+            id,
+            game_account_id,
+            champion_id,
+            stars,
+            rank,
+            signature,
+            ascension,
+            attack_preference
+        )
         VALUES ($1, $2, $3, 7, 3, 0, 0, 'NEUTRAL')
         ",
         id,
@@ -183,45 +183,45 @@ pub async fn insert_placement(
     sqlx::query!(
         r"
         INSERT INTO
-            war_defense_placement (
-                id,
-                created_at,
-                war_id,
-                battlegroup,
-                node_number,
-                champion_id,
-                stars,
-                rank,
-                ascension,
-                attacker_champion_user_id,
-                ko_count,
-                assist_ko_count,
-                has_defense_boost,
-                has_power_boost,
-                has_specials_boost,
-                is_planning_error,
-                fight_status
-            )
+        war_defense_placement (
+            id,
+            created_at,
+            war_id,
+            battlegroup,
+            node_number,
+            champion_id,
+            stars,
+            rank,
+            ascension,
+            attacker_champion_user_id,
+            ko_count,
+            assist_ko_count,
+            has_defense_boost,
+            has_power_boost,
+            has_specials_boost,
+            is_planning_error,
+            fight_status
+        )
         VALUES
-            (
-                $1,
-                now(),
-                $2,
-                $3,
-                $4,
-                $5,
-                7,
-                3,
-                0,
-                $6,
-                $7,
-                0,
-                false,
-                false,
-                false,
-                false,
-                'PENDING'
-            )
+        (
+            $1,
+            now(),
+            $2,
+            $3,
+            $4,
+            $5,
+            7,
+            3,
+            0,
+            $6,
+            $7,
+            0,
+            false,
+            false,
+            false,
+            false,
+            'PENDING'
+        )
         ",
         placement,
         war_id,
@@ -243,7 +243,7 @@ pub async fn insert_fight_record(
     sqlx::query!(
         r"
         INSERT INTO
-            war_fight_record (id, created_at, war_defense_placement_id, rank, ascension)
+        war_fight_record (id, created_at, war_defense_placement_id, rank, ascension)
         VALUES ($1, now(), $2, 3, 0)
         ",
         Uuid::now_v7(),

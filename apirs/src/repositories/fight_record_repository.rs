@@ -403,17 +403,17 @@ pub async fn insert_import(
     sqlx::query!(
         r"
         INSERT INTO
-            war_fight_record_import (
-                id,
-                created_at,
-                alliance_id,
-                season_id,
-                node_number,
-                champion_id,
-                defender_champion_id,
-                ko_count,
-                imported_by_id
-            )
+        war_fight_record_import (
+            id,
+            created_at,
+            alliance_id,
+            season_id,
+            node_number,
+            champion_id,
+            defender_champion_id,
+            ko_count,
+            imported_by_id
+        )
         VALUES ($1, now(), $2, $3, $4, $5, $6, $7, $8)
         ",
         Uuid::now_v7(),

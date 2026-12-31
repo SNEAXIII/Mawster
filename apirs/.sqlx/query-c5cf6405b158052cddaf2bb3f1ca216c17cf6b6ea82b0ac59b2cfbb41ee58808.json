@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO\n        alliance_invitation (\n            id,\n            created_at,\n            alliance_id,\n            game_account_id,\n            invited_by_game_account_id,\n            status,\n            type\n        )\n        VALUES ($1, now(), $2, $3, $4, 'PENDING', $5)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "invitationtype",
+            "kind": {
+              "Enum": [
+                "MEMBER",
+                "VISITOR"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c5cf6405b158052cddaf2bb3f1ca216c17cf6b6ea82b0ac59b2cfbb41ee58808"
+}

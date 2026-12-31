@@ -131,19 +131,19 @@ pub async fn insert_note(
     sqlx::query!(
         r"
         INSERT INTO
-            war_fight_note (
-                id,
-                war_defense_placement_id,
-                war_id,
-                alliance_id,
-                battlegroup,
-                node_number,
-                content,
-                created_by_game_account_id,
-                updated_by_game_account_id,
-                created_at,
-                updated_at
-            )
+        war_fight_note (
+            id,
+            war_defense_placement_id,
+            war_id,
+            alliance_id,
+            battlegroup,
+            node_number,
+            content,
+            created_by_game_account_id,
+            updated_by_game_account_id,
+            created_at,
+            updated_at
+        )
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, now(), now())
         ",
         id,
@@ -170,9 +170,9 @@ pub async fn insert_revision(
     sqlx::query!(
         r"
         INSERT INTO
-            war_fight_note_revision (
-                id, note_id, content, edited_by_game_account_id, is_deletion, edited_at
-            )
+        war_fight_note_revision (
+            id, note_id, content, edited_by_game_account_id, is_deletion, edited_at
+        )
         VALUES ($1, $2, $3, $4, false, now())
         ",
         Uuid::now_v7(),
@@ -267,9 +267,9 @@ pub async fn insert_deletion_revision(
     sqlx::query!(
         r"
         INSERT INTO
-            war_fight_note_revision (
-                id, note_id, content, edited_by_user_id, is_deletion, edited_at
-            )
+        war_fight_note_revision (
+            id, note_id, content, edited_by_user_id, is_deletion, edited_at
+        )
         VALUES ($1, $2, $3, $4, true, now())
         ",
         Uuid::now_v7(),
@@ -393,9 +393,9 @@ pub async fn insert_report(
         InsertedReport,
         r"
         INSERT INTO
-            note_report (
-                id, created_at, note_id, reporter_game_account_id, reason, status
-            )
+        note_report (
+            id, created_at, note_id, reporter_game_account_id, reason, status
+        )
         VALUES ($1, now(), $2, $3, $4, 'PENDING') RETURNING id, created_at
         ",
         Uuid::now_v7(),
@@ -431,9 +431,9 @@ pub async fn snapshot_deletion(
     sqlx::query!(
         r"
         INSERT INTO
-            war_fight_note_revision (
-                id, note_id, content, edited_by_user_id, is_deletion, edited_at
-            )
+        war_fight_note_revision (
+            id, note_id, content, edited_by_user_id, is_deletion, edited_at
+        )
         SELECT
             $1,
             id,
@@ -641,7 +641,7 @@ pub async fn insert_mute(
     sqlx::query!(
         r"
         INSERT INTO
-            user_mute (id, created_at, user_id, reason, muted_by_id, expires_at)
+        user_mute (id, created_at, user_id, reason, muted_by_id, expires_at)
         VALUES ($1, now(), $2, $3, $4, $5)
         ",
         id,
@@ -689,7 +689,7 @@ pub async fn insert_warn(
     sqlx::query!(
         r"
         INSERT INTO user_warn (id, created_at, user_id, reason, warned_by_id) VALUES
-            ($1, now(), $2, $3, $4)
+        ($1, now(), $2, $3, $4)
         ",
         id,
         user_id,

@@ -43,8 +43,8 @@ controller -> service -> repository, never backwards.
 - Checked macros: `query_as!` into a named struct, `query_scalar!` for one value. Never a tuple.
 - `AS "x!"` when Postgres cannot prove non-null (count, EXISTS), `AS "x?"` for an outer join.
 - `QueryBuilder` only when the statement itself changes at runtime. Values are always bound.
-- After any query change: `make fmt-sql FILES=<file>`, then `make prepare`, and commit `.sqlx/`. The hook
-  formats too, but a query it changes needs a new `make prepare`.
+- After a query change, the pre-commit formats the SQL and refreshes `.sqlx/` if a migrated database is up:
+  stage what it changed. To build before that: `make prepare`.
 - `LIMIT` before `OFFSET`: the SQL formatter cannot parse the other order.
 - No query inside a loop: load by batch with `= ANY($1)`, then read from a `HashMap`.
 - Load a row once per request and pass it down (`&War`, `SeasonFormat`).

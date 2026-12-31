@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO\n        war (\n            id,\n            created_at,\n            alliance_id,\n            season_id,\n            opponent_name,\n            status,\n            created_by_id\n        )\n        VALUES ($1, now(), $2, $3, $4, 'ACTIVE', $5)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Varchar",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "29040fe783c228cf1ede3d3d3f741779ae1159f40944177ac862a515cfa167c1"
+}

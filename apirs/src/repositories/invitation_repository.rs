@@ -181,15 +181,15 @@ pub async fn insert(
     sqlx::query!(
         r"
         INSERT INTO
-            alliance_invitation (
-                id,
-                created_at,
-                alliance_id,
-                game_account_id,
-                invited_by_game_account_id,
-                status,
-                type
-            )
+        alliance_invitation (
+            id,
+            created_at,
+            alliance_id,
+            game_account_id,
+            invited_by_game_account_id,
+            status,
+            type
+        )
         VALUES ($1, now(), $2, $3, $4, 'PENDING', $5)
         ",
         id,

@@ -26,12 +26,12 @@ TEST_DB_URL ?= postgres://user:password@localhost:5403/mawster_rs
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
-tools: ## Install the dev tooling (sqlx-cli, cargo-llvm-cov, cargo-nextest, sqlx-inline-fmt)
+tools: ## Install the dev tooling (sqlx-cli, cargo-llvm-cov, cargo-nextest, sqlx-inline-fmt, sqruff)
 	cargo install sqlx-cli --no-default-features --features rustls,postgres,sqlx-toml
 	rustup component add llvm-tools-preview
 	cargo install cargo-llvm-cov
 	cargo install cargo-nextest --locked
-	cargo install sqlx-inline-fmt@0.3.0 --locked
+	cargo install sqlx-inline-fmt@0.3.0 sqruff@0.45.0 --locked
 
 db: ## Start the dev (5402) and test (5403) PostgreSQL instances
 	$(COMPOSE) up -d postgres-dev postgres-test
@@ -134,9 +134,8 @@ fmt: ## Format the workspace
 
 fmt-sql: ## Format the SQL of the sqlx macros, then `make prepare`: make fmt-sql FILES=src/repositories/x.rs
 	@test -n "$(FILES)" || { echo "usage: make fmt-sql FILES=<file or directory>"; exit 1; }
-	@command -v sqlx-inline-fmt >/dev/null 2>&1 || { echo "sqlx-inline-fmt is missing -- run: make tools"; exit 1; }
-	@# sqlfluff exits 1 on a first pass over EXISTS(...), though its output is right.
-	sqlx-inline-fmt --ignore-exit-code --formatter "uvx sqlfluff@4.6.1 format --dialect postgres" $(FILES)
+	@command -v sqlx-inline-fmt sqruff >/dev/null 2>&1 || { echo "sqlx-inline-fmt or sqruff is missing -- run: make tools"; exit 1; }
+	sqlx-inline-fmt --formatter "sqruff --config .sqruff fix" $(FILES)
 
 check: fmt lint sqlx-check test ## Format, lint, cache and tests -- run before pushing
 

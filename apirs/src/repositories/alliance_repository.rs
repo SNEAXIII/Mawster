@@ -256,7 +256,7 @@ pub async fn insert(
     sqlx::query!(
         r"
         INSERT INTO alliance (id, created_at, name, tag, owner_id, elo, tier) VALUES
-            ($1, now(), $2, $3, $4, 0, 20)
+        ($1, now(), $2, $3, $4, 0, 20)
         ",
         id,
         name,
@@ -653,7 +653,7 @@ pub async fn insert_officer(
     sqlx::query!(
         r"
         INSERT INTO
-            alliance_officer (id, alliance_id, game_account_id, assigned_at)
+        alliance_officer (id, alliance_id, game_account_id, assigned_at)
         VALUES ($1, $2, $3, now())
         ",
         Uuid::now_v7(),
@@ -673,7 +673,7 @@ pub async fn insert_strategist(
     sqlx::query!(
         r"
         INSERT INTO
-            alliance_strategist (id, alliance_id, game_account_id, assigned_at)
+        alliance_strategist (id, alliance_id, game_account_id, assigned_at)
         VALUES ($1, $2, $3, now())
         ",
         Uuid::now_v7(),

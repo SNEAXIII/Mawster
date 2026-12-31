@@ -257,7 +257,7 @@ pub async fn insert_with_provider(
         User,
         r#"
         INSERT INTO
-            "user" (login, discord_id, google_id, email_hash, email_hash_version)
+        "user" (login, discord_id, google_id, email_hash, email_hash_version)
         VALUES ($1, $2, $3, $4, $5)
         RETURNING
             id,

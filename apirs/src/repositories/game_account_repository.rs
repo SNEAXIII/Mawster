@@ -101,7 +101,7 @@ pub async fn insert(
         GameAccount,
         r"
         INSERT INTO
-            game_account (id, user_id, game_pseudo, is_primary, created_at)
+        game_account (id, user_id, game_pseudo, is_primary, created_at)
         VALUES ($1, $2, $3, $4, now()) RETURNING
             id,
             user_id,
@@ -417,9 +417,9 @@ pub async fn upsert_mastery_level(
     sqlx::query!(
         r"
         INSERT INTO
-            game_account_mastery (
-                id, game_account_id, mastery_id, unlocked, attack, defense
-            )
+        game_account_mastery (
+            id, game_account_id, mastery_id, unlocked, attack, defense
+        )
         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (
             game_account_id, mastery_id
         ) DO UPDATE

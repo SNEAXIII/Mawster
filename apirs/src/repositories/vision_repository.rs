@@ -136,16 +136,16 @@ pub async fn insert_job(
     sqlx::query!(
         r"
         INSERT INTO
-            vision_job (
-                id,
-                created_at,
-                import_id,
-                status,
-                object_key,
-                filename,
-                attempts,
-                missing_cells
-            )
+        vision_job (
+            id,
+            created_at,
+            import_id,
+            status,
+            object_key,
+            filename,
+            attempts,
+            missing_cells
+        )
         VALUES ($1, $2, $3, $4, $5, $6, 0, 0)
         ",
         id,
@@ -178,15 +178,15 @@ pub async fn insert_import(
         Import,
         r"
         INSERT INTO
-            vision_import (
-                id,
-                created_at,
-                game_account_id,
-                status,
-                screens_total,
-                screens_done,
-                share_dataset
-            )
+        vision_import (
+            id,
+            created_at,
+            game_account_id,
+            status,
+            screens_total,
+            screens_done,
+            share_dataset
+        )
         VALUES ($1, $2, $3, $4, $5, 0, $6) RETURNING
             id,
             game_account_id,
@@ -447,9 +447,9 @@ pub async fn insert_correction(
     sqlx::query!(
         r"
         INSERT INTO
-            vision_correction (
-                id, created_at, import_id, prediction_id, field, predicted, corrected
-            )
+        vision_correction (
+            id, created_at, import_id, prediction_id, field, predicted, corrected
+        )
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         ",
         Uuid::now_v7(),

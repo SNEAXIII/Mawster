@@ -779,16 +779,16 @@ pub async fn insert_synergy(
     sqlx::query!(
         r"
         INSERT INTO
-            war_synergy_attacker (
-                id,
-                created_at,
-                war_id,
-                battlegroup,
-                game_account_id,
-                champion_user_id,
-                champion_id,
-                target_champion_user_id
-            )
+        war_synergy_attacker (
+            id,
+            created_at,
+            war_id,
+            battlegroup,
+            game_account_id,
+            champion_user_id,
+            champion_id,
+            target_champion_user_id
+        )
         VALUES ($1, now(), $2, $3, $4, $5, $6, $7)
         ",
         id,
@@ -836,16 +836,16 @@ pub async fn insert_prefight(
     sqlx::query!(
         r"
         INSERT INTO
-            war_prefight_attacker (
-                id,
-                created_at,
-                war_id,
-                battlegroup,
-                game_account_id,
-                champion_user_id,
-                champion_id,
-                target_node_number
-            )
+        war_prefight_attacker (
+            id,
+            created_at,
+            war_id,
+            battlegroup,
+            game_account_id,
+            champion_user_id,
+            champion_id,
+            target_node_number
+        )
         VALUES ($1, now(), $2, $3, $4, $5, $6, $7)
         ",
         id,

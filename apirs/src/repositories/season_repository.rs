@@ -136,7 +136,7 @@ pub async fn insert(
         Season,
         r"
         INSERT INTO season (id, number, status, format) VALUES
-            ($1, $2, 'UPCOMING', $3)
+        ($1, $2, 'UPCOMING', $3)
         RETURNING id, number, status, format
         ",
         Uuid::now_v7(),
@@ -219,9 +219,9 @@ pub async fn upsert_saga_role(
         SagaRoleResponse,
         r"
         INSERT INTO
-            champion_saga_role (
-                id, season_id, champion_id, is_saga_attacker, is_saga_defender
-            )
+        champion_saga_role (
+            id, season_id, champion_id, is_saga_attacker, is_saga_defender
+        )
         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (season_id, champion_id) DO UPDATE
             SET
                 is_saga_attacker = excluded.is_saga_attacker,

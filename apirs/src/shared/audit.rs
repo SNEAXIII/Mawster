@@ -177,9 +177,9 @@ async fn record(
     sqlx::query!(
         r"
         INSERT INTO
-            admin_audit_entry (
-                id, created_at, user_id, role, method, route, status_code, details
-            )
+        admin_audit_entry (
+            id, created_at, user_id, role, method, route, status_code, details
+        )
         VALUES ($1, now(), $2, $3, $4, $5, $6, $7::text::json)
         ",
         Uuid::now_v7(),
