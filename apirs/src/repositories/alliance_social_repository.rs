@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::dto::alliance_dto::{AllianceInvitationResponse, AllianceRosterEntryResponse, AllianceVisitorResponse, RosterFilters};
 use crate::enums::game::{InvitationStatus, InvitationType};
+use crate::repositories::champion_repository;
 
 pub async fn invitation(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<AllianceInvitationResponse> {
     sqlx::query_as!(
@@ -207,9 +208,8 @@ pub async fn delete_one_visit(executor: impl PgExecutor<'_>, alliance_id: Uuid, 
 fn push_roster_filters<S: BuildHasher + Sync>(sql: &mut QueryBuilder<Postgres>, alliance_id: Uuid, filters: &RosterFilters, saga: &HashMap<Uuid, (bool, bool), S>) {
     sql.push(" FROM champion_user cu JOIN game_account g ON g.id = cu.game_account_id JOIN champion c ON c.id = cu.champion_id WHERE g.alliance_id = ")
         .push_bind(alliance_id);
-    if let Some(name) = filters.name.as_ref().filter(|n| !n.is_empty()) {
-        let like = format!("%{}%", name.trim());
-        sql.push(" AND (c.name ILIKE ").push_bind(like.clone()).push(" OR c.alias ILIKE ").push_bind(like).push(")");
+    if let Some(name) = &filters.name {
+        champion_repository::push_name_search(sql, name);
     }
     if let Some(class) = filters.champion_class.as_ref().filter(|c| !c.is_empty()) {
         sql.push(" AND c.champion_class = ").push_bind(class.clone());

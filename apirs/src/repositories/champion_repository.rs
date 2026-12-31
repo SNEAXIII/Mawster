@@ -21,6 +21,22 @@ pub async fn all_by_name(executor: impl PgExecutor<'_>) -> sqlx::Result<Vec<Cham
     sqlx::query_as!(Champion, r#"SELECT c.id, c.name, c.champion_class, c.image_url, c.is_7_stars_available, c.is_ascendable, c.has_prefight, c.alias FROM champion c ORDER BY c.name"#).fetch_all(executor).await
 }
 
+/// Match the name or alias of champion `c`, ignoring case, spaces and punctuation: "antman" finds "Ant-Man".
+/// A search without any letter or digit filters nothing.
+pub fn push_name_search(sql: &mut QueryBuilder<Postgres>, search: &str) {
+    let mut key = search.to_lowercase();
+    key.retain(|letter| letter.is_ascii_alphanumeric());
+    if key.is_empty() {
+        return;
+    }
+    let pattern = format!("%{key}%");
+    sql.push(" AND (regexp_replace(lower(c.name), '[^a-z0-9]', '', 'g') LIKE ")
+        .push_bind(pattern.clone());
+    sql.push(" OR regexp_replace(lower(c.alias), '[^a-z0-9]', '', 'g') LIKE ")
+        .push_bind(pattern)
+        .push(")");
+}
+
 fn push_filters(sql: &mut QueryBuilder<Postgres>, query: &ChampionListQuery) {
     if let Some(season_id) = query.season_id {
         // Outer: a champion with no role row for the season counts as neither.
@@ -31,11 +47,8 @@ fn push_filters(sql: &mut QueryBuilder<Postgres>, query: &ChampionListQuery) {
     if let Some(class) = query.champion_class.as_ref().filter(|class| !class.is_empty()) {
         sql.push(" AND c.champion_class = ").push_bind(class.clone());
     }
-    if let Some(search) = query.search.as_ref().filter(|search| !search.is_empty()) {
-        // ponytail: `%` and `_` in the search are not escaped, as in Python.
-        let pattern = format!("%{search}%");
-        sql.push(" AND (c.name ILIKE ").push_bind(pattern.clone());
-        sql.push(" OR c.alias ILIKE ").push_bind(pattern).push(")");
+    if let Some(search) = &query.search {
+        push_name_search(sql, search);
     }
     for (column, value) in [
         ("c.is_7_stars_available", query.is_7_stars_available),
