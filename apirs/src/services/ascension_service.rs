@@ -36,7 +36,7 @@ pub async fn accept(pool: &PgPool, request_id: Uuid) -> ApiResult<()> {
     let champion_id = get_requested_champion_id(pool, request_id).await?;
     let mut transaction = pool.begin().await?;
     champion_repository::set_ascendable(&mut *transaction, champion_id).await?;
-    champion_service::remove_resolved_ascension_requests(&mut *transaction).await?;
+    champion_repository::remove_resolved_ascension_requests(&mut *transaction).await?;
     transaction.commit().await?;
     Ok(())
 }

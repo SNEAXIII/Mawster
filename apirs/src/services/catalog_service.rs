@@ -10,6 +10,7 @@ use validator::Validate;
 
 use crate::dto::champion_dto::ChampionResponse;
 use crate::enums::game::SeasonStatus;
+use crate::repositories::season_repository;
 use crate::repositories::{catalog_repository, champion_repository};
 use crate::services::season_service;
 use crate::shared::error::ApiResult;
@@ -68,7 +69,7 @@ pub async fn public_catalog(pool: &PgPool, season_number: Option<i32>) -> ApiRes
 }
 
 pub async fn regular_seasons(pool: &PgPool) -> sqlx::Result<Vec<CatalogSeasonResponse>> {
-    Ok(season_service::regular_seasons(pool)
+    Ok(season_repository::regular(pool)
         .await?
         .into_iter()
         .map(|s| CatalogSeasonResponse { number: s.number, status: s.status })

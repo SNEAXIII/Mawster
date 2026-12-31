@@ -1,11 +1,11 @@
 //! Wars: the core, the defense map, the fight records frozen at the end (`WarService` part 1).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasher;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgPool;
 use uuid::Uuid;
 use validator::Validate;
 
@@ -13,9 +13,10 @@ use crate::dto::champion_dto::ChampionResponse;
 use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat, WarBoost, WarStatus, rarity};
 use crate::models::champion_model::Champion;
 use crate::models::war_model::Fighter;
+use crate::repositories::champion_repository;
 use crate::repositories::{alliance_repository, season_repository, war_repository};
 use crate::services::access_service::{self, Rank};
-use crate::services::{champion_service, roster_service};
+use crate::services::roster_service;
 use crate::services::season_service::{self, Season, for_format};
 use crate::shared::error::{ApiResult, conflict, not_found, unprocessable};
 
@@ -153,14 +154,15 @@ pub struct WarResponse {
 pub async fn war_response(pool: &PgPool, war: &War) -> ApiResult<WarResponse> {
     let latest = display_season(pool).await?;
     let format = war_format(pool, Some(war)).await?;
-    war_dto(pool, war, latest.as_ref(), format).await
+    let created_by = war_repository::pseudo(pool, war.created_by_id).await?;
+    let bans = war_repository::banned_champions(pool, &[war.id]).await?;
+    let bans = bans.into_iter().map(|(_, champion)| champion).collect();
+    Ok(war_dto(war, created_by, bans, latest.as_ref(), format))
 }
 
-async fn war_dto(pool: &PgPool, war: &War, latest: Option<&Season>, format: SeasonFormat) -> ApiResult<WarResponse> {
+fn war_dto(war: &War, created_by: String, bans: Vec<Champion>, latest: Option<&Season>, format: SeasonFormat) -> WarResponse {
     let params = for_format(format);
-    let created_by = war_repository::pseudo(pool, war.created_by_id).await?;
-    let bans = war_repository::banned_champions(pool, war.id).await?;
-    Ok(WarResponse {
+    WarResponse {
         id: war.id,
         alliance_id: war.alliance_id,
         opponent_name: war.opponent_name.clone(),
@@ -179,7 +181,7 @@ async fn war_dto(pool: &PgPool, war: &War, latest: Option<&Season>, format: Seas
         node_count: params.node_count,
         max_attackers_per_member: params.max_attackers_per_member,
         max_ko_count: params.max_ko_count,
-    })
+    }
 }
 
 async fn assert_bans_valid(pool: &PgPool, bans: &[Uuid]) -> ApiResult<()> {
@@ -187,14 +189,14 @@ async fn assert_bans_valid(pool: &PgPool, bans: &[Uuid]) -> ApiResult<()> {
         // ponytail: the message says 6 while the cap is 7, as in Python.
         return Err(unprocessable("Banned champion list cannot exceed 6 champions"));
     }
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     if !bans.iter().all(|id| seen.insert(*id)) {
         return Err(unprocessable("Banned champion list contains duplicates"));
     }
-    for id in bans {
-        if champion_service::find(pool, *id).await?.is_none() {
-            return Err(not_found(format!("Champion {id} not found")));
-        }
+    let champions = war_repository::champions(pool, bans).await?;
+    let known: HashSet<Uuid> = champions.into_iter().map(|champion| champion.id).collect();
+    if let Some(id) = bans.iter().find(|id| !known.contains(id)) {
+        return Err(not_found(format!("Champion {id} not found")));
     }
     Ok(())
 }
@@ -228,17 +230,32 @@ pub async fn update(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, opponent_nam
 }
 
 pub async fn list(pool: &PgPool, alliance_id: Uuid) -> ApiResult<Vec<WarResponse>> {
-    let ids = war_repository::ids_of_alliance(pool, alliance_id).await?;
+    let wars = war_repository::wars_of_alliance(pool, alliance_id).await?;
     let latest = display_season(pool).await?;
     let current = season_service::current_format(pool).await?;
-    let mut out = Vec::with_capacity(ids.len());
-    for id in ids {
-        let war = load(pool, id).await?;
+    let seasons = season_repository::all(pool).await?;
+
+    let creators: Vec<Uuid> = wars.iter().map(|war| war.created_by_id).collect();
+    let mut pseudos = HashMap::new();
+    for account in alliance_repository::pseudos(pool, &creators).await? {
+        pseudos.insert(account.id, account.game_pseudo);
+    }
+    let ids: Vec<Uuid> = wars.iter().map(|war| war.id).collect();
+    let mut bans: HashMap<Uuid, Vec<Champion>> = HashMap::new();
+    for (war_id, champion) in war_repository::banned_champions(pool, &ids).await? {
+        bans.entry(war_id).or_default().push(champion);
+    }
+
+    let mut out = Vec::with_capacity(wars.len());
+    for mut war in wars {
+        war.season = seasons.iter().find(|season| Some(season.id) == war.season_id).cloned();
         let format = match (&war.status, &war.season) {
             (WarStatus::Ended, Some(season)) => season.format,
             _ => current,
         };
-        out.push(war_dto(pool, &war, latest.as_ref(), format).await?);
+        let created_by = pseudos.get(&war.created_by_id).cloned().unwrap_or_default();
+        let bans = bans.remove(&war.id).unwrap_or_default();
+        out.push(war_dto(&war, created_by, bans, latest.as_ref(), format));
     }
     Ok(out)
 }
@@ -276,31 +293,26 @@ pub async fn end(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, body: &WarEndRe
     }
     war_repository::close(&mut *transaction, war_id, body.win, body.opponent_deaths, tier).await?;
     transaction.commit().await?;
-    snapshot(pool, &load(pool, war_id).await?).await?;
+    if war.snapshotted_at.is_none() {
+        snapshot(pool, war_id).await?;
+    }
     war_response(pool, &load(pool, war_id).await?).await
 }
 
 // ─── Fight records ─────────────────────────────────────────────
 
 /// Freeze one record per fought placement once the war ends.
-pub async fn snapshot(pool: &PgPool, war: &War) -> ApiResult<()> {
-    if war.snapshotted_at.is_some() {
-        return Ok(());
-    }
-    let ids = war_repository::fought_placements(pool, war.id).await?;
+pub async fn snapshot(pool: &PgPool, war_id: Uuid) -> ApiResult<()> {
+    let ids = war_repository::fought_placements(pool, war_id).await?;
     let mut transaction = pool.begin().await?;
     for id in ids {
         war_repository::create_record(&mut transaction, id).await?;
     }
-    war_repository::mark_snapshotted(&mut *transaction, war.id).await?;
+    war_repository::mark_snapshotted(&mut *transaction, war_id).await?;
     transaction.commit().await?;
     Ok(())
 }
 
-
-pub async fn drop_node_record(transaction: &mut PgConnection, placement_id: Uuid) -> sqlx::Result<()> {
-    war_repository::drop_node_record(transaction, placement_id).await
-}
 
 /// Keep a snapshotted war's record of a node in step with its placement.
 pub async fn sync_node(pool: &PgPool, placement_id: Uuid, refreeze: bool) -> ApiResult<()> {
@@ -312,7 +324,7 @@ pub async fn sync_node(pool: &PgPool, placement_id: Uuid, refreeze: bool) -> Api
     }
     let mut transaction = pool.begin().await?;
     if attacker.is_none() || status == FightStatus::NotDone {
-        drop_node_record(&mut transaction, placement_id).await?;
+        war_repository::drop_node_record(&mut transaction, placement_id).await?;
     } else {
         let exists = war_repository::has_record(&mut *transaction, placement_id).await?;
         if !exists {
@@ -416,12 +428,11 @@ pub struct WarPlacementResponse {
 }
 
 /// `WarPlacementResponse`, saga roles and the attacker lock filled in.
-pub async fn placement_dtos<S: BuildHasher + Sync>(pool: &PgPool, placements: &[Placement], notes: &HashMap<i32, NoteInfo, S>) -> ApiResult<Vec<WarPlacementResponse>> {
+pub async fn placement_dtos<S: BuildHasher + Sync>(pool: &PgPool, war: &War, placements: &[Placement], notes: &HashMap<i32, NoteInfo, S>) -> ApiResult<Vec<WarPlacementResponse>> {
     if placements.is_empty() {
         return Ok(Vec::new());
     }
     let saga = roster_service::current_saga(pool).await?;
-    let war = load(pool, placements[0].war_id).await?;
     let champion_ids: Vec<Uuid> = placements.iter().map(|p| p.champion_id).collect();
     let champions: HashMap<Uuid, Champion> = war_repository::champions(pool, &champion_ids)
     .await?
@@ -488,7 +499,7 @@ pub async fn placement_dtos<S: BuildHasher + Sync>(pool: &PgPool, placements: &[
             attacker_attack_preference: attacker.map(|a| a.attack_preference),
             attacker_is_saga_attacker: attacker_saga.map(|s| s.0),
             attacker_is_saga_defender: attacker_saga.map(|s| s.1),
-            is_attacker_locked: locked(&war, placement, attacker),
+            is_attacker_locked: locked(war, placement, attacker),
             is_assisted: placement.assist_champion_user_id.is_some(),
             assistor_champion_user_id: placement.assist_champion_user_id,
             assist_ko_count: placement.assist_ko_count,
@@ -499,7 +510,8 @@ pub async fn placement_dtos<S: BuildHasher + Sync>(pool: &PgPool, placements: &[
 
 pub async fn placement_response(pool: &PgPool, placement_id: Uuid) -> ApiResult<WarPlacementResponse> {
     let placement = war_repository::placement(pool, placement_id).await?;
-    Ok(placement_dtos(pool, &[placement], &HashMap::new()).await?.remove(0))
+    let war = load(pool, placement.war_id).await?;
+    Ok(placement_dtos(pool, &war, &[placement], &HashMap::new()).await?.remove(0))
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -528,7 +540,8 @@ pub struct WarDefenseSummaryResponse {
     pub is_ready: bool,
 }
 
-pub async fn war_defense(pool: &PgPool, war_id: Uuid, battlegroup: i32) -> ApiResult<WarDefenseSummaryResponse> {
+pub async fn war_defense(pool: &PgPool, war: &War, battlegroup: i32) -> ApiResult<WarDefenseSummaryResponse> {
+    let war_id = war.id;
     // ponytail: no ORDER BY in Python either; heap order.
     let placements = war_repository::placements_of_bg(pool, war_id, battlegroup).await?;
     let notes = war_repository::bg_notes(pool, war_id, battlegroup).await?;
@@ -541,17 +554,16 @@ pub async fn war_defense(pool: &PgPool, war_id: Uuid, battlegroup: i32) -> ApiRe
     Ok(WarDefenseSummaryResponse {
         war_id,
         battlegroup,
-        placements: placement_dtos(pool, &placements, &by_node).await?,
-        progress: Some(progress(pool, war_id).await?),
+        placements: placement_dtos(pool, war, &placements, &by_node).await?,
+        progress: Some(progress(pool, war).await?),
         is_ready: ready,
     })
 }
 
 /// A node counts as handled once validated or flagged as not fought.
-pub async fn progress(pool: &PgPool, war_id: Uuid) -> ApiResult<WarProgressResponse> {
-    let war = load(pool, war_id).await?;
-    let node_count = for_format(war_format(pool, Some(&war)).await?).node_count;
-    let rows = war_repository::progress(pool, war_id).await?;
+pub async fn progress(pool: &PgPool, war: &War) -> ApiResult<WarProgressResponse> {
+    let node_count = for_format(war_format(pool, Some(war)).await?).node_count;
+    let rows = war_repository::progress(pool, war.id).await?;
     let totals: HashMap<i32, (i64, i64)> = rows.into_iter().map(|r| (r.battlegroup, (r.fought, r.kos))).collect();
     let battlegroups: Vec<WarBgProgressResponse> = (1..=3)
         .map(|bg| {
@@ -574,19 +586,8 @@ pub async fn set_ready(pool: &PgPool, war: &War, battlegroup: i32, ready: bool) 
     Ok(ready)
 }
 
-/// Prefights aimed at the node and, when the attacker holds no other node, its synergy rows.
-pub async fn cleanup_attacker_associations(
-    transaction: &mut PgConnection,
-    war_id: Uuid,
-    battlegroup: i32,
-    node: Option<i32>,
-    attacker: Option<Uuid>,
-) -> sqlx::Result<()> {
-    war_repository::cleanup_attacker_associations(transaction, war_id, battlegroup, node, attacker).await
-}
-
 pub async fn place_defender(pool: &PgPool, war_id: Uuid, battlegroup: i32, body: &WarPlacementCreateRequest, placed_by: Uuid) -> ApiResult<WarPlacementResponse> {
-    if champion_service::find(pool, body.champion_id).await?.is_none() {
+    if champion_repository::find(pool, body.champion_id).await?.is_none() {
         return Err(not_found("Champion not found"));
     }
     let old = war_repository::find_placement(pool, war_id, battlegroup, body.node_number).await?;
@@ -602,13 +603,13 @@ pub async fn place_defender(pool: &PgPool, war_id: Uuid, battlegroup: i32, body:
             return placement_response(pool, old.id).await;
         }
         old_attacker = old.attacker_champion_user_id;
-        drop_node_record(&mut transaction, old.id).await?;
+        war_repository::drop_node_record(&mut transaction, old.id).await?;
         war_repository::delete_placement(&mut *transaction, old.id).await?;
     }
     let id = Uuid::now_v7();
     war_repository::insert_defender(&mut *transaction, id, (war_id, battlegroup), body, placed_by).await?;
     if old.is_some() {
-        cleanup_attacker_associations(&mut transaction, war_id, battlegroup, Some(body.node_number), old_attacker).await?;
+        war_repository::cleanup_attacker_associations(&mut transaction, war_id, battlegroup, Some(body.node_number), old_attacker).await?;
     }
     transaction.commit().await?;
     placement_response(pool, id).await
@@ -618,9 +619,9 @@ pub async fn remove_defender(pool: &PgPool, war_id: Uuid, battlegroup: i32, node
     let placement = get_placement(pool, war_id, battlegroup, node).await?;
     assert_attacker_unlocked(pool, &placement).await?;
     let mut transaction = pool.begin().await?;
-    drop_node_record(&mut transaction, placement.id).await?;
+    war_repository::drop_node_record(&mut transaction, placement.id).await?;
     war_repository::delete_placement(&mut *transaction, placement.id).await?;
-    cleanup_attacker_associations(&mut transaction, war_id, battlegroup, Some(node), placement.attacker_champion_user_id).await?;
+    war_repository::cleanup_attacker_associations(&mut transaction, war_id, battlegroup, Some(node), placement.attacker_champion_user_id).await?;
     transaction.commit().await?;
     Ok(())
 }
@@ -644,7 +645,7 @@ pub async fn clear_unfinished_attackers(pool: &PgPool, war: &War, battlegroup: i
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
     war_repository::detach_attacks(&mut *transaction, &ids).await?;
     for row in &rows {
-        cleanup_attacker_associations(&mut transaction, war.id, battlegroup, None, Some(row.attacker_champion_user_id)).await?;
+        war_repository::cleanup_attacker_associations(&mut transaction, war.id, battlegroup, None, Some(row.attacker_champion_user_id)).await?;
     }
     let nodes: Vec<i32> = rows.iter().map(|r| r.node_number).collect();
     war_repository::delete_prefights_on(&mut *transaction, war.id, battlegroup, &nodes).await?;

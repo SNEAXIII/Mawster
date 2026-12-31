@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::dto::alliance_dto::{AllianceInvitationResponse, AllianceRosterEntryResponse, AllianceVisitorResponse};
 use crate::enums::game::{InvitationStatus, InvitationType};
+use crate::repositories::game_account_repository;
 use crate::repositories::alliance_repository;
 use crate::repositories::alliance_social_repository::{self, PendingInvitation};
 use crate::services::alliance_service::{assert_not_in_alliance, assert_room_for_member};
@@ -15,10 +16,6 @@ use crate::shared::error::{ApiResult, bad_request, conflict, forbidden, not_foun
 
 pub const MAX_VISITORS_PER_ALLIANCE: i64 = 10;
 
-
-async fn invitation(pool: &PgPool, id: Uuid) -> sqlx::Result<AllianceInvitationResponse> {
-    alliance_social_repository::invitation(pool, id).await
-}
 
 pub async fn for_user(pool: &PgPool, user_id: Uuid) -> ApiResult<Vec<AllianceInvitationResponse>> {
     Ok(alliance_social_repository::pending_for_user(pool, user_id).await?)
@@ -58,7 +55,7 @@ pub async fn create(
     let account = game_account_service::find(pool, game_account_id, false)
         .await?
         .ok_or_else(|| not_found("Game account not found"))?;
-    let inviter = game_account_service::live_accounts(pool, inviter_user_id)
+    let inviter = game_account_repository::live_of_user(pool, inviter_user_id)
         .await?
         .into_iter()
         .find(|a| a.alliance_id == Some(alliance_id));
@@ -77,7 +74,7 @@ pub async fn create(
     let id = Uuid::now_v7();
     alliance_social_repository::insert_invitation(&mut *transaction, id, alliance_id, game_account_id, inviter.id, kind).await?;
     transaction.commit().await?;
-    Ok(invitation(pool, id).await?)
+    Ok(alliance_social_repository::invitation(pool, id).await?)
 }
 
 async fn pending(pool: &PgPool, id: Uuid) -> ApiResult<PendingInvitation> {
@@ -92,7 +89,7 @@ async fn pending(pool: &PgPool, id: Uuid) -> ApiResult<PendingInvitation> {
 
 async fn pending_for_user(pool: &PgPool, id: Uuid, user_id: Uuid) -> ApiResult<PendingInvitation> {
     let invitation = pending(pool, id).await?;
-    let mine = game_account_service::live_accounts(pool, user_id).await?;
+    let mine = game_account_repository::live_of_user(pool, user_id).await?;
     if !mine.iter().any(|a| a.id == invitation.game_account_id) {
         return Err(forbidden("This invitation is not for your game account"));
     }
@@ -112,7 +109,7 @@ pub async fn accept(pool: &PgPool, id: Uuid, user_id: Uuid) -> ApiResult<Allianc
         alliance_social_repository::insert_visitor(&mut *transaction, invitation.alliance_id, invitation.game_account_id).await?;
         respond(&mut transaction, id, InvitationStatus::Accepted).await?;
         transaction.commit().await?;
-        return Ok(self::invitation(pool, id).await?);
+        return Ok(alliance_social_repository::invitation(pool, id).await?);
     }
     let account = game_account_service::find(pool, invitation.game_account_id, true)
         .await?
@@ -122,11 +119,11 @@ pub async fn accept(pool: &PgPool, id: Uuid, user_id: Uuid) -> ApiResult<Allianc
     assert_room_for_member(&mut transaction, invitation.alliance_id).await?;
     // ponytail: Python commits the visitor removal on its own, before the rest of the acceptance.
     alliance_social_repository::delete_visits(&mut *transaction, invitation.alliance_id, invitation.game_account_id).await?;
-    alliance_social_repository::join_alliance(&mut *transaction, invitation.game_account_id, invitation.alliance_id).await?;
+    alliance_repository::set_member_alliance(&mut *transaction, invitation.game_account_id, invitation.alliance_id).await?;
     alliance_social_repository::decline_other_member_invitations(&mut *transaction, invitation.game_account_id, id).await?;
     respond(&mut transaction, id, InvitationStatus::Accepted).await?;
     transaction.commit().await?;
-    Ok(self::invitation(pool, id).await?)
+    Ok(alliance_social_repository::invitation(pool, id).await?)
 }
 
 pub async fn decline(pool: &PgPool, id: Uuid, user_id: Uuid) -> ApiResult<AllianceInvitationResponse> {
@@ -134,7 +131,7 @@ pub async fn decline(pool: &PgPool, id: Uuid, user_id: Uuid) -> ApiResult<Allian
     let mut transaction = pool.begin().await?;
     respond(&mut transaction, id, InvitationStatus::Declined).await?;
     transaction.commit().await?;
-    Ok(invitation(pool, id).await?)
+    Ok(alliance_social_repository::invitation(pool, id).await?)
 }
 
 pub async fn cancel(pool: &PgPool, id: Uuid, alliance_id: Uuid) -> ApiResult<()> {

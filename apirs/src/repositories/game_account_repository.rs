@@ -23,6 +23,7 @@ pub async fn find(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Optio
         .await
 }
 
+/// Live accounts of a user (no particular order).
 pub async fn live_of_user(executor: impl PgExecutor<'_>, user_id: Uuid) -> sqlx::Result<Vec<GameAccount>> {
     sqlx::query_as!(
         GameAccount,

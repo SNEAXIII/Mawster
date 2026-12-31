@@ -110,10 +110,6 @@ pub async fn all(pool: &PgPool) -> sqlx::Result<Vec<Season>> {
     season_repository::all(pool).await
 }
 
-pub async fn regular_seasons(pool: &PgPool) -> sqlx::Result<Vec<Season>> {
-    season_repository::regular(pool).await
-}
-
 pub async fn by_number(pool: &PgPool, number: i32) -> ApiResult<Season> {
     season_repository::by_number(pool, number).await?.ok_or_else(|| not_found(SEASON_NOT_FOUND))
 }

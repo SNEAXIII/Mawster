@@ -27,6 +27,16 @@ pub async fn find_job(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<O
         .await
 }
 
+pub async fn jobs(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<Job>> {
+    sqlx::query_as!(
+        Job,
+        r#"SELECT id, import_id, status, object_key, filename, error FROM vision_job WHERE id = ANY($1)"#,
+        ids
+    )
+        .fetch_all(executor)
+        .await
+}
+
 /// `VisionProgressService.sync`: `screens_done` and the status recounted from the jobs.
 pub async fn sync_progress(conn: &mut PgConnection, import_id: Uuid) -> sqlx::Result<Import> {
     sqlx::query_as!(
@@ -220,13 +230,13 @@ pub async fn insert_correction(
     Ok(())
 }
 
-pub async fn find_prediction(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Option<PredictionRow>> {
+pub async fn predictions(executor: impl PgExecutor<'_>, ids: &[Uuid]) -> sqlx::Result<Vec<PredictionRow>> {
     sqlx::query_as!(
         PredictionRow,
-        r#"SELECT p.id, p.job_id, p.champion_name, p.champion_class, p.stars, p.rank, p.signature, p.ascension, p.confidence, p.preview_left, p.preview_right, p.preview_top, p.preview_bottom FROM vision_prediction p WHERE p.id = $1"#,
-        id
+        r#"SELECT p.id, p.job_id, p.champion_name, p.champion_class, p.stars, p.rank, p.signature, p.ascension, p.confidence, p.preview_left, p.preview_right, p.preview_top, p.preview_bottom FROM vision_prediction p WHERE p.id = ANY($1)"#,
+        ids
     )
-        .fetch_optional(executor)
+        .fetch_all(executor)
         .await
 }
 

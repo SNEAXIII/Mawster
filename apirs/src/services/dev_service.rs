@@ -392,23 +392,15 @@ async fn create_batch_war(pool: &PgPool, spec: &SetupWarSpec, alliance_id: Uuid,
     Ok(id)
 }
 
-async fn first_champions(pool: &PgPool, limit: i64) -> sqlx::Result<Vec<Uuid>> {
-    dev_repository::first_champions(pool, limit).await
-}
-
-async fn insert_attacker(transaction: &mut sqlx::PgConnection, game_account_id: Uuid, champion_id: Uuid) -> sqlx::Result<Uuid> {
-    dev_repository::insert_attacker(transaction, game_account_id, champion_id).await
-}
-
 
 /// `_insert_fight_records`: N fought placements alternating two champions, and their records.
 async fn insert_fight_records(pool: &PgPool, war_id: Uuid, game_account_id: Uuid, count: i64) -> ApiResult<()> {
-    let champions = first_champions(pool, 2).await?;
+    let champions = dev_repository::first_champions(pool, 2).await?;
     let [first, second] = champions[..] else {
         return Err(not_found("Need at least 2 champions"));
     };
     let mut transaction = pool.begin().await?;
-    let attackers = [insert_attacker(&mut transaction, game_account_id, first).await?, insert_attacker(&mut transaction, game_account_id, second).await?];
+    let attackers = [dev_repository::insert_attacker(&mut transaction, game_account_id, first).await?, dev_repository::insert_attacker(&mut transaction, game_account_id, second).await?];
     for index in 0..count.min(MAX_FIGHTS_PER_WAR) {
         let (attacker, defender) = if index % 2 == 0 { (attackers[0], second) } else { (attackers[1], first) };
         let placement = Uuid::now_v7();
@@ -426,12 +418,12 @@ pub struct BulkFillResponse {
 }
 
 pub async fn bulk_fill_war_attackers(pool: &PgPool, body: &BulkFillWarAttackersRequest) -> ApiResult<BulkFillResponse> {
-    let champion = first_champions(pool, 1).await?.into_iter().next().ok_or_else(|| not_found("No champion found"))?;
+    let champion = dev_repository::first_champions(pool, 1).await?.into_iter().next().ok_or_else(|| not_found("No champion found"))?;
     let rows = body.count.min(MAX_BULK_ROWS);
     let mut transaction = pool.begin().await?;
     for node in 1..=rows {
         let node = i32::try_from(node).unwrap_or(i32::MAX);
-        let attacker = insert_attacker(&mut transaction, body.game_account_id, champion).await?;
+        let attacker = dev_repository::insert_attacker(&mut transaction, body.game_account_id, champion).await?;
         let updated = dev_repository::set_node_attacker(&mut *transaction, body.war_id, body.battlegroup, node, attacker).await?;
         if !updated {
             dev_repository::insert_attacked_placement(&mut *transaction, body.war_id, body.battlegroup, node, champion, attacker).await?;
@@ -460,11 +452,6 @@ pub use crate::dto::dev_dto::DevUserResponse;
 /// `GET /dev/users`, heap order like Python's bare `select(User)`.
 pub async fn list_users(pool: &PgPool) -> sqlx::Result<Vec<DevUserResponse>> {
     dev_repository::users(pool).await
-}
-
-/// Owner of the first account with this pseudo, deleted ones included (Python's bare `select`).
-pub async fn owner_of_pseudo(pool: &PgPool, pseudo: &str) -> sqlx::Result<Option<Uuid>> {
-    dev_repository::owner_of_pseudo(pool, pseudo).await
 }
 
 // ─── Sign-in shortcuts ────────────────────────────────────────
@@ -496,7 +483,7 @@ pub async fn session_user(pool: &PgPool, jwt: &JwtCodec, token: &str) -> ApiResu
 
 /// `/dev/token`: the owner of a game pseudo, else the user with that login.
 pub async fn user_for_username(pool: &PgPool, username: &str) -> ApiResult<User> {
-    match owner_of_pseudo(pool, username).await? {
+    match dev_repository::owner_of_pseudo(pool, username).await? {
         Some(owner) => Ok(user_service::load_active(pool, owner).await?),
         // ponytail: a user found by login skips the validity check a pseudo goes through, as in Python.
         None => user_repository::find_by_login(pool, username)
@@ -506,7 +493,7 @@ pub async fn user_for_username(pool: &PgPool, username: &str) -> ApiResult<User>
 }
 
 pub async fn user_for_pseudo(pool: &PgPool, pseudo: &str) -> ApiResult<User> {
-    let owner = owner_of_pseudo(pool, pseudo).await?.ok_or_else(|| not_found("Game account not found"))?;
+    let owner = dev_repository::owner_of_pseudo(pool, pseudo).await?.ok_or_else(|| not_found("Game account not found"))?;
     Ok(user_service::load_active(pool, owner).await?)
 }
 

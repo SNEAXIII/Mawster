@@ -131,10 +131,6 @@ pub async fn active_plan(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, for
     }
 }
 
-async fn active_plan_ids(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, format: SeasonFormat) -> sqlx::Result<HashSet<Uuid>> {
-    defense_repository::active_plan_ids(pool, alliance_id, battlegroup, format).await
-}
-
 /// The alliance members in a battlegroup, heap order.
 pub async fn bg_members(pool: &PgPool, alliance_id: Uuid, battlegroup: i32) -> sqlx::Result<Vec<AccountPseudo>> {
     defense_repository::bg_members(pool, alliance_id, battlegroup).await
@@ -276,7 +272,7 @@ fn plan_summary(plan: &Plan, members: &HashSet<Uuid>, is_active: bool) -> Defens
 
 pub async fn plan_response(pool: &PgPool, plan: &Plan) -> ApiResult<DefensePlanResponse> {
     let members: HashSet<Uuid> = bg_members(pool, plan.alliance_id, plan.battlegroup).await?.into_iter().map(|m| m.id).collect();
-    let active = active_plan_ids(pool, plan.alliance_id, plan.battlegroup, plan.format).await?;
+    let active = defense_repository::active_plan_ids(pool, plan.alliance_id, plan.battlegroup, plan.format).await?;
     let saga = roster_service::current_saga(pool).await?;
     let mut nodes: Vec<&PlanNode> = plan.nodes.iter().collect();
     nodes.sort_by_key(|n| n.node_number);
@@ -322,7 +318,7 @@ pub struct ActivePlanResponse {
 pub async fn plan_list_response(pool: &PgPool, alliance_id: Uuid, battlegroup: i32, format: SeasonFormat) -> ApiResult<DefensePlanListResponse> {
     let plans = list_plans(pool, alliance_id, battlegroup, format).await?;
     let members: HashSet<Uuid> = bg_members(pool, alliance_id, battlegroup).await?.into_iter().map(|m| m.id).collect();
-    let active = active_plan_ids(pool, alliance_id, battlegroup, format).await?;
+    let active = defense_repository::active_plan_ids(pool, alliance_id, battlegroup, format).await?;
     Ok(DefensePlanListResponse {
         plans: plans.iter().map(|p| plan_summary(p, &members, active.contains(&p.id))).collect(),
         quota: Quota { used: plans.len(), limit: MAX_PLANS_PER_BATTLEGROUP_FORMAT },

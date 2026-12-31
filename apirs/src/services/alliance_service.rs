@@ -12,6 +12,7 @@ use crate::dto::alliance_dto::{
 };
 use crate::dto::game_account_dto::GameAccountResponse;
 use crate::models::game_account_model::GameAccount;
+use crate::repositories::game_account_repository;
 use crate::repositories::alliance_repository;
 use crate::services::access_service::{self, ALLIANCE_NOT_FOUND, OWNER_OR_OFFICER_REQUIRED};
 use crate::services::game_account_service;
@@ -150,7 +151,7 @@ pub async fn accessible(pool: &PgPool, user_id: Uuid) -> ApiResult<Vec<AllianceR
 }
 
 pub async fn my_roles(pool: &PgPool, user_id: Uuid) -> ApiResult<AllianceMyRolesResponse> {
-    let accounts = game_account_service::live_accounts(pool, user_id).await?;
+    let accounts = game_account_repository::live_of_user(pool, user_id).await?;
     let account_ids: HashSet<Uuid> = accounts.iter().map(|a| a.id).collect();
     let my_account_ids = accounts.iter().map(|a| a.id.to_string()).collect();
     let alliance_ids: Vec<Uuid> = accounts.iter().filter_map(|a| a.alliance_id).collect();
@@ -229,7 +230,7 @@ pub async fn assert_room_for_member(transaction: &mut PgConnection, alliance_id:
 
 /// Leaving is always allowed; the owner removes anyone; an officer removes plain members.
 pub async fn guard_can_remove_member(pool: &PgPool, alliance: &Alliance, user_id: Uuid, target: Uuid) -> ApiResult<()> {
-    let mine: HashSet<Uuid> = game_account_service::live_accounts(pool, user_id).await?.iter().map(|a| a.id).collect();
+    let mine: HashSet<Uuid> = game_account_repository::live_of_user(pool, user_id).await?.iter().map(|a| a.id).collect();
     if mine.contains(&target) || mine.contains(&alliance.owner_id) {
         return Ok(());
     }
@@ -241,11 +242,6 @@ pub async fn guard_can_remove_member(pool: &PgPool, alliance: &Alliance, user_id
         return Err(forbidden("An officer cannot remove another officer"));
     }
     Ok(())
-}
-
-/// Champions stay on the defense plans; only the player leaves them.
-pub async fn release_member(transaction: &mut PgConnection, alliance_id: Uuid, game_account_id: Uuid) -> sqlx::Result<()> {
-    alliance_repository::release_member(transaction, alliance_id, game_account_id).await
 }
 
 pub async fn member_of(pool: &PgPool, game_account_id: Uuid, alliance_id: Uuid) -> ApiResult<GameAccount> {
@@ -263,7 +259,7 @@ pub async fn remove_member(pool: &PgPool, alliance_id: Uuid, game_account_id: Uu
     member_of(pool, game_account_id, alliance_id).await?;
     let mut transaction = pool.begin().await?;
     alliance_repository::drop_ranks(&mut transaction, alliance_id, game_account_id).await?;
-    release_member(&mut transaction, alliance_id, game_account_id).await?;
+    alliance_repository::release_member(&mut transaction, alliance_id, game_account_id).await?;
     // The rank-ups the alliance was waiting on: nobody could even cancel them any more.
     alliance_repository::drop_pending_upgrades(&mut *transaction, game_account_id).await?;
     alliance_repository::leave(&mut *transaction, game_account_id).await?;
@@ -348,7 +344,7 @@ pub async fn set_member_group(pool: &PgPool, alliance_id: Uuid, game_account_id:
     }
     let mut transaction = pool.begin().await?;
     if group != account.alliance_group {
-        release_member(&mut transaction, alliance_id, game_account_id).await?;
+        alliance_repository::release_member(&mut transaction, alliance_id, game_account_id).await?;
     }
     alliance_repository::set_group(&mut *transaction, game_account_id, group).await?;
     transaction.commit().await?;

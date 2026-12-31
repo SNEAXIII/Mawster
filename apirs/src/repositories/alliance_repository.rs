@@ -269,12 +269,7 @@ pub async fn drop_ranks(transaction: &mut PgConnection, alliance_id: Uuid, game_
         alliance_id,
         game_account_id
     ).execute(&mut *transaction).await?;
-    sqlx::query!(
-        "DELETE FROM alliance_strategist WHERE alliance_id = $1 AND game_account_id = $2",
-        alliance_id,
-        game_account_id
-    ).execute(&mut *transaction).await?;
-    Ok(())
+    delete_strategist(transaction, alliance_id, game_account_id).await
 }
 
 /// The account's pending rank-up requests.

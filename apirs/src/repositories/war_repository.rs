@@ -5,7 +5,7 @@ use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
 use crate::dto::war_dto::WarPlacementCreateRequest;
-use crate::enums::game::FightStatus;
+use crate::enums::game::{FightStatus, WarStatus};
 use crate::models::champion_model::Champion;
 use crate::models::season_model::Season;
 use crate::models::war_model::{Fighter, Placement, War};
@@ -36,30 +36,64 @@ pub async fn bg_ready(executor: impl PgExecutor<'_>, war_id: Uuid, battlegroup: 
 }
 
 /// Without its bans and season.
+/// The columns of a war; its bans and season come from other tables.
+struct WarRow {
+    id: Uuid,
+    alliance_id: Uuid,
+    season_id: Option<Uuid>,
+    opponent_name: String,
+    status: WarStatus,
+    created_by_id: Uuid,
+    win: Option<bool>,
+    opponent_deaths: Option<i32>,
+    elo_change: Option<i32>,
+    tier: Option<i32>,
+    snapshotted_at: Option<DateTime<Utc>>,
+    created_at: DateTime<Utc>,
+}
+
+impl From<WarRow> for War {
+    fn from(row: WarRow) -> Self {
+        Self {
+            id: row.id,
+            alliance_id: row.alliance_id,
+            season_id: row.season_id,
+            opponent_name: row.opponent_name,
+            status: row.status,
+            created_by_id: row.created_by_id,
+            win: row.win,
+            opponent_deaths: row.opponent_deaths,
+            elo_change: row.elo_change,
+            tier: row.tier,
+            snapshotted_at: row.snapshotted_at,
+            created_at: row.created_at,
+            bans: Vec::new(),
+            season: None,
+        }
+    }
+}
+
 pub async fn find(executor: impl PgExecutor<'_>, id: Uuid) -> sqlx::Result<Option<War>> {
-    let row = sqlx::query!(
-        "SELECT id, alliance_id, season_id, opponent_name, status, created_by_id, win, opponent_deaths, elo_change, tier, \
-         snapshotted_at, created_at FROM war WHERE id = $1",
+    let row = sqlx::query_as!(
+        WarRow,
+        r#"SELECT id, alliance_id, season_id, opponent_name, status, created_by_id, win, opponent_deaths, elo_change, tier, snapshotted_at, created_at FROM war WHERE id = $1"#,
         id
     )
     .fetch_optional(executor)
     .await?;
-    Ok(row.map(|r| War {
-        id: r.id,
-        alliance_id: r.alliance_id,
-        season_id: r.season_id,
-        opponent_name: r.opponent_name,
-        status: r.status,
-        created_by_id: r.created_by_id,
-        win: r.win,
-        opponent_deaths: r.opponent_deaths,
-        elo_change: r.elo_change,
-        tier: r.tier,
-        snapshotted_at: r.snapshotted_at,
-        created_at: r.created_at,
-        bans: Vec::new(),
-        season: None,
-    }))
+    Ok(row.map(War::from))
+}
+
+/// Newest first, without bans nor season.
+pub async fn wars_of_alliance(executor: impl PgExecutor<'_>, alliance_id: Uuid) -> sqlx::Result<Vec<War>> {
+    let rows = sqlx::query_as!(
+        WarRow,
+        r#"SELECT id, alliance_id, season_id, opponent_name, status, created_by_id, win, opponent_deaths, elo_change, tier, snapshotted_at, created_at FROM war WHERE alliance_id = $1 ORDER BY created_at DESC"#,
+        alliance_id
+    )
+    .fetch_all(executor)
+    .await?;
+    Ok(rows.into_iter().map(War::from).collect())
 }
 
 pub async fn bans(executor: impl PgExecutor<'_>, war_id: Uuid) -> sqlx::Result<Vec<Uuid>> {
@@ -78,14 +112,28 @@ pub async fn pseudo(executor: impl PgExecutor<'_>, game_account_id: Uuid) -> sql
         .await
 }
 
-pub async fn banned_champions(executor: impl PgExecutor<'_>, war_id: Uuid) -> sqlx::Result<Vec<Champion>> {
-    sqlx::query_as!(
-        Champion,
-        r#"SELECT c.id, c.name, c.champion_class, c.image_url, c.is_7_stars_available, c.is_ascendable, c.has_prefight, c.alias FROM war_ban b JOIN champion c ON c.id = b.champion_id WHERE b.war_id = $1 ORDER BY b.ctid"#,
-        war_id
+/// The bans of several wars, in the order they were entered.
+pub async fn banned_champions(executor: impl PgExecutor<'_>, war_ids: &[Uuid]) -> sqlx::Result<Vec<(Uuid, Champion)>> {
+    let rows = sqlx::query!(
+        r#"SELECT b.war_id, c.id, c.name, c.champion_class, c.image_url, c.is_7_stars_available, c.is_ascendable, c.has_prefight, c.alias FROM war_ban b JOIN champion c ON c.id = b.champion_id WHERE b.war_id = ANY($1) ORDER BY b.ctid"#,
+        war_ids
     )
     .fetch_all(executor)
-    .await
+    .await?;
+    let bans = rows.into_iter().map(|row| {
+        let champion = Champion {
+            id: row.id,
+            name: row.name,
+            champion_class: row.champion_class,
+            image_url: row.image_url,
+            is_7_stars_available: row.is_7_stars_available,
+            is_ascendable: row.is_ascendable,
+            has_prefight: row.has_prefight,
+            alias: row.alias,
+        };
+        (row.war_id, champion)
+    });
+    Ok(bans.collect())
 }
 
 pub async fn has_active(executor: impl PgExecutor<'_>, alliance_id: Uuid) -> sqlx::Result<bool> {
@@ -136,12 +184,6 @@ pub async fn delete_bans(executor: impl PgExecutor<'_>, war_id: Uuid) -> sqlx::R
 }
 
 /// Newest first.
-pub async fn ids_of_alliance(executor: impl PgExecutor<'_>, alliance_id: Uuid) -> sqlx::Result<Vec<Uuid>> {
-    sqlx::query_scalar!("SELECT id FROM war WHERE alliance_id = $1 ORDER BY created_at DESC", alliance_id)
-        .fetch_all(executor)
-        .await
-}
-
 pub async fn active_id(executor: impl PgExecutor<'_>, alliance_id: Uuid) -> sqlx::Result<Option<Uuid>> {
     sqlx::query_scalar!("SELECT id FROM war WHERE alliance_id = $1 AND status = 'ACTIVE' LIMIT 1", alliance_id)
         .fetch_optional(executor)

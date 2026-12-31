@@ -1,7 +1,6 @@
 //! `/fight-records`: the frozen war fights and the imported ones, in one listing.
 
 use std::collections::HashMap;
-use std::collections::hash_map::Entry;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -19,11 +18,6 @@ use crate::services::war_service::{self, AUTO_BLOCK_THRESHOLD};
 use crate::shared::error::{ApiResult, forbidden, not_found, unprocessable};
 
 pub use crate::dto::fight_record_dto::{FightRecordsQuery, SeasonSelector, SortField, Source};
-
-/// Alliances the user belongs to (any account) or visits (any account).
-pub async fn accessible_alliance_ids(pool: &PgPool, user_id: Uuid) -> sqlx::Result<Vec<Uuid>> {
-    fight_record_repository::accessible_alliance_ids(pool, user_id).await
-}
 
 /// A synergy or pre-fight champion as it stood in the fight.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -173,7 +167,7 @@ fn snapshot(team_row: &fight_record_repository::TeamRow) -> ChampionUserSnapshot
 
 /// The knowledge base: fights of every alliance, for anyone who belongs to or visits one.
 pub async fn list(pool: &PgPool, user_id: Uuid, query: &FightRecordsQuery) -> ApiResult<PaginatedFightRecordsResponse> {
-    let ids = accessible_alliance_ids(pool, user_id).await?;
+    let ids = fight_record_repository::accessible_alliance_ids(pool, user_id).await?;
     if ids.is_empty() {
         return Err(forbidden("User must belong to or visit an alliance"));
     }
@@ -183,12 +177,10 @@ pub async fn list(pool: &PgPool, user_id: Uuid, query: &FightRecordsQuery) -> Ap
     let rows = fight_record_repository::page(pool, &ids, query).await?;
     let regular: Vec<&fight_record_repository::FightRecordRow> = rows.iter().filter(|r| !r.is_imported).collect();
 
+    let season_ids: Vec<Uuid> = regular.iter().filter_map(|r| r.season_id).collect();
     let mut saga: HashMap<Uuid, HashMap<Uuid, (bool, bool)>> = HashMap::new();
-    for season in regular.iter().filter_map(|r| r.season_id) {
-        if let Entry::Vacant(slot) = saga.entry(season) {
-            let roles = season_service::saga_roles(pool, season).await?;
-            slot.insert(roles.into_iter().map(|r| (r.champion_id, (r.is_saga_attacker, r.is_saga_defender))).collect());
-        }
+    for role in season_repository::saga_roles_of(pool, &season_ids).await? {
+        saga.entry(role.season_id).or_default().insert(role.champion_id, (role.is_saga_attacker, role.is_saga_defender));
     }
     let war_ids: Vec<Uuid> = regular.iter().filter_map(|r| r.war_id).collect();
     let prefights = fight_record_repository::team_prefights(pool, &war_ids).await?;

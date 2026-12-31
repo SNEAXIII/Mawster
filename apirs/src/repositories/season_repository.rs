@@ -85,6 +85,16 @@ pub async fn saga_roles(executor: impl PgExecutor<'_>, season_id: Uuid) -> sqlx:
     .await
 }
 
+pub async fn saga_roles_of(executor: impl PgExecutor<'_>, season_ids: &[Uuid]) -> sqlx::Result<Vec<SagaRoleResponse>> {
+    sqlx::query_as!(
+        SagaRoleResponse,
+        "SELECT season_id, champion_id, is_saga_attacker, is_saga_defender FROM champion_saga_role WHERE season_id = ANY($1)",
+        season_ids
+    )
+    .fetch_all(executor)
+    .await
+}
+
 pub async fn upsert_saga_role(
     executor: impl PgExecutor<'_>,
     season_id: Uuid,

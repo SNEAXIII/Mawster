@@ -54,14 +54,6 @@ pub async fn find_owned(
     Ok(account)
 }
 
-/// Live accounts of a user (no particular order).
-pub async fn live_accounts<'e>(
-    executor: impl PgExecutor<'e>,
-    user_id: Uuid,
-) -> sqlx::Result<Vec<GameAccount>> {
-    game_account_repository::live_of_user(executor, user_id).await
-}
-
 pub async fn create(
     pool: &PgPool,
     user_id: Uuid,
@@ -143,7 +135,7 @@ async fn promote_next_primary(
     transaction: &mut sqlx::PgConnection,
     user_id: Uuid,
 ) -> sqlx::Result<()> {
-    let accounts = live_accounts(&mut *transaction, user_id).await?;
+    let accounts = game_account_repository::live_of_user(&mut *transaction, user_id).await?;
     if let Some(first) = accounts.first()
         && !accounts.iter().any(|account| account.is_primary)
     {

@@ -154,17 +154,6 @@ pub async fn delete_visits(executor: impl PgExecutor<'_>, alliance_id: Uuid, gam
     Ok(())
 }
 
-pub async fn join_alliance(executor: impl PgExecutor<'_>, game_account_id: Uuid, alliance_id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!(
-        "UPDATE game_account SET alliance_id = $2 WHERE id = $1",
-        game_account_id,
-        alliance_id
-    )
-        .execute(executor)
-        .await?;
-    Ok(())
-}
-
 pub async fn decline_other_member_invitations(executor: impl PgExecutor<'_>, game_account_id: Uuid, kept: Uuid) -> sqlx::Result<()> {
     sqlx::query!(
         "UPDATE alliance_invitation SET status = 'DECLINED', responded_at = now() \

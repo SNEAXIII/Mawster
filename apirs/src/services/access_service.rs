@@ -8,18 +8,13 @@ use crate::repositories::{access_repository, alliance_repository};
 use crate::services::game_account_service;
 use crate::shared::error::{ApiError, ApiResult, forbidden, not_found};
 
-/// Alliances the user takes part in: as a member through any live account, or as a visitor.
-pub async fn viewer_alliance_ids(pool: &PgPool, user_id: Uuid) -> sqlx::Result<Vec<Uuid>> {
-    access_repository::viewer_alliance_ids(pool, user_id).await
-}
-
 /// True if the viewer shares an alliance context (member or visitor) with the target account.
 pub async fn can_view_roster(
     pool: &PgPool,
     viewer_user_id: Uuid,
     target: &GameAccount,
 ) -> sqlx::Result<bool> {
-    let ids = viewer_alliance_ids(pool, viewer_user_id).await?;
+    let ids = access_repository::viewer_alliance_ids(pool, viewer_user_id).await?;
     if ids.is_empty() {
         return Ok(false);
     }
@@ -64,11 +59,6 @@ pub async fn rank_account(
     access_repository::rank_account(pool, user_id, alliance_id, officer, strategist).await
 }
 
-/// Any game account of the user in the alliance (deleted ones included, as Python).
-pub async fn is_member(pool: &PgPool, user_id: Uuid, alliance_id: Uuid) -> sqlx::Result<bool> {
-    access_repository::is_member(pool, user_id, alliance_id).await
-}
-
 /// The user's live account visiting the alliance.
 pub async fn visitor_account(pool: &PgPool, alliance_id: Uuid, user_id: Uuid) -> sqlx::Result<Option<Uuid>> {
     access_repository::visitor_account(pool, alliance_id, user_id).await
@@ -76,7 +66,7 @@ pub async fn visitor_account(pool: &PgPool, alliance_id: Uuid, user_id: Uuid) ->
 
 /// Member or visitor.
 pub async fn is_visitor(pool: &PgPool, user_id: Uuid, alliance_id: Uuid) -> sqlx::Result<bool> {
-    Ok(is_member(pool, user_id, alliance_id).await?
+    Ok(access_repository::is_member(pool, user_id, alliance_id).await?
         || visitor_account(pool, alliance_id, user_id).await?.is_some())
 }
 
@@ -131,7 +121,7 @@ pub async fn guard_rank_account(
 }
 
 pub async fn guard_member(pool: &PgPool, alliance_id: Uuid, user_id: Uuid) -> ApiResult<()> {
-    if is_member(pool, user_id, alliance_id).await? {
+    if access_repository::is_member(pool, user_id, alliance_id).await? {
         Ok(())
     } else {
         Err(forbidden(NOT_ALLIANCE_MEMBER))

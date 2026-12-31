@@ -12,18 +12,19 @@ use validator::{Validate, ValidationError};
 use crate::dto::attacker_suggestion_dto::AttackerUnavailableReason;
 use crate::enums::game::{AttackPreference, FightStatus, SeasonFormat};
 use crate::models::game_account_model::AccountPseudo;
+use crate::repositories::champion_repository;
 use crate::repositories::war_attack_repository::{self, AttackerCopy, Entry, RosterCopy};
 use crate::repositories::war_repository;
-use crate::services::{champion_service, game_account_service, roster_service};
+use crate::services::game_account_service;
+use crate::services::roster_service::{self, CHAMPION_USER_NOT_FOUND};
 use crate::services::season_service::for_format;
 use crate::services::war_service::{
-    self, Placement, War, WarPlacementResponse, assert_attacker_unlocked, cleanup_attacker_associations, placement_response,
+    self, Placement, War, WarPlacementResponse, assert_attacker_unlocked, placement_response,
     get_placement, sync_node,
 };
 use crate::shared::error::{ApiResult, bad_request, conflict, forbidden, not_found, unprocessable};
 use crate::shared::extract::py_bool;
 
-const CHAMPION_USER_NOT_FOUND: &str = "Champion user not found";
 const CHAMPION_NOT_IN_ALLIANCE_BG: &str = "This champion does not belong to a member of this alliance battlegroup";
 const NO_ATTACKER_ASSIGNED_ON_NODE: &str = "No attacker assigned to this node";
 const KO_COUNT_NO_ATTACKER_ASSIGNED: &str = "Cannot update KO count: no attacker assigned to this node";
@@ -528,7 +529,7 @@ pub async fn assign_attacker(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg:
     sync_node(pool, placement.id, changed).await?;
     if changed {
         let mut transaction = pool.begin().await?;
-        cleanup_attacker_associations(&mut transaction, war_id, bg, None, previous).await?;
+        war_repository::cleanup_attacker_associations(&mut transaction, war_id, bg, None, previous).await?;
         transaction.commit().await?;
     }
     placement_response(pool, placement.id).await
@@ -544,7 +545,7 @@ pub async fn remove_attacker(pool: &PgPool, war_id: Uuid, bg: i32, node: i32) ->
     war_attack_repository::clear_attack(pool, placement.id).await?;
     sync_node(pool, placement.id, false).await?;
     let mut transaction = pool.begin().await?;
-    cleanup_attacker_associations(&mut transaction, war_id, bg, Some(node), Some(removed)).await?;
+    war_repository::cleanup_attacker_associations(&mut transaction, war_id, bg, Some(node), Some(removed)).await?;
     transaction.commit().await?;
     placement_response(pool, placement.id).await
 }
@@ -800,7 +801,7 @@ pub async fn add_synergy(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i32
             return Err(conflict("Synergy provider cannot be the same champion as the target attacker"));
         }
         let champion = match body.champion_id {
-            Some(id) => champion_service::find(pool, id).await?,
+            Some(id) => champion_repository::find(pool, id).await?,
             None => None,
         }
         .ok_or_else(|| not_found("Champion not found"))?;
@@ -843,7 +844,7 @@ pub async fn add_prefight(pool: &PgPool, war_id: Uuid, alliance_id: Uuid, bg: i3
         (copy.game_account_id, copy.alliance_id, copy.alliance_group, copy.champion_id, copy.has_prefight, Some(copy))
     } else {
         let champion = match body.champion_id {
-            Some(id) => champion_service::find(pool, id).await?,
+            Some(id) => champion_repository::find(pool, id).await?,
             None => None,
         }
         .ok_or_else(|| not_found("Champion not found"))?;

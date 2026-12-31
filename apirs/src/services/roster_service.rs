@@ -9,9 +9,9 @@ use crate::dto::champion_user_dto::{ChampionUserBulkEntry, ChampionUserDetailRes
 use crate::enums::game::{AttackPreference, MAX_ASCENSION, RARITIES, parse_rarity, rarity};
 use crate::models::champion_model::Champion;
 use crate::models::champion_user_model::ChampionUser;
+use crate::repositories::champion_repository;
 use crate::repositories::roster_repository::{self, RosterFields};
 use crate::services::access_service::{self, Rank};
-use crate::services::champion_service;
 use crate::services::game_account_service::{self, GAME_ACCOUNT_NOT_FOUND};
 use crate::shared::error::{ApiResult, bad_request, conflict, forbidden, not_found};
 
@@ -65,7 +65,7 @@ pub async fn create(
     if !account_exists {
         return Err(not_found("Game account not found"));
     }
-    let champion = champion_service::find(pool, champion_id)
+    let champion = champion_repository::find(pool, champion_id)
         .await?
         .ok_or_else(|| not_found(CHAMPION_NOT_FOUND))?;
     let ascension = checked_ascension(ascension, &champion)?;
@@ -185,7 +185,7 @@ pub async fn upgrade(pool: &PgPool, entry: &ChampionUser) -> ApiResult<ChampionU
 }
 
 pub async fn ascend(pool: &PgPool, entry: &ChampionUser) -> ApiResult<ChampionUser> {
-    let champion = champion_service::find(pool, entry.champion_id)
+    let champion = champion_repository::find(pool, entry.champion_id)
         .await?
         .ok_or_else(|| not_found(CHAMPION_NOT_FOUND))?;
     if !champion.is_ascendable {

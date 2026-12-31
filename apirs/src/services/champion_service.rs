@@ -12,12 +12,8 @@ use crate::shared::error::{ApiResult, not_found};
 
 pub const CHAMPION_NOT_FOUND: &str = "Champion introuvable";
 
-pub async fn find<'e>(executor: impl sqlx::PgExecutor<'e>, id: Uuid) -> sqlx::Result<Option<Champion>> {
-    champion_repository::find(executor, id).await
-}
-
 pub async fn get(pool: &PgPool, id: Uuid) -> ApiResult<Champion> {
-    find(pool, id).await?.ok_or_else(|| not_found(CHAMPION_NOT_FOUND))
+    champion_repository::find(pool, id).await?.ok_or_else(|| not_found(CHAMPION_NOT_FOUND))
 }
 
 pub async fn list(pool: &PgPool, query: &ChampionListQuery) -> ApiResult<ChampionPaginatedResponse> {
@@ -47,7 +43,7 @@ async fn toggle(pool: &PgPool, id: Uuid, flag: ChampionFlag) -> ApiResult<bool> 
 pub async fn toggle_ascendable(pool: &PgPool, id: Uuid) -> ApiResult<bool> {
     let value = toggle(pool, id, ChampionFlag::Ascendable).await?;
     if value {
-        remove_resolved_ascension_requests(pool).await?;
+        champion_repository::remove_resolved_ascension_requests(pool).await?;
     }
     Ok(value)
 }
@@ -58,11 +54,6 @@ pub async fn toggle_seven_stars(pool: &PgPool, id: Uuid) -> ApiResult<bool> {
 
 pub async fn toggle_prefight(pool: &PgPool, id: Uuid) -> ApiResult<bool> {
     toggle(pool, id, ChampionFlag::Prefight).await
-}
-
-/// Drop every ascension request whose champion is now ascendable.
-pub async fn remove_resolved_ascension_requests<'e>(executor: impl sqlx::PgExecutor<'e>) -> sqlx::Result<()> {
-    champion_repository::remove_resolved_ascension_requests(executor).await
 }
 
 pub struct LoadResult {

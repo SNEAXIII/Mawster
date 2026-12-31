@@ -89,12 +89,8 @@ pub struct WarnsQuery {
 pub use crate::dto::moderation_dto::{MuteResponse, NoteReportResponse, ReportsQuery, WarnResponse};
 
 
-pub async fn active_mute(pool: &PgPool, user_id: Uuid) -> sqlx::Result<Option<moderation_repository::ActiveMute>> {
-    moderation_repository::active_mute(pool, user_id).await
-}
-
 async fn guard_can_edit_note(pool: &PgPool, war: &War, user_id: Uuid) -> ApiResult<()> {
-    if active_mute(pool, user_id).await?.is_some() {
+    if moderation_repository::active_mute(pool, user_id).await?.is_some() {
         return Err(forbidden("You are muted and cannot edit notes"));
     }
     if war.status == WarStatus::Ended {
@@ -170,7 +166,7 @@ pub async fn report_note(pool: &PgPool, note_id: Uuid, user_id: Uuid, reason: Op
             .await?
             .ok_or_else(|| forbidden("No game account"))?,
     };
-    if active_mute(pool, user_id).await?.is_some() {
+    if moderation_repository::active_mute(pool, user_id).await?.is_some() {
         return Err(forbidden("You are muted and cannot report"));
     }
     if note.whitelisted_at.is_some() {
@@ -312,7 +308,7 @@ pub struct MyModerationResponse {
 }
 
 pub async fn my_moderation(pool: &PgPool, user_id: Uuid) -> ApiResult<MyModerationResponse> {
-    let mute = active_mute(pool, user_id).await?;
+    let mute = moderation_repository::active_mute(pool, user_id).await?;
     let warns = warns(pool, Some(user_id)).await?;
     Ok(MyModerationResponse {
         mute: mute.map(|m| MyMuteInfo { reason: m.reason, expires_at: m.expires_at }),

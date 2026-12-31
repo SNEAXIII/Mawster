@@ -256,7 +256,7 @@ async fn defense(
 ) -> ApiResult<Json<WarDefenseSummaryResponse>> {
     access_service::guard_visitor(&state.pool, path.alliance_id, user.id).await?;
     Ok(Json(
-        war_service::war_defense(&state.pool, war.id, path.battlegroup.get()).await?,
+        war_service::war_defense(&state.pool, &war, path.battlegroup.get()).await?,
     ))
 }
 

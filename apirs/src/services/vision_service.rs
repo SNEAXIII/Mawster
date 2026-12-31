@@ -577,17 +577,16 @@ async fn record_corrections(conn: &mut PgConnection, import_id: Uuid, rows: &[Co
 /// `VisionDatasetService.archive`: one sample JSON per row, the screenshot copied once per job.
 async fn archive(pool: &PgPool, import_id: Uuid, rows: &[ConfirmedRow]) -> ApiResult<i64> {
     let prefix = format!("samples/{import_id}/");
+    // ponytail: unlike the corrections, a prediction of another import is accepted here, as in Python.
+    let prediction_ids: Vec<Uuid> = rows.iter().filter_map(|row| row.prediction_id).collect();
+    let predictions = vision_repository::predictions(pool, &prediction_ids).await?;
+    let job_ids: Vec<Uuid> = predictions.iter().map(|prediction| prediction.job_id).collect();
+    let jobs = vision_repository::jobs(pool, &job_ids).await?;
+
     let mut copied: Vec<(Uuid, String)> = Vec::new();
     for (index, row) in rows.iter().enumerate() {
-        // ponytail: unlike the corrections, a prediction of another import is accepted here, as in Python.
-        let prediction: Option<PredictionRow> = match row.prediction_id {
-            Some(id) => vision_repository::find_prediction(pool, id).await?,
-            None => None,
-        };
-        let job = match &prediction {
-            Some(prediction) => vision_repository::find_job(pool, prediction.job_id).await?,
-            None => None,
-        };
+        let prediction = predictions.iter().find(|prediction| Some(prediction.id) == row.prediction_id);
+        let job = prediction.and_then(|prediction| jobs.iter().find(|job| job.id == prediction.job_id));
         let mut screen = String::new();
         if let Some(job) = job {
             if let Some((_, key)) = copied.iter().find(|(id, _)| *id == job.id) {
@@ -600,7 +599,7 @@ async fn archive(pool: &PgPool, import_id: Uuid, rows: &[ConfirmedRow]) -> ApiRe
             }
         }
         let payload = json!({
-            "prediction": prediction.as_ref().map(|p| json!({
+            "prediction": prediction.map(|p| json!({
                 "champion_name": p.champion_name,
                 "champion_class": p.champion_class,
                 "stars": p.stars,

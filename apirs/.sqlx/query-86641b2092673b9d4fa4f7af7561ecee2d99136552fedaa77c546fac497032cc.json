@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.job_id, p.champion_name, p.champion_class, p.stars, p.rank, p.signature, p.ascension, p.confidence, p.preview_left, p.preview_right, p.preview_top, p.preview_bottom FROM vision_prediction p WHERE p.id = $1",
+  "query": "SELECT p.id, p.job_id, p.champion_name, p.champion_class, p.stars, p.rank, p.signature, p.ascension, p.confidence, p.preview_left, p.preview_right, p.preview_top, p.preview_bottom FROM vision_prediction p WHERE p.id = ANY($1)",
   "describe": {
     "columns": [
       {
@@ -149,7 +149,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -168,5 +168,5 @@
       true
     ]
   },
-  "hash": "2b8b7b1cb020776646c408bed97ca782d321298d00032263f97ebd8967353b52"
+  "hash": "86641b2092673b9d4fa4f7af7561ecee2d99136552fedaa77c546fac497032cc"
 }

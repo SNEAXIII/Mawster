@@ -118,7 +118,7 @@ pub async fn force_snapshot(pool: &PgPool) -> ApiResult<ForceSnapshotResponse> {
         if war.snapshotted_at.is_some() {
             skipped += 1;
         } else {
-            war_service::snapshot(pool, &war_service::load(pool, war.id).await?).await?;
+            war_service::snapshot(pool, war.id).await?;
             snapshotted += 1;
         }
     }
