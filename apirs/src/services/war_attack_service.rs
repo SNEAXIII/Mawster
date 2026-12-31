@@ -808,7 +808,9 @@ pub async fn add_synergy(pool: &PgPool, war: &War, alliance_id: Uuid, bg: i32, b
     let format = war_service::war_format(pool, Some(war)).await?;
     match &copy {
         Some(copy) => assert_can_attack(pool, war, format, alliance_id, bg, copy, None).await?,
-        None => assert_can_bring_unrecorded(pool, war, format, alliance_id, bg, account, champion_id).await?,
+        None => {
+            assert_can_bring_unrecorded(pool, war, format, alliance_id, bg, account, champion_id).await?;
+        }
     }
     let id = Uuid::now_v7();
     let inserted = war_attack_repository::insert_synergy(pool, id, (war.id, bg), account, (body.champion_user_id, champion_id), body.target_champion_user_id).await;
@@ -858,7 +860,9 @@ pub async fn add_prefight(pool: &PgPool, war: &War, alliance_id: Uuid, bg: i32, 
     }
     match &copy {
         Some(copy) => assert_can_attack(pool, war, format, alliance_id, bg, copy, None).await?,
-        None => assert_can_bring_unrecorded(pool, war, format, alliance_id, bg, account, champion_id).await?,
+        None => {
+            assert_can_bring_unrecorded(pool, war, format, alliance_id, bg, account, champion_id).await?;
+        }
     }
     if format == SeasonFormat::Regular {
         let providers = provider_nodes_by_account(pool, war.id, bg).await?;

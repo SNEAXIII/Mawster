@@ -331,20 +331,10 @@ pub async fn batch_setup(pool: &PgPool, jwt: &JwtCodec, specs: &[SetupUserSpec])
             alliance_service::set_member_group(pool, alliance, acc, Some(group)).await?;
         }
 
-        let mut champion_user_ids = BTreeMap::new();
-        if let Some(acc) = account {
-            for entry in &spec.roster {
-                let Some(champion_id) = champion_ids.get(&entry.champion) else {
-                    return Err(unprocessable(format!("Roster references an unknown champion: {}", entry.champion)));
-                };
-                let champion_id = Uuid::parse_str(champion_id).map_err(anyhow::Error::from)?;
-                let created = roster_service::create(
-                    pool, acc, champion_id, &entry.rarity, entry.signature, entry.attack_preference, entry.ascension,
-                )
-                .await?;
-                champion_user_ids.insert(entry.champion.clone(), created.id.to_string());
-            }
-        }
+        let champion_user_ids = match account {
+            Some(account) => create_batch_roster(pool, account, &spec.roster, &champion_ids).await?,
+            None => BTreeMap::new(),
+        };
 
         let war_id = match (&spec.create_war, alliance_id, account) {
             (Some(war), Some(alliance), Some(acc)) => Some(create_batch_war(pool, war, alliance, acc).await?.to_string()),
@@ -381,6 +371,27 @@ pub async fn batch_setup(pool: &PgPool, jwt: &JwtCodec, specs: &[SetupUserSpec])
         );
     }
     Ok(BatchSetupResponse { users: results, champions: champion_ids, seasons: season_ids })
+}
+
+/// Champion name → id of its new roster entry.
+async fn create_batch_roster(
+    pool: &PgPool,
+    account: Uuid,
+    roster: &[SetupRosterSpec],
+    champion_ids: &BTreeMap<String, String>,
+) -> ApiResult<BTreeMap<String, String>> {
+    let mut entry_ids = BTreeMap::new();
+    for entry in roster {
+        let Some(champion_id) = champion_ids.get(&entry.champion) else {
+            return Err(unprocessable(format!("Roster references an unknown champion: {}", entry.champion)));
+        };
+        let champion_id = Uuid::parse_str(champion_id).map_err(anyhow::Error::from)?;
+        let created =
+            roster_service::create(pool, account, champion_id, &entry.rarity, entry.signature, entry.attack_preference, entry.ascension)
+                .await?;
+        entry_ids.insert(entry.champion.clone(), created.id.to_string());
+    }
+    Ok(entry_ids)
 }
 
 async fn create_batch_war(pool: &PgPool, spec: &SetupWarSpec, alliance_id: Uuid, account: Uuid) -> ApiResult<Uuid> {
