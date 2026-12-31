@@ -29,7 +29,7 @@ impl From<User> for UserProfile {
 
 /// Mints a session for a login, creating the account on first sight. Only mounted outside production.
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
-pub struct DevLoginRequest {
+pub struct AuthDevLoginRequest {
     /// Omit it and the server invents one; `validator` skips the rules when the field is absent.
     #[serde(default)]
     #[validate(

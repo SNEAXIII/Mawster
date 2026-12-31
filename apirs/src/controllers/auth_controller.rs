@@ -21,7 +21,7 @@ use utoipa_axum::routes;
 use crate::auth::AuthError;
 use crate::auth::cookie::{self, REFRESH_COOKIE};
 use crate::dto::user_dto::{
-    DevLoginRequest, ProviderCodeRequest, ProviderLink, ProvidersResponse, UserProfile,
+    AuthDevLoginRequest, ProviderCodeRequest, ProviderLink, ProvidersResponse, UserProfile,
 };
 use crate::extractors::current_user_extractor::CurrentUser;
 use crate::models::user_model::User;
@@ -146,7 +146,7 @@ async fn post_logout(State(state): State<AppState>) -> ApiResult<Response> {
     post,
     path = "/auth/dev-login",
     security(()),
-    request_body = DevLoginRequest,
+    request_body = AuthDevLoginRequest,
     responses(
         (status = 200, description = "Signed in: session cookies, the profile as the body", body = UserProfile),
         (status = 422, description = "Login does not pass validation", body = ErrorResponse),
@@ -154,7 +154,7 @@ async fn post_logout(State(state): State<AppState>) -> ApiResult<Response> {
 )]
 async fn post_dev_login(
     State(state): State<AppState>,
-    ValidatedJson(body): ValidatedJson<DevLoginRequest>,
+    ValidatedJson(body): ValidatedJson<AuthDevLoginRequest>,
 ) -> ApiResult<Response> {
     let user = user_service::login_or_create(&state.pool, body.login.as_deref(), body.role).await?;
     session_response(&state, user, StatusCode::OK)

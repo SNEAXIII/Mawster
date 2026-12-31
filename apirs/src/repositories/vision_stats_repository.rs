@@ -5,7 +5,7 @@ use sqlx::PgExecutor;
 use uuid::Uuid;
 
 use crate::dto::champion_dto::SortOrder;
-use crate::dto::vision_stats_dto::{ImportsQuery, UserSortField, UsersQuery};
+use crate::dto::vision_stats_dto::{ImportsQuery, UserSortField, VisionUsersQuery};
 use crate::enums::game::{VisionImportStatus, VisionJobStatus};
 use crate::enums::role::Role;
 
@@ -176,7 +176,7 @@ pub async fn importer_count(executor: impl PgExecutor<'_>, start: Since) -> sqlx
         .await
 }
 
-pub async fn importers(executor: impl PgExecutor<'_>, start: Since, query: &UsersQuery) -> sqlx::Result<Vec<UserRow>> {
+pub async fn importers(executor: impl PgExecutor<'_>, start: Since, query: &VisionUsersQuery) -> sqlx::Result<Vec<UserRow>> {
     let direction = if matches!(query.sort_order, SortOrder::Asc) { "ASC" } else { "DESC" };
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{USER_AGGREGATES} ORDER BY {} {direction}, u.login OFFSET $2 LIMIT $3",
@@ -221,7 +221,7 @@ pub async fn predictions_per_user(executor: impl PgExecutor<'_>, ids: &[Uuid], s
 }
 
 #[derive(sqlx::FromRow)]
-pub struct ImportRow {
+pub struct ImportStatsRow {
     pub id: Uuid,
     pub created_at: DateTime<Utc>,
     pub status: VisionImportStatus,
@@ -245,9 +245,9 @@ pub async fn import_total(executor: impl PgExecutor<'_>, start: Since, query: &I
         .await
 }
 
-pub async fn imports_page(executor: impl PgExecutor<'_>, start: Since, query: &ImportsQuery) -> sqlx::Result<Vec<ImportRow>> {
+pub async fn imports_page(executor: impl PgExecutor<'_>, start: Since, query: &ImportsQuery) -> sqlx::Result<Vec<ImportStatsRow>> {
     sqlx::query_as!(
-        ImportRow,
+        ImportStatsRow,
         r#"SELECT i.id, i.created_at, i.status, u.id AS user_id, u.login, g.id AS game_account_id, g.game_pseudo, i.screens_total, i.screens_done, i.share_dataset FROM vision_import i JOIN game_account g ON g.id = i.game_account_id JOIN "user" u ON u.id = g.user_id WHERE ($1::timestamptz IS NULL OR i.created_at >= $1) AND ($2::visionimportstatus IS NULL OR i.status = $2) AND ($3::uuid IS NULL OR g.user_id = $3) ORDER BY i.created_at DESC OFFSET $4 LIMIT $5"#,
         start,
         query.status,

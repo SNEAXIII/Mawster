@@ -41,7 +41,7 @@ pub enum UserSortField {
 
 
 #[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
-pub struct UsersQuery {
+pub struct VisionUsersQuery {
     #[serde(default = "thirty")]
     #[validate(range(min = 0, max = 365))]
     pub days: i64,

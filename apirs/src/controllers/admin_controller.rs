@@ -19,7 +19,7 @@ use crate::shared::error::ApiResult;
 use crate::shared::extract::{Path, Query};
 use crate::services::vision_stats_service::{
     self, ImportsQuery, PaginatedVisionImports, PaginatedVisionUserStats, StatsQuery,
-    UsersQuery as VisionUsersQuery, VisionStatsResponse,
+    VisionStatsResponse, VisionUsersQuery,
 };
 use crate::state::AppState;
 

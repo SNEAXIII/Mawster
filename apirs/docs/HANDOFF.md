@@ -186,10 +186,6 @@ Discussed, not started unless a point says so. A finished point is removed, the 
 25. **Rename our `Json` extractor to `Body`** (to do): `shared/extract.rs` exports a `Json` that validates, and
     the 5 controllers using it import it as `Body` so it does not clash with `axum::Json`, the response type.
     Name it `Body` at the source and drop the `as Body`.
-26. **One name per type** (to do): two structs sharing a name force an alias on import, and the name alone does not
-    say which one it is. Known: `UsersQuery` (`admin_dto.rs` and `vision_stats_dto.rs`, imported as
-    `VisionUsersQuery`: give it that name at the source), `DevLoginRequest` (`dev_controller.rs` and
-    `user_dto.rs`), `ImportRow` (`vision_stats_repository.rs` and `fight_record_service.rs`).
 
 ## Harness changes on this branch (api/tests)
 

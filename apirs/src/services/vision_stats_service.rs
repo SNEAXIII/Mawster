@@ -18,7 +18,7 @@ use crate::shared::error::ApiResult;
 /// Share of the whole base whose confidence marks a card as among the worst read.
 const LOW_CONFIDENCE_SHARE: f64 = 0.01;
 
-pub use crate::dto::vision_stats_dto::{ImportsQuery, StatsQuery, UserSortField, UsersQuery};
+pub use crate::dto::vision_stats_dto::{ImportsQuery, StatsQuery, UserSortField, VisionUsersQuery};
 
 fn round_to(value: f64, digits: i32) -> f64 {
     let scale = 10f64.powi(digits);
@@ -200,7 +200,7 @@ pub struct PaginatedVisionUserStats {
     pub pages: i64,
 }
 
-pub async fn user_stats(pool: &PgPool, query: &UsersQuery) -> ApiResult<PaginatedVisionUserStats> {
+pub async fn user_stats(pool: &PgPool, query: &VisionUsersQuery) -> ApiResult<PaginatedVisionUserStats> {
     let start = window_start(query.days);
     let total = vision_stats_repository::importer_count(pool, start).await?;
     let rows = vision_stats_repository::importers(pool, start, query).await?;
