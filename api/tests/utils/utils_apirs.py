@@ -23,9 +23,14 @@ DB_URL = f"{_SERVER_URL}/{_DATABASE}"
 API_URL = f"http://127.0.0.1:{_PORT}"
 
 
-def _create_database() -> None:
+def _drop_database() -> None:
     with psycopg.connect(f"{_SERVER_URL}/postgres", autocommit=True) as conn:
         conn.execute(f'DROP DATABASE IF EXISTS "{_DATABASE}" WITH (FORCE)')
+
+
+def _create_database() -> None:
+    _drop_database()
+    with psycopg.connect(f"{_SERVER_URL}/postgres", autocommit=True) as conn:
         conn.execute(f'CREATE DATABASE "{_DATABASE}" TEMPLATE "{_TEMPLATE}"')
         # Nothing here must survive a crash.
         conn.execute(f'ALTER DATABASE "{_DATABASE}" SET synchronous_commit = off')
@@ -72,3 +77,4 @@ def run_apirs() -> Iterator[None]:
         finally:
             server.terminate()
             server.wait(timeout=10)
+            _drop_database()

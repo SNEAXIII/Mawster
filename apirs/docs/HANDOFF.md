@@ -1,7 +1,7 @@
 # apirs handoff
 
-State of the Rust rewrite on `chore/apirs-bootstrap` (pushed). Rules and Python oddities live in
-`PARITY.md`; this file is how to pick the work up.
+State of the Rust rewrite on `chore/apirs-bootstrap`, PR https://github.com/SNEAXIII/Mawster/pull/918. Rules:
+`../CLAUDE.md`. Python oddities: `PARITY.md`. This file is how to pick the work up.
 
 ## Goal
 
@@ -19,7 +19,7 @@ make integ TESTS=tests/integration/endpoints/<dir or file> ARGS="-q -rfE"
 
 `make integ` resets `mawster_rs`, builds, then runs `api/`'s pytest over HTTP. Each pytest worker copies that database
 and serves it with its own process (`api/tests/utils/utils_apirs.py`): ~30 s for the suite. `JOBS=0` runs a single
-one, to debug. A 500 has its cause in `target/integ/<worker>.log`.
+one, to debug. Never two `make integ` at once: they reset the same databases. A 500 has its cause in `target/integ/<worker>.log`.
 
 ### Against the front
 
@@ -50,6 +50,16 @@ The 46 skips are `auth/`, which apirs implements its own way.
   5403, nor its migrations, nor the Rust binary. `make integ` shows the three steps.
 - **The Python API has no integration test left on this branch**, while it is still the one in production: decide
   whether the suite must also run against it until the switch.
+
+## Next
+
+1. `auth/` against the front (under "Left"): without it nobody signs in with Discord or Google. Compare what the front
+   sends with what apirs expects, and show it to the user before coding.
+2. CI, above.
+3. The vision backends, with point 2: the user may want to write them, ask first.
+
+The user learns Rust here: on logic they chose to write, hints first, the solution only when asked. Commits are welcome,
+pushing is theirs.
 
 ## Left
 

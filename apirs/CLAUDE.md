@@ -42,9 +42,11 @@ controller -> service -> repository, never backwards.
 
 - Checked macros: `query_as!` into a named struct, `query_scalar!` for one value. Never a tuple.
 - `AS "x!"` when Postgres cannot prove non-null (count, EXISTS), `AS "x?"` for an outer join.
-- `QueryBuilder` only when the statement itself changes at runtime. Values are always bound.
+- Never a query built with `format!`: neither checked nor formatted. An optional filter is `($1 IS NULL OR col = $1)`,
+  a chosen sort a `CASE` on a bound value (`vision_stats_repository::importers`). Values are always bound.
+- Statistics read the `player_fight` view and `ratio_percent()` (migration 0003): do not copy their rules in a query.
 - After a query change, the pre-commit formats the SQL and refreshes `.sqlx/` if a migrated database is up:
-  stage what it changed. To build before that: `make prepare`.
+  stage what it changed. Before that, `make prepare`, or `make integ` cannot build.
 - `LIMIT` before `OFFSET`: the SQL formatter cannot parse the other order.
 - No query inside a loop: load by batch with `= ANY($1)`, then read from a `HashMap`.
 - Load a row once per request and pass it down (`&War`, `SeasonFormat`).
@@ -68,6 +70,7 @@ controller -> service -> repository, never backwards.
 ## Before saying it is done
 
 1. `make lint`
-2. `make integ TESTS=tests/integration/endpoints/<file>`, then the whole suite if shared code moved.
-   Compare the list of failures with the known one, not just the count.
-3. Report what was not run.
+2. `make integ`: the whole suite takes 30 s. `TESTS=tests/integration/endpoints/<file>` while working.
+   Compare the list of failures with the known one (`docs/HANDOFF.md`), not just the count.
+3. If a handler or a DTO moved, compare `/api-docs/openapi.json` before and after.
+4. Report what was not run.
