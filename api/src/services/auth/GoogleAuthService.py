@@ -25,6 +25,13 @@ GOOGLE_TOKEN_FOREIGN_APP_EXCEPTION = HTTPException(
 
 
 class GoogleAuthService(OAuthService):
+    PROVIDER = "google"
+    AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+    TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105
+    SCOPE = "openid email"
+    CODE_REFUSED_EXCEPTION = GOOGLE_TOKEN_INVALID_EXCEPTION
+    API_ERROR_EXCEPTION = GOOGLE_API_ERROR_EXCEPTION
+
     @classmethod
     async def verify_token(cls, access_token: str) -> dict:
         """Vérifie que le token appartient à Mawster, puis lit le profil Google.

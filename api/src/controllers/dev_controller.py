@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Form, HTTPException
+from fastapi import APIRouter, Form, HTTPException, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 from sqlmodel import SQLModel, col, select
@@ -39,6 +39,7 @@ from src.services.alliance.war.WarService import WarService
 from src.services.auth.DiscordAuthService import DiscordAuthService
 from src.services.auth.JWTService import JWTService
 from src.utils.db import SessionDep
+from src.utils.session_cookies import set_session_cookies
 
 logger = logging.getLogger(__name__)
 
@@ -201,11 +202,14 @@ async def dev_list_users(session: SessionDep):
 
 
 @dev_controller.post("/login", status_code=200)
-async def dev_login(body: DevLoginRequest, session: SessionDep) -> LoginResponse:
+async def dev_login(
+    body: DevLoginRequest, session: SessionDep, response: Response
+) -> LoginResponse:
     """Authenticate as any user without Discord."""
     user = await UserService.get_user_by_id_with_validity_check(session, str(body.user_id))
     access_token = JWTService.create_access_token(user)
     refresh_token = JWTService.create_refresh_token(user)
+    set_session_cookies(response, access_token, refresh_token)
 
     logger.warning("DEV LOGIN — user: %s", user.login)
 
