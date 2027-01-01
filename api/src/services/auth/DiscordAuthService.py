@@ -24,6 +24,13 @@ DISCORD_TOKEN_FOREIGN_APP_EXCEPTION = HTTPException(
 
 
 class DiscordAuthService(OAuthService):
+    PROVIDER = "discord"
+    AUTHORIZE_URL = "https://discord.com/oauth2/authorize"
+    TOKEN_URL = "https://discord.com/api/oauth2/token"  # noqa: S105
+    SCOPE = "identify email"
+    CODE_REFUSED_EXCEPTION = DISCORD_TOKEN_INVALID_EXCEPTION
+    API_ERROR_EXCEPTION = DISCORD_API_ERROR_EXCEPTION
+
     @classmethod
     async def verify_token(cls, access_token: str) -> dict:
         """Vérifie que le token appartient à Mawster, puis lit le profil Discord.
