@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { useSession } from 'next-auth/react'
+import { useSession } from '@/app/contexts/session-context'
 import { getCurrentSeason, type Season } from '@/app/services/season'
 
 interface SeasonContextValue {

@@ -280,9 +280,8 @@ Cypress.Commands.add('apiLogin', (userId: string, page?: string) => {
   cy.clearAllCookies();
   cy.clearAllSessionStorage();
   cy.clearAllLocalStorage();
-  cy.request('POST', '/api/dev/login', { user_id: userId }).then((res) => {
-    cy.setCookie('authjs.session-token', res.body.sessionToken);
-  });
+  // cy.request stores the session cookies of the answer.
+  cy.request('POST', '/api/dev/login', { user_id: userId });
   cy.visit(page ? navUrl(page) : '/');
 });
 

@@ -1,20 +1,14 @@
 'use client'
 
-import { useSession } from 'next-auth/react'
 import { redirect, usePathname } from 'next/navigation'
+import { useSession } from '@/app/contexts/session-context'
 
-/**
- * Hook wrapping useSession with automatic redirect to login for
- * unauthenticated users.  Every authenticated page was repeating
- * the exact same pattern — this eliminates the duplication.
- */
+/** `useSession` for a page that needs one: a signed-out visitor goes to the login page. */
 export function useRequiredSession() {
   const pathname = usePathname()
-  const session = useSession({
-    required: true,
-    onUnauthenticated() {
-      redirect(`/login?callbackUrl=${pathname}`)
-    },
-  })
+  const session = useSession()
+  if (session.status === 'unauthenticated') {
+    redirect(`/login?callbackUrl=${encodeURIComponent(pathname)}`)
+  }
   return session
 }

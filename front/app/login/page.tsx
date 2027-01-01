@@ -1,6 +1,5 @@
 'use client'
 
-import { signIn } from 'next-auth/react'
 import { useSearchParams } from 'next/navigation'
 import { useState, useEffect, Suspense } from 'react'
 import { Button } from '@/components/ui/button'
@@ -13,6 +12,8 @@ import { FcGoogle } from 'react-icons/fc'
 import { FaDiscord } from 'react-icons/fa'
 import { useI18n } from '@/app/i18n'
 
+import { safeCallbackUrl, startSignIn } from '@/app/lib/oauth'
+import { jsonBody, jsonHeaders } from '@/app/services/utils'
 import { IS_DEV } from '@/app/lib/dev-mode'
 import { MawsterLogo } from '@/components/MawsterLogo'
 
@@ -25,7 +26,7 @@ interface DevUser {
 
 function LoginPageContent() {
   const searchParams = useSearchParams()
-  const callbackUrl = searchParams.get('callbackUrl') ?? '/'
+  const callbackUrl = searchParams.get('callbackUrl')
   const errorCode = searchParams.get('error')
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
@@ -56,23 +57,11 @@ function LoginPageContent() {
     }
   }, [errorCode, t])
 
-  const handleGoogleLogin = async () => {
+  const signIn = async (start: () => Promise<void>) => {
     setIsLoading(true)
     setError(null)
     try {
-      await signIn('google', { callbackUrl })
-    } catch (error) {
-      console.error('Google login error:', error)
-      setError(t.login.errorGeneric)
-      setIsLoading(false)
-    }
-  }
-
-  const handleDiscordLogin = async () => {
-    setIsLoading(true)
-    setError(null)
-    try {
-      await signIn('discord', { callbackUrl })
+      await start()
     } catch (error) {
       console.error('Login error:', error)
       setError(t.login.errorGeneric)
@@ -80,16 +69,13 @@ function LoginPageContent() {
     }
   }
 
-  const handleDevLogin = async (userId: string) => {
-    setIsLoading(true)
-    setError(null)
-    try {
-      await signIn('dev-login', { user_id: userId, callbackUrl })
-    } catch (error) {
-      console.error('Dev login error:', error)
-      setError(t.login.errorGeneric)
-      setIsLoading(false)
-    }
+  const devLogin = async (userId: string) => {
+    const res = await fetch('/api/dev/login', {
+      headers: jsonHeaders,
+      ...jsonBody('POST', { user_id: userId }),
+    })
+    if (!res.ok) throw new Error(`Dev login answered ${res.status}`)
+    window.location.assign(safeCallbackUrl(callbackUrl))
   }
 
   const renderDevUserPicker = () => {
@@ -114,7 +100,7 @@ function LoginPageContent() {
             type='button'
             className='w-full text-left px-3 py-2 text-sm rounded-md hover:bg-accent transition-colors flex items-center justify-between disabled:opacity-50'
             disabled={isLoading}
-            onClick={() => handleDevLogin(u.id)}
+            onClick={() => signIn(() => devLogin(u.id))}
             data-cy={`dev-login-${u.login}`}
           >
             <span className='font-medium truncate'>{u.login}</span>
@@ -154,7 +140,7 @@ function LoginPageContent() {
               type='button'
               size='lg'
               className='w-full text-base'
-              onClick={handleDiscordLogin}
+              onClick={() => signIn(() => startSignIn('discord', callbackUrl))}
               disabled={isLoading}
               data-cy='discord-login-btn'
             >
@@ -173,7 +159,7 @@ function LoginPageContent() {
               variant='outline'
               size='lg'
               className='w-full text-base'
-              onClick={handleGoogleLogin}
+              onClick={() => signIn(() => startSignIn('google', callbackUrl))}
               disabled={isLoading}
               data-cy='google-login-btn'
             >

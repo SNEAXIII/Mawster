@@ -1,18 +1,17 @@
 'use client'
 
-import { signOut } from 'next-auth/react'
+import { logout } from '@/app/services/auth'
 
 /**
  * Single sign-out path for the whole app.
  *
- * Letting NextAuth own the redirect (`redirect: true`, its default) matters:
- * with `redirect: false` the session flips to unauthenticated while a guarded
- * page is still mounted, and `useRequiredSession` races us to
- * `/login?callbackUrl=…` before our own navigation lands.
+ * A full load, and the session context left alone: flipping it to unauthenticated while a guarded
+ * page is mounted would let `useRequiredSession` race us to `/login?callbackUrl=…`.
  */
 export async function signOutAndRedirect(redirectTo = '/') {
   try {
-    await signOut({ redirectTo })
+    await logout()
+    window.location.assign(redirectTo)
   } catch (error) {
     console.error('Sign out error:', error)
   }

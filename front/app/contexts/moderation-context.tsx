@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { useSession } from 'next-auth/react'
+import { useSession } from '@/app/contexts/session-context'
 import { getMyModeration } from '@/app/services/moderation'
 
 export type MyMute = { reason: string; expires_at: string | null } | null
