@@ -29,7 +29,7 @@ const TAG: &str = "Auth";
 
 // ponytail: no sign-in rate limit, like Python: NextAuth calls from one IP, so a per-IP quota would be
 // shared by every player. Bring it back once the front forwards the player's IP.
-pub fn router(dev_login_enabled: bool) -> OpenApiRouter<AppState> {
+pub fn router(dev_routes_enabled: bool) -> OpenApiRouter<AppState> {
     let router = OpenApiRouter::new()
         .routes(routes!(get_session))
         .routes(routes!(post_refresh_token))
@@ -39,7 +39,7 @@ pub fn router(dev_login_enabled: bool) -> OpenApiRouter<AppState> {
         .routes(routes!(post_google));
 
     // Minting a token from nothing but a login must not exist in a production router.
-    let router = if dev_login_enabled {
+    let router = if dev_routes_enabled {
         router.routes(routes!(post_dev_login))
     } else {
         router

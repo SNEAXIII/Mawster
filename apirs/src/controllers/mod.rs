@@ -26,35 +26,34 @@ use utoipa_axum::router::OpenApiRouter;
 use crate::shared::audit::Audit;
 use crate::state::AppState;
 
-pub fn router(dev_login_enabled: bool, audit: &Audit) -> OpenApiRouter<AppState> {
+pub fn router(dev_routes_enabled: bool, audit: &Audit) -> OpenApiRouter<AppState> {
     let router = OpenApiRouter::new()
-        .merge(auth_controller::router(dev_login_enabled))
+        // Account
+        .merge(auth_controller::router(dev_routes_enabled))
         .merge(user_controller::router())
-        .merge(ported(audit))
-        .merge(vision_controller::router());
-    if dev_login_enabled {
-        return router
-            .merge(dev_controller::router())
-            .merge(vision_controller::dev_router());
-    }
-    router
-}
-
-/// Routes ported from `api/`.
-fn ported(audit: &Audit) -> OpenApiRouter<AppState> {
-    OpenApiRouter::new()
         .merge(game_account_controller::router())
+        .merge(dashboard_controller::router())
+        // Champions and roster
         .merge(champion_controller::router(audit))
-        .merge(ascension_controller::router(audit))
         .merge(champion_user_controller::router())
+        .merge(ascension_controller::router(audit))
+        .merge(catalog_controller::router())
+        .merge(vision_controller::router())
+        // Alliance and war
         .merge(alliance_controller::router())
-        .merge(season_controller::router(audit))
         .merge(defense_controller::router())
         .merge(war_controller::router())
-        .merge(moderation_controller::router(audit))
-        .merge(admin_controller::router(audit))
+        .merge(season_controller::router(audit))
         .merge(fight_record_controller::router())
         .merge(statistic_controller::router())
-        .merge(catalog_controller::router())
-        .merge(dashboard_controller::router())
+        // Administration
+        .merge(moderation_controller::router(audit))
+        .merge(admin_controller::router(audit));
+
+    if !dev_routes_enabled {
+        return router;
+    }
+    router
+        .merge(dev_controller::router())
+        .merge(vision_controller::dev_router())
 }

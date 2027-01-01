@@ -79,7 +79,7 @@ pushing is theirs.
 
 Rules for layers, SQL, transactions, OpenAPI and names: `../CLAUDE.md`. What is specific to this code:
 
-- `controllers/mod.rs::ported()` merges the controllers. Audited admin routes:
+- `controllers/mod.rs::router()` merges the controllers. Audited admin routes:
   `routes!(h).map(|r| audit::<Dto<T>|NoBody>(a, r))`; `AdminUser` / `SuperAdminUser` fill the audit slot.
 - Runtime SQL left: a chosen sort column, the dev table wipe (point 4). Statistics read the `player_fight` view.
 - Extractors from `shared::extract`: `Path`, `Query` (serde_html_form, `py_bool`), `Body`,
