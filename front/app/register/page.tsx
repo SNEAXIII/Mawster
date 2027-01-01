@@ -1,16 +1,17 @@
 'use client'
 
-import { signIn } from 'next-auth/react'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Suspense } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { UserPlus } from 'lucide-react'
 import { useI18n } from '@/app/i18n'
+import { startSignIn } from '@/app/lib/oauth'
 
 function RegisterPageContent() {
   const searchParams = useSearchParams()
-  const callbackUrl = searchParams.get('callbackUrl') ?? '/'
+  const callbackUrl = searchParams.get('callbackUrl')
+  const router = useRouter()
   const { t } = useI18n()
 
   return (
@@ -30,7 +31,9 @@ function RegisterPageContent() {
             type='button'
             size='lg'
             className='w-full text-base'
-            onClick={() => signIn('discord', { callbackUrl })}
+            onClick={() =>
+              startSignIn('discord', callbackUrl).catch(() => router.push('/login?error=GENERIC'))
+            }
           >
             <svg
               className='size-5'

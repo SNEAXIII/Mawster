@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSession } from 'next-auth/react'
+import { useSession } from '@/app/contexts/session-context'
 import { redirect } from 'next/navigation'
 import { toast } from 'sonner'
 import { useI18n } from '@/app/i18n'

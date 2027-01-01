@@ -22,7 +22,6 @@ export default async function TestModeBanner() {
   }
 
   const frontPort = process.env['PORT'] ?? '3001'
-  const nextauthUrl = process.env['NEXTAUTH_URL'] ?? ''
   const workerId = process.env['WORKER_ID']
 
   return (
@@ -30,7 +29,6 @@ export default async function TestModeBanner() {
       <span className='font-bold'>🧪 TEST{workerId !== undefined ? ` · W${workerId}` : ''}</span>
       <span>front :{frontPort}</span>
       <span>api :{envInfo?.api_port ?? apiPort}</span>
-      {nextauthUrl && <span>nextauth :{nextauthUrl}</span>}
       {envInfo && (
         <>
           <span>db :{envInfo.db_name}</span>

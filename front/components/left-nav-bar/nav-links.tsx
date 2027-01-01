@@ -2,7 +2,7 @@
 import { Home, User, Sword, Shield, Swords, UserStar, BookOpen, Wrench } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useSession } from 'next-auth/react'
+import { useSession } from '@/app/contexts/session-context'
 import { useAllianceContext } from '@/app/contexts/alliance-context'
 import { useI18n } from '@/app/i18n'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
@@ -20,10 +20,10 @@ const roleHierarchy: Record<Role, Role[]> = {
   [Role.superAdmin]: [Role.all, Role.user, Role.admin, Role.superAdmin],
 }
 export function useNavUser() {
-  const { data: session } = useSession()
+  const { user, status } = useSession()
   const { hasAlliance } = useAllianceContext()
-  const isAuthenticated = Boolean(session && !session.error && session.user)
-  const userRole: Role = (isAuthenticated ? (session?.user.role as Role) : null) ?? Role.all
+  const isAuthenticated = status === 'authenticated'
+  const userRole: Role = (user?.role as Role) ?? Role.all
   return { isAuthenticated, userRole, hasAlliance }
 }
 

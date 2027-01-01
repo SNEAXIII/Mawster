@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { useSession } from 'next-auth/react'
+import { useSession } from '@/app/contexts/session-context'
 import { toast } from 'sonner'
 import { useI18n } from '@/app/i18n'
 import { useAllianceContext } from '@/app/contexts/alliance-context'
