@@ -145,20 +145,16 @@ def start_frontend(worker: int) -> None:
     front_port = BASE_FRONT_PORT + worker
     env = {
         **os.environ,
-        "NEXTAUTH_SECRET": os.environ.get("NEXTAUTH_SECRET", "e2e-local-nextauth-secret"),
         "PORT": str(front_port),
         "API_PORT": str(api_port),
         "API_SERVER_HOST": "localhost",
-        "NEXTAUTH_URL": localhost_url(front_port),
         "WORKER_ID": str(worker),
         "NEXT_DIST_DIR": NEXT_E2E_DIST,
         "NEXT_E2E_BUILD": "true",
         "DEV_MODE": "true",
         "PYTHONIOENCODING": "utf-8",
     }
-    log(
-        f"Worker {worker}: starting frontend — PORT={front_port}  API_PORT={api_port}  NEXTAUTH_URL=http://localhost:{front_port}"
-    )
+    log(f"Worker {worker}: starting frontend — PORT={front_port}  API_PORT={api_port}")
     log_dir = worker_log_dir(worker)
     log_dir.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(
@@ -182,9 +178,7 @@ def wait_for_servers(workers: int) -> None:
     wait_for_http(localhost_url(STATIC_PORT, "/static/"), "Static assets")
     for worker in range(workers):
         wait_for_http(localhost_url(BASE_API_PORT + worker), f"Backend {worker}")
-        wait_for_http(
-            localhost_url(BASE_FRONT_PORT + worker, "/api/auth/providers"), f"Frontend {worker}"
-        )
+        wait_for_http(localhost_url(BASE_FRONT_PORT + worker, "/api/version"), f"Frontend {worker}")
 
 
 def run_aws(*args: str) -> subprocess.CompletedProcess:

@@ -1,12 +1,12 @@
 'use client'
 
-import { useSession } from 'next-auth/react'
+import { useSession } from '@/app/contexts/session-context'
 
 export function useAuthStatus() {
-  const { data: session, status } = useSession()
+  const { user, status } = useSession()
   return {
-    isAuthenticated: Boolean(session && !session.error && session.user),
+    isAuthenticated: status === 'authenticated',
     isLoading: status === 'loading',
-    userName: session?.user?.name ?? null,
+    userName: user?.login ?? null,
   }
 }

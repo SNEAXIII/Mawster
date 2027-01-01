@@ -142,7 +142,9 @@ services:
       # Deja montes sur le front : l'API en a besoin pour verifier que le token
       # recu a bien ete emis pour ces applications-la.
       - mawster_discord_client_id
+      - mawster_discord_client_secret
       - mawster_google_client_id
+      - mawster_google_client_secret
       - mawster_rabbitmq_pass
       - mawster_rustfs_access_key
       - mawster_rustfs_secret_key

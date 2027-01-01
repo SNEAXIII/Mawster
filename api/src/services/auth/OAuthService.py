@@ -1,8 +1,11 @@
+import logging
 import secrets
 import string
 from abc import ABC, abstractmethod
-from typing import TypeGuard
+from typing import ClassVar, TypeGuard
+from urllib.parse import urlencode
 
+import httpx
 from fastapi import HTTPException
 from sqlmodel import select
 from starlette import status
@@ -13,6 +16,7 @@ from src.Messages.oauth_messages import (
     ACCOUNT_UNAVAILABLE_CODE,
     PROVIDER_ALREADY_LINKED,
     PROVIDER_ALREADY_LINKED_CODE,
+    PROVIDER_DISABLED,
 )
 from src.models import LoginLog, User
 from src.models.Base import utcnow
@@ -20,6 +24,8 @@ from src.security.secrets import SECRET
 from src.utils.db import SessionDep
 from src.utils.email_hash import hash_email
 from src.utils.logging_config import audit_log
+
+logger = logging.getLogger(__name__)
 
 _ADJECTIVES = [
     "cosmic",
@@ -57,8 +63,73 @@ ACCOUNT_UNAVAILABLE_EXCEPTION = HTTPException(
     status.HTTP_409_CONFLICT, {"code": ACCOUNT_UNAVAILABLE_CODE, "message": ACCOUNT_UNAVAILABLE}
 )
 
+PROVIDER_DISABLED_EXCEPTION = HTTPException(status.HTTP_404_NOT_FOUND, PROVIDER_DISABLED)
+
 
 class OAuthService(ABC):
+    PROVIDER: ClassVar[str]
+    AUTHORIZE_URL: ClassVar[str]
+    TOKEN_URL: ClassVar[str]
+    SCOPE: ClassVar[str]
+    CODE_REFUSED_EXCEPTION: ClassVar[HTTPException]
+    API_ERROR_EXCEPTION: ClassVar[HTTPException]
+
+    @classmethod
+    def _credentials(cls) -> tuple[str, str | None]:
+        prefix = cls.PROVIDER.upper()
+        return getattr(SECRET, f"{prefix}_CLIENT_ID"), getattr(SECRET, f"{prefix}_CLIENT_SECRET")
+
+    @classmethod
+    def _redirect_uri(cls) -> str:
+        """Built from the configured front origin, never from the request."""
+        origin = SECRET.ALLOWED_ORIGINS.split(",")[0].strip().rstrip("/")
+        return f"{origin}/login/callback/{cls.PROVIDER}"
+
+    @classmethod
+    def authorize_url(cls) -> str | None:
+        """Where the front sends the browser, None when the code flow is not configured."""
+        client_id, client_secret = cls._credentials()
+        if not client_secret:
+            return None
+        params = {
+            "client_id": client_id,
+            "redirect_uri": cls._redirect_uri(),
+            "response_type": "code",
+            "scope": cls.SCOPE,
+        }
+        return f"{cls.AUTHORIZE_URL}?{urlencode(params)}"
+
+    @classmethod
+    async def exchange_code(cls, code: str) -> str:
+        """Trade the code of the provider's callback for its access token."""
+        client_id, client_secret = cls._credentials()
+        if not client_secret:
+            raise PROVIDER_DISABLED_EXCEPTION
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            try:
+                response = await client.post(
+                    cls.TOKEN_URL,
+                    data={
+                        "client_id": client_id,
+                        "client_secret": client_secret,
+                        "grant_type": "authorization_code",
+                        "code": code,
+                        "redirect_uri": cls._redirect_uri(),
+                    },
+                )
+            except httpx.RequestError as exc:
+                raise cls.API_ERROR_EXCEPTION from exc
+
+        if response.status_code != 200:
+            # The provider's own words: a wrong secret or redirect URI is only visible here.
+            logger.warning(
+                "%s refused a code: %s %r", cls.PROVIDER, response.status_code, response.text
+            )
+            if response.status_code in (400, 401):
+                raise cls.CODE_REFUSED_EXCEPTION
+            raise cls.API_ERROR_EXCEPTION
+        return response.json()["access_token"]
+
     @classmethod
     @abstractmethod
     async def verify_token(cls, access_token: str) -> dict: ...

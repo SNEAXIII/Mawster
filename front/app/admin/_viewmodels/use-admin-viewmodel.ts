@@ -1,7 +1,7 @@
 'use client'
 
-import { redirect, usePathname } from 'next/navigation'
-import { useSession } from 'next-auth/react'
+import { redirect } from 'next/navigation'
+import { useRequiredSession } from '@/hooks/use-required-session'
 import { useTabParam } from '@/hooks/use-tab-param'
 
 export enum AdminTab {
@@ -22,18 +22,14 @@ interface UseAdminViewModelOptions {
 }
 
 export function useAdminViewModel({ defaultTab = AdminTab.Users }: UseAdminViewModelOptions = {}) {
-  const pathname = usePathname()
-  const { data: session, status } = useSession({
-    required: true,
-    onUnauthenticated() {
-      redirect(`/login?callbackUrl=${pathname}`)
-    },
-  })
+  const { user, status } = useRequiredSession()
+  // The route guard lets a page through when only the refresh token is left.
+  if (user && user.role !== 'admin' && user.role !== 'super_admin') redirect('/')
 
   const [activeTab, setActiveTab] = useTabParam(ADMIN_TABS, defaultTab)
 
   return {
-    session,
+    user,
     status,
     activeTab,
     setActiveTab,

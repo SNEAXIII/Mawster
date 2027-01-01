@@ -67,6 +67,15 @@ class Settings(BaseSettings):
         ... if IS_PROD else "dev-google-client-id",
         validation_alias=AliasChoices("GOOGLE_CLIENT_ID", "mawster_google_client_id"),
     )
+    # Optional even in prod: without its secret, a provider only loses the code flow.
+    DISCORD_CLIENT_SECRET: str | None = Field(
+        None,
+        validation_alias=AliasChoices("DISCORD_CLIENT_SECRET", "mawster_discord_client_secret"),
+    )
+    GOOGLE_CLIENT_SECRET: str | None = Field(
+        None,
+        validation_alias=AliasChoices("GOOGLE_CLIENT_SECRET", "mawster_google_client_secret"),
+    )
     # --- Vision (roster import) ---------------------------------------------
     # Left empty in prod: built from RABBITMQ_PASS below, the swarm secret holds the password only.
     RABBITMQ_URL: str = Field("" if _VISION_REQUIRED else "amqp://mawster:mawster@localhost:5672/")

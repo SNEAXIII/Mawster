@@ -16,18 +16,15 @@ type ProfileTab = 'infos' | 'stats'
 const PROFILE_TABS: readonly ProfileTab[] = ['infos', 'stats']
 
 export default function ProfileContent() {
-  const { data: session, status } = useRequiredSession()
+  const { user, status } = useRequiredSession()
   const { t } = useI18n()
 
   const [activeTab, setActiveTab] = useTabParam(PROFILE_TABS, 'infos')
 
-  // First load only: an in-flight update() also reads as loading, and the
-  // spinner would remount the cards and wipe what the user just typed.
-  if (status === 'loading' && !session) {
+  if (status === 'loading') {
     return <FullPageSpinner />
   }
 
-  const user = session?.user
   const s = t.profile.statistics
   const tabs: TabItem<ProfileTab>[] = [
     { value: 'infos', label: s.tabInfos, cy: 'profile-tab-infos' },
@@ -47,12 +44,12 @@ export default function ProfileContent() {
       {activeTab === 'infos' && (
         <>
           <ProfileHeader
-            name={user?.name}
+            name={user?.login}
             role={user?.role}
           />
           <div className='space-y-4 sm:space-y-6'>
             <AccountInfoCard
-              name={user?.name}
+              name={user?.login}
               createdAt={user?.created_at}
             />
             <GameAccountsSection />

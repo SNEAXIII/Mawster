@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 
 from src.enums.Roles import Roles
 
@@ -51,3 +52,39 @@ class GoogleLoginRequest(BaseModel):
     directement aupres de l'API Google pour garantir l'authenticite."""
 
     access_token: str = Field(..., examples=["ya29.a0AfH6SM..."])
+
+
+class ProviderCodeRequest(BaseModel):
+    """The code a provider handed the front on its callback."""
+
+    # Refuses a body that also carries an access_token.
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(..., min_length=1)
+
+
+def _sign_in_field(body: object) -> str:
+    return "code" if isinstance(body, dict) and "code" in body else "access_token"
+
+
+# Discriminated, so that a body without either field keeps the "access_token missing" 422.
+DiscordSignInRequest = Annotated[
+    Annotated[DiscordLoginRequest, Tag("access_token")]
+    | Annotated[ProviderCodeRequest, Tag("code")],
+    Discriminator(_sign_in_field),
+]
+GoogleSignInRequest = Annotated[
+    Annotated[GoogleLoginRequest, Tag("access_token")]
+    | Annotated[ProviderCodeRequest, Tag("code")],
+    Discriminator(_sign_in_field),
+]
+
+
+class ProviderLink(BaseModel):
+    name: str = Field(examples=["discord"])
+    authorize_url: str
+
+
+class ProvidersResponse(BaseModel):
+    dev_login: bool
+    providers: list[ProviderLink]

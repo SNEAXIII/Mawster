@@ -93,7 +93,9 @@ services:
       # Deja montes sur le front, et non suffixes _staging : les deux
       # environnements pointent sur les memes applications OAuth.
       - mawster_discord_client_id
+      - mawster_discord_client_secret
       - mawster_google_client_id
+      - mawster_google_client_secret
     volumes:
       - api_logs_staging:/app/api/logs
     command: ['sh', 'run.sh']

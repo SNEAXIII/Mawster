@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { useSession } from 'next-auth/react'
+import { useSession } from '@/app/contexts/session-context'
 import {
   type Alliance,
   type AllianceRoleEntry,
@@ -80,8 +80,8 @@ const AllianceContext = createContext<AllianceContextValue>({
 })
 
 export function AllianceProvider({ children }: Readonly<{ children: React.ReactNode }>) {
-  const { data: session, status } = useSession()
-  const isAuthenticated = !!(session && !session.error && session.user)
+  const { status } = useSession()
+  const isAuthenticated = status === 'authenticated'
 
   const [alliances, setAlliances] = useState<AllianceWithVisitorFlag[]>(() => readCache())
   const [loading, setLoading] = useState(status === 'loading')

@@ -22,7 +22,7 @@ export default function AdminContent({ defaultTab = AdminTab.Users }: Readonly<A
   const vm = useAdminViewModel({ defaultTab })
   const ascensionRequests = useAdminAscensionRequests()
   const { t } = useI18n()
-  const isSuperAdmin = vm.session?.user?.role === 'super_admin'
+  const isSuperAdmin = vm.user?.role === 'super_admin'
   const pendingRequests = ascensionRequests.requests.length
 
   const tabs: TabItem<AdminTab>[] = [
@@ -54,7 +54,7 @@ export default function AdminContent({ defaultTab = AdminTab.Users }: Readonly<A
         value={vm.activeTab}
         onChange={vm.setActiveTab}
       />
-      {vm.activeTab === AdminTab.Users && <UsersPanel currentUserRole={vm.session?.user?.role} />}
+      {vm.activeTab === AdminTab.Users && <UsersPanel currentUserRole={vm.user?.role} />}
       {vm.activeTab === AdminTab.Champions && <ChampionsPanel requests={ascensionRequests} />}
       {vm.activeTab === AdminTab.Seasons && <SeasonsPanel />}
       {vm.activeTab === AdminTab.KnowledgeBase && <KnowledgeBasePanel />}
