@@ -14,7 +14,7 @@ use validator::Validate;
 use crate::auth::jwt::JwtCodec;
 use crate::config::Config;
 use crate::dto::champion_dto::ChampionLoadRequest;
-use crate::enums::game::{AttackPreference, SeasonFormat, SeasonStatus};
+use crate::enums::game::{AttackPreference, LoginEventKind, SeasonFormat, SeasonStatus};
 use crate::enums::role::Role;
 use crate::models::user_model::User;
 use crate::repositories::{dev_repository, user_repository};
@@ -242,7 +242,7 @@ async fn discord_user(pool: &PgPool, token: &str) -> ApiResult<User> {
         user_repository::insert_with_provider(pool, &login, Some(&discord_id), None, None, Some(1))
             .await?
     };
-    dev_repository::log_login(pool, user.id).await?;
+    user_repository::log_login(pool, user.id, LoginEventKind::Login).await?;
     Ok(user_repository::touch_last_login(pool, user.id).await?)
 }
 

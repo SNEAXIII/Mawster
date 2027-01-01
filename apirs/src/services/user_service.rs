@@ -3,6 +3,7 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::enums::game::LoginEventKind;
 use crate::enums::role::Role;
 use crate::errors::user_error::UserError;
 use crate::models::user_model::User;
@@ -20,6 +21,13 @@ pub async fn load_active(pool: &PgPool, user_id: Uuid) -> Result<User, UserError
     if user.disabled_at.is_some() {
         return Err(UserError::IsDisabled);
     }
+    Ok(user)
+}
+
+/// Load the account behind a refresh token, and count the refresh in the login statistics.
+pub async fn refresh(pool: &PgPool, user_id: Uuid) -> Result<User, UserError> {
+    let user = load_active(pool, user_id).await?;
+    user_repository::log_login(pool, user.id, LoginEventKind::Refresh).await?;
     Ok(user)
 }
 

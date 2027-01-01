@@ -2,19 +2,50 @@
 
 use std::time::Duration;
 
-use axum::http::header::COOKIE;
-use axum::http::{HeaderMap, HeaderValue};
+use axum::http::header::{COOKIE, SET_COOKIE};
+use axum::http::{HeaderMap, HeaderName, HeaderValue};
+use axum::response::AppendHeaders;
 use uuid::Uuid;
 
 use crate::auth::jwt::JwtCodec;
 use crate::enums::role::Role;
 use crate::shared::error::ApiError;
+use crate::state::AppState;
 
 pub const ACCESS_COOKIE: &str = "mawster_access";
 pub const REFRESH_COOKIE: &str = "mawster_refresh";
 
-/// `Set-Cookie` values for a fresh token pair. `secure` is off only for plain-HTTP dev.
-pub fn issue(
+/// Both `Set-Cookie` headers, ready to go in a response.
+pub type SessionCookies = AppendHeaders<[(HeaderName, HeaderValue); 2]>;
+
+/// A fresh token pair.
+pub fn issue(state: &AppState, user_id: Uuid, role: Role) -> Result<SessionCookies, ApiError> {
+    Ok(headers(token_pair(
+        &state.jwt_codec,
+        user_id,
+        role,
+        secure(state),
+    )?))
+}
+
+/// Makes the browser drop both cookies.
+pub fn clear(state: &AppState) -> Result<SessionCookies, ApiError> {
+    Ok(headers([
+        set_cookie(ACCESS_COOKIE, "", Duration::ZERO, secure(state))?,
+        set_cookie(REFRESH_COOKIE, "", Duration::ZERO, secure(state))?,
+    ]))
+}
+
+/// `Secure` everywhere but plain-HTTP dev.
+fn secure(state: &AppState) -> bool {
+    !state.config.environment.is_dev()
+}
+
+fn headers([access, refresh]: [HeaderValue; 2]) -> SessionCookies {
+    AppendHeaders([(SET_COOKIE, access), (SET_COOKIE, refresh)])
+}
+
+fn token_pair(
     codec: &JwtCodec,
     user_id: Uuid,
     role: Role,
@@ -36,14 +67,7 @@ pub fn issue(
     ])
 }
 
-/// `Set-Cookie` values that make the browser drop both cookies.
-pub fn clear(secure: bool) -> Result<[HeaderValue; 2], ApiError> {
-    Ok([
-        set_cookie(ACCESS_COOKIE, "", Duration::ZERO, secure)?,
-        set_cookie(REFRESH_COOKIE, "", Duration::ZERO, secure)?,
-    ])
-}
-
+// Lax, not Strict: a Mawster link opened from Discord must arrive signed in.
 fn set_cookie(
     name: &str,
     value: &str,
@@ -52,7 +76,7 @@ fn set_cookie(
 ) -> Result<HeaderValue, ApiError> {
     let secure = if secure { "; Secure" } else { "" };
     let cookie = format!(
-        "{name}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={}{secure}",
+        "{name}={value}; HttpOnly; SameSite=Lax; Path=/; Max-Age={}{secure}",
         max_age.as_secs()
     );
     HeaderValue::try_from(cookie).map_err(|error| ApiError::Internal(error.into()))
@@ -77,16 +101,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_cookie_is_http_only_strict_and_secure_outside_dev() {
+    fn a_cookie_is_http_only_lax_and_secure_outside_dev() {
         let codec = JwtCodec::new("secret", Duration::from_mins(30), Duration::from_hours(24));
 
-        let [access, refresh] = issue(&codec, Uuid::nil(), Role::User, true).unwrap();
+        let [access, refresh] = token_pair(&codec, Uuid::nil(), Role::User, true).unwrap();
         let access = access.to_str().unwrap();
 
         assert!(access.starts_with("mawster_access="), "{access}");
         for part in [
             "HttpOnly",
-            "SameSite=Strict",
+            "SameSite=Lax",
             "Path=/",
             "Max-Age=1800",
             "Secure",
@@ -95,7 +119,7 @@ mod tests {
         }
         assert!(refresh.to_str().unwrap().contains("Max-Age=86400"));
 
-        let [dev, _] = issue(&codec, Uuid::nil(), Role::User, false).unwrap();
+        let [dev, _] = token_pair(&codec, Uuid::nil(), Role::User, false).unwrap();
         assert!(!dev.to_str().unwrap().contains("Secure"));
     }
 

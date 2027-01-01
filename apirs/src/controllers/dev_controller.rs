@@ -2,6 +2,7 @@
 
 use axum::extract::State;
 use axum::http::StatusCode;
+use axum::response::IntoResponse;
 use axum::{Form, Json};
 use serde::Deserialize;
 use utoipa_axum::router::OpenApiRouter;
@@ -9,6 +10,7 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 use validator::Validate;
 
+use crate::auth::cookie;
 use crate::dto::user_dto::UserProfile;
 use crate::services::dev_service::{
     self, BatchSetupResponse, BulkFillResponse, BulkFillWarAttackersRequest, DevActionResponse,
@@ -124,17 +126,18 @@ async fn users(State(state): State<AppState>) -> ApiResult<Json<Vec<DevUserRespo
     security(()),
     request_body = DevLoginRequest,
     responses(
-        (status = 200, description = "Tokens", body = DevLoginResponse),
+        (status = 200, description = "Tokens, also set as session cookies", body = DevLoginResponse),
         (status = 401, description = "Unknown or unavailable account", body = ErrorResponse),
     ),
 )]
 async fn login(
     State(state): State<AppState>,
     Body(body): Body<DevLoginRequest>,
-) -> ApiResult<Json<DevLoginResponse>> {
+) -> ApiResult<impl IntoResponse> {
     let user = user_service::load_active(&state.pool, body.user_id).await?;
     tracing::warn!(user = user.login, "DEV LOGIN");
-    Ok(Json(dev_service::tokens(&state.jwt_codec, &user)?))
+    let cookies = cookie::issue(&state, user.id, user.role)?;
+    Ok((cookies, Json(dev_service::tokens(&state.jwt_codec, &user)?)))
 }
 
 #[utoipa::path(

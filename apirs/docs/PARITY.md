@@ -47,6 +47,8 @@ suite (`make integ` here). Python oddities are reproduced, not fixed: each one c
 - Auth is a redesign: cookies, `/auth/logout`, `/auth/providers`, `/auth/dev-login`, Discord/Google
   by OAuth *code*. Python takes a provider *access token* on `/auth/discord` and `/auth/google`, and
   its dev login lives under `/dev/*`. The `auth/` integration tests are skipped by the harness.
+- `/dev/login` also sets the session cookies, for the front's dev picker and Cypress.
+- A provider that is down answers a 401, like a refused code. Python answers a 502.
 
 ## Tests that cannot pass over HTTP (they patch Python in-process)
 

@@ -4,9 +4,10 @@
 
 // ponytail: every UPDATE here RETURNING a full User was AI-written by default; review each caller,
 // switch to `query!` + `execute` -> bool (like `soft_delete`) wherever the row is thrown away.
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool};
 use uuid::Uuid;
 
+use crate::enums::game::LoginEventKind;
 use crate::enums::role::Role;
 use crate::models::user_model::User;
 
@@ -377,4 +378,23 @@ pub async fn soft_delete(pool: &PgPool, user_id: Uuid) -> sqlx::Result<bool> {
     .execute(pool)
     .await?;
     Ok(result.rows_affected() == 1)
+}
+
+pub async fn log_login(
+    executor: impl PgExecutor<'_>,
+    user_id: Uuid,
+    kind: LoginEventKind,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        r"
+        INSERT INTO login_log (id, user_id, date_connexion, kind) VALUES
+        ($1, $2, now(), $3)
+        ",
+        Uuid::now_v7(),
+        user_id,
+        kind as LoginEventKind
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
 }

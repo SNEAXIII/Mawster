@@ -53,20 +53,6 @@ pub async fn force_alliance(
     .await
 }
 
-pub async fn log_login(executor: impl PgExecutor<'_>, user_id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!(
-        r"
-        INSERT INTO login_log (id, user_id, date_connexion, kind) VALUES
-        ($1, $2, now(), 'LOGIN')
-        ",
-        Uuid::now_v7(),
-        user_id
-    )
-    .execute(executor)
-    .await?;
-    Ok(())
-}
-
 pub struct ChampionId {
     pub name: String,
     pub id: Uuid,

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO login_log (id, user_id, date_connexion, kind) VALUES\n        ($1, $2, now(), $3)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "logineventkind",
+            "kind": {
+              "Enum": [
+                "LOGIN",
+                "REFRESH"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9ec4fcf042aaad49048d48cb5656508cafba942b5cb9abf2ef0f734c425b7dfe"
+}

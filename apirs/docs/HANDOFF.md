@@ -30,9 +30,22 @@ cd front && PORT=3002 npx cross-env API_PORT=8002 next dev -p 3002   # own .next
 
 The DB starts empty: seed it with `POST /dev/batch-setup` (players, alliance, champions, season,
 roster, war), then dev-login on `/login`. Checked 2026-12-23: every player and admin screen loads,
-roster add works, no non-2xx. Known gaps: Discord/Google login and `/auth/refresh` (front sends the
-Python JSON body, apirs reads a cookie, so the session drops after the 30 min access token),
-and vision browser uploads (presigned URLs point at the fake `s3.test`).
+roster add works, no non-2xx. Known gap: vision browser uploads (presigned URLs point at the fake `s3.test`).
+
+### Sign-in (2027-01-01)
+
+The front signs in with cookies set by the API, no longer with NextAuth. Plan: the Python API learns to set the same
+cookies and ships first with this front (branch `feat/cookie-session`, from `main`), then Rust replaces Python. Same
+cookie names, token format, JWT secret and user ids: the swap signs nobody out, and can be undone.
+
+- Browser -> `/api/back/*` (Next) -> apirs. The Next proxy passes the cookies on and trades the refresh token when the
+  access one is gone (`front/app/lib/session-cookie.ts`).
+- Discord and Google come back on `/login/callback/<provider>`, built from `CORS_ALLOWED_ORIGIN`: that URL must be
+  declared at each provider.
+- Players signed in through NextAuth stay signed in: `front/app/lib/legacy-session.ts` trades their old cookie. It needs
+  `NEXTAUTH_SECRET` unchanged on the front, and `JWT_SECRET` equal to Python's `SECRET_KEY`. Delete it 30 days after the switch.
+- E2E: `scripts/e2e/servers.py` starts the Python API, so every spec that signs in fails until `feat/cookie-session` is merged here.
+- Checked over HTTP with a fake Discord; the callback page itself was not run in a browser.
 
 ## State (full run 2026-12-31: 1422 passed, 8 failed, 46 skipped)
 
@@ -55,8 +68,7 @@ The 46 skips are `auth/`, which apirs implements its own way.
 
 ## Next
 
-1. `auth/` against the front (under "Left"): without it nobody signs in with Discord or Google. Compare what the front
-   sends with what apirs expects, and show it to the user before coding.
+1. `feat/cookie-session` (see "Sign-in"), then a sign-in with the real Discord and Google in a browser.
 2. CI, above.
 3. The vision backends, with point 2: the user may want to write them, ask first.
 
@@ -72,8 +84,6 @@ pushing is theirs.
 - Schema names still differing from Python's: the five `Alliance*Request` bodies share
   `GameAccountIdRequest`, `WarUpdateRequest` is `WarCreateRequest`, `CatalogChampionResponse` is
   `ChampionResponse` (same shapes); auth's own DTOs differ by design.
-- Front compatibility of `auth/`: `/auth/refresh` taking `{refresh_token}` in JSON, and the
-  Discord/Google exchange the front's NextAuth callbacks call (see "Against the front").
 
 ## How the port is written
 
@@ -134,7 +144,7 @@ Discussed, not started unless a point says so. A finished point is removed, the 
 14. **No rate limit at all** (to do, limits not chosen): a logged-in user can spam a heavy
     route and hold the 35 pool connections. Add a global limit per user, not only per IP, stricter
     on heavy routes (statistics, `suggested-attackers`).
-    - The sign-in one was removed (2026-12-31): NextAuth calls from one IP, so all players shared its quota.
+    - The sign-in one was removed (2026-12-31): the Next server calls from one IP, so all players shared its quota.
 15. **Typed URL parameters, the services** (decided): `dto/path_dto.rs` holds `Battlegroup` and `NodeNumber`,
     valid by construction, but handlers unwrap them with `.get()` and services still take `i32`. Pass the types down.
     - The map size still depends on the season format: `assert_node_on_map` stays in the service.

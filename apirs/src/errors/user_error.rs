@@ -1,5 +1,8 @@
 //! User-domain failures, phrased in domain vocabulary — no HTTP here but the mapping at the bottom.
 
+use axum::http::StatusCode;
+use serde_json::json;
+
 use crate::shared::error::ApiError;
 
 #[derive(Debug, thiserror::Error)]
@@ -27,8 +30,12 @@ pub enum UserError {
     ProviderRefused,
 
     /// The account with this email already holds another id at the same provider.
-    #[error("Ce compte est déjà lié à un autre compte chez ce fournisseur")]
+    #[error("This email is already linked to another account for this provider.")]
     AlreadyLinked,
+
+    /// A provider sign-in reached a disabled or deleted account.
+    #[error("This account is disabled or deleted.")]
+    AccountUnavailable,
 
     /// A hashing or configuration failure: nothing the caller can act on.
     #[error(transparent)]
@@ -68,6 +75,14 @@ fn is_unique_violation_on(error: &sqlx::Error, column: &str) -> bool {
     })
 }
 
+/// The front picks its translation from `code`.
+fn coded_conflict(code: &str, message: &str) -> ApiError {
+    ApiError::Detail(
+        StatusCode::CONFLICT,
+        json!({ "code": code, "message": message }),
+    )
+}
+
 impl From<UserError> for ApiError {
     fn from(error: UserError) -> Self {
         // Rendered before the match: the `Database` arm moves out of `error`.
@@ -79,7 +94,9 @@ impl From<UserError> for ApiError {
             | UserError::IsDeleted
             | UserError::IsDisabled
             | UserError::ProviderRefused => Self::Unauthorized(message),
-            UserError::LoginAlreadyTaken | UserError::AlreadyLinked => Self::Conflict(message),
+            UserError::LoginAlreadyTaken => Self::Conflict(message),
+            UserError::AlreadyLinked => coded_conflict("PROVIDER_ALREADY_LINKED", &message),
+            UserError::AccountUnavailable => coded_conflict("ACCOUNT_UNAVAILABLE", &message),
             UserError::AlreadyDeleted => Self::BadRequest(message),
             UserError::ProviderDisabled => Self::NotFound(message),
             UserError::Internal(cause) => Self::Internal(cause),

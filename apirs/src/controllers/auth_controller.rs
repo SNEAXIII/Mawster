@@ -5,8 +5,7 @@
 use axum::Json;
 use axum::extract::State;
 use axum::http::HeaderMap;
-use axum::http::header::SET_COOKIE;
-use axum::response::{AppendHeaders, IntoResponse, Response};
+use axum::response::{IntoResponse, Response};
 use http::StatusCode;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -27,7 +26,7 @@ use crate::state::AppState;
 
 const TAG: &str = "Auth";
 
-// ponytail: no sign-in rate limit, like Python: NextAuth calls from one IP, so a per-IP quota would be
+// ponytail: no sign-in rate limit, like Python: the Next server calls from one IP, so a per-IP quota would be
 // shared by every player. Bring it back once the front forwards the player's IP.
 pub fn router(dev_routes_enabled: bool) -> OpenApiRouter<AppState> {
     let router = OpenApiRouter::new()
@@ -47,18 +46,11 @@ pub fn router(dev_routes_enabled: bool) -> OpenApiRouter<AppState> {
     router.tagged(TAG)
 }
 
-/// `Secure` everywhere but plain-HTTP dev.
-fn secure_cookies(state: &AppState) -> bool {
-    !state.config.environment.is_dev()
-}
-
 /// Both tokens as `HttpOnly` cookies, the profile as the body: a body carrying the tokens would
 /// let a script read a fresh pair by calling `/auth/refresh`.
-fn session_response(state: &AppState, user: User, status: StatusCode) -> ApiResult<Response> {
-    let [access, refresh] =
-        cookie::issue(&state.jwt_codec, user.id, user.role, secure_cookies(state))?;
-    let cookies = AppendHeaders([(SET_COOKIE, access), (SET_COOKIE, refresh)]);
-    Ok((status, cookies, Json(UserProfile::from(user))).into_response())
+fn session_response(state: &AppState, user: User) -> ApiResult<Response> {
+    let cookies = cookie::issue(state, user.id, user.role)?;
+    Ok((cookies, Json(UserProfile::from(user))).into_response())
 }
 
 /// `GET /auth/session`
@@ -89,8 +81,8 @@ async fn post_refresh_token(
 ) -> ApiResult<Response> {
     let token = cookie::read(&headers, REFRESH_COOKIE).ok_or(AuthError::MissingToken)?;
     let claims = state.jwt_codec.decode_refresh(token)?;
-    let user = user_service::load_active(&state.pool, claims.sub).await?;
-    session_response(&state, user, StatusCode::OK)
+    let user = user_service::refresh(&state.pool, claims.sub).await?;
+    session_response(&state, user)
 }
 
 /// `POST /auth/logout` — the browser drops both cookies; a token copied elsewhere stays valid until it expires.
@@ -101,9 +93,7 @@ async fn post_refresh_token(
     responses((status = 204, description = "Session cookies cleared")),
 )]
 async fn post_logout(State(state): State<AppState>) -> ApiResult<Response> {
-    let [access, refresh] = cookie::clear(secure_cookies(&state))?;
-    let cookies = AppendHeaders([(SET_COOKIE, access), (SET_COOKIE, refresh)]);
-    Ok((StatusCode::NO_CONTENT, cookies).into_response())
+    Ok((StatusCode::NO_CONTENT, cookie::clear(&state)?).into_response())
 }
 
 /// `POST /auth/dev-login` — the development sign-in.
@@ -122,7 +112,7 @@ async fn post_dev_login(
     ValidatedJson(body): ValidatedJson<AuthDevLoginRequest>,
 ) -> ApiResult<Response> {
     let user = user_service::login_or_create(&state.pool, body.login.as_deref(), body.role).await?;
-    session_response(&state, user, StatusCode::OK)
+    session_response(&state, user)
 }
 
 /// `GET /auth/providers` — what the sign-in page may offer.
@@ -157,7 +147,7 @@ async fn get_providers(State(state): State<AppState>) -> ApiResult<Json<Provider
         (status = 200, description = "Signed in: session cookies, the profile as the body", body = UserProfile),
         (status = 401, description = "The provider refused the code or could not be reached", body = ErrorResponse),
         (status = 404, description = "Discord sign-in is not configured", body = ErrorResponse),
-        (status = 409, description = "The account with this email holds another Discord id", body = ErrorResponse),
+        (status = 409, description = "Account disabled or deleted, or its email holds another Discord id", body = ErrorResponse),
     ),
 )]
 async fn post_discord(
@@ -177,7 +167,7 @@ async fn post_discord(
         (status = 200, description = "Signed in: session cookies, the profile as the body", body = UserProfile),
         (status = 401, description = "The provider refused the code or could not be reached", body = ErrorResponse),
         (status = 404, description = "Google sign-in is not configured", body = ErrorResponse),
-        (status = 409, description = "The account with this email holds another Google id", body = ErrorResponse),
+        (status = 409, description = "Account disabled or deleted, or its email holds another Google id", body = ErrorResponse),
     ),
 )]
 async fn post_google(
@@ -190,5 +180,5 @@ async fn post_google(
 async fn provider_sign_in(state: &AppState, provider: Provider, code: &str) -> ApiResult<Response> {
     let user =
         oauth_service::sign_in(&state.pool, &state.http, &state.config, provider, code).await?;
-    session_response(state, user, StatusCode::OK)
+    session_response(state, user)
 }

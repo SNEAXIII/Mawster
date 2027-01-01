@@ -10,6 +10,7 @@ use serde::Deserialize;
 use sqlx::PgPool;
 
 use crate::config::{Config, OAuthProvider};
+use crate::enums::game::LoginEventKind;
 use crate::errors::user_error::{UserError, is_unique_violation};
 use crate::models::user_model::User;
 use crate::repositories::user_repository;
@@ -139,6 +140,7 @@ pub async fn sign_in(
         pepper.pepper_version,
     )
     .await?;
+    user_repository::log_login(pool, user.id, LoginEventKind::Login).await?;
     Ok(user_repository::touch_last_login(pool, user.id).await?)
 }
 
@@ -158,12 +160,14 @@ async fn resolve(
         if let Some(user) =
             user_repository::find_by_provider_id(pool, discord_id, google_id).await?
         {
+            assert_available(&user)?;
             return refresh_email_hash(pool, user, email_hash, pepper_version).await;
         }
 
         if let Some(hash) = email_hash
             && let Some(user) = user_repository::find_by_email_hash(pool, hash).await?
         {
+            assert_available(&user)?;
             match provider.linked_id(&user) {
                 // Linked to this very id by a sign-in that committed since the lookup above.
                 Some(linked) if linked == provider_id => {
@@ -204,6 +208,14 @@ async fn resolve(
         provider.name()
     )
     .into())
+}
+
+/// Before any write: a disabled or deleted account must not gain a provider.
+const fn assert_available(user: &User) -> Result<(), UserError> {
+    if user.deleted_at.is_some() || user.disabled_at.is_some() {
+        return Err(UserError::AccountUnavailable);
+    }
+    Ok(())
 }
 
 /// Catch a stale `email_hash` up with the current pepper; never adds a hash the account lacks.
