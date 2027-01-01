@@ -2,19 +2,12 @@
 //!
 //! Here rather than in `auth`: each route reads the `user` table, and `auth` stays a pure mechanism.
 
-use std::sync::Arc;
-use std::time::Duration;
-
 use axum::Json;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::http::header::SET_COOKIE;
 use axum::response::{AppendHeaders, IntoResponse, Response};
 use http::StatusCode;
-use serde_json::json;
-use tower_governor::GovernorLayer;
-use tower_governor::governor::GovernorConfigBuilder;
-use tower_governor::key_extractor::SmartIpKeyExtractor;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
@@ -32,49 +25,18 @@ use crate::shared::openapi::{ErrorResponse, Tagged};
 use crate::shared::validation::ValidatedJson;
 use crate::state::AppState;
 
-/// Five sign-in attempts a minute per address, shared by every provider sign-in route.
-#[allow(clippy::expect_used)] // A fixed quota: `finish` cannot return `None`.
-fn sign_in_router() -> OpenApiRouter<AppState> {
-    let config = GovernorConfigBuilder::default()
-        .key_extractor(SmartIpKeyExtractor)
-        .per_second(12)
-        .burst_size(5)
-        .finish()
-        .expect("the quota is valid");
-
-    // Forget addresses whose quota is full again; the `Weak` ends the loop with its router.
-    let limiter = Arc::downgrade(config.limiter());
-    tokio::spawn(async move {
-        let mut tick = tokio::time::interval(Duration::from_mins(1));
-        loop {
-            tick.tick().await;
-            let Some(limiter) = limiter.upgrade() else {
-                break;
-            };
-            limiter.retain_recent();
-        }
-    });
-
-    let limit = GovernorLayer::new(Arc::new(config)).error_handler(|_| {
-        let body = json!({ "message": "Trop de tentatives, réessayez dans une minute" });
-        (StatusCode::TOO_MANY_REQUESTS, Json(body)).into_response()
-    });
-
-    OpenApiRouter::new()
-        .routes(routes!(post_discord))
-        .routes(routes!(post_google))
-        .layer(limit)
-}
-
 const TAG: &str = "Auth";
 
+// ponytail: no sign-in rate limit, like Python: NextAuth calls from one IP, so a per-IP quota would be
+// shared by every player. Bring it back once the front forwards the player's IP.
 pub fn router(dev_login_enabled: bool) -> OpenApiRouter<AppState> {
     let router = OpenApiRouter::new()
         .routes(routes!(get_session))
         .routes(routes!(post_refresh_token))
         .routes(routes!(post_logout))
         .routes(routes!(get_providers))
-        .merge(sign_in_router());
+        .routes(routes!(post_discord))
+        .routes(routes!(post_google));
 
     // Minting a token from nothing but a login must not exist in a production router.
     let router = if dev_login_enabled {
@@ -128,7 +90,6 @@ async fn post_refresh_token(
     let token = cookie::read(&headers, REFRESH_COOKIE).ok_or(AuthError::MissingToken)?;
     let claims = state.jwt_codec.decode_refresh(token)?;
     let user = user_service::load_active(&state.pool, claims.sub).await?;
-
     session_response(&state, user, StatusCode::OK)
 }
 
@@ -197,7 +158,6 @@ async fn get_providers(State(state): State<AppState>) -> ApiResult<Json<Provider
         (status = 401, description = "The provider refused the code or could not be reached", body = ErrorResponse),
         (status = 404, description = "Discord sign-in is not configured", body = ErrorResponse),
         (status = 409, description = "The account with this email holds another Discord id", body = ErrorResponse),
-        (status = 429, description = "Too many sign-in attempts from this address", body = ErrorResponse),
     ),
 )]
 async fn post_discord(
@@ -218,7 +178,6 @@ async fn post_discord(
         (status = 401, description = "The provider refused the code or could not be reached", body = ErrorResponse),
         (status = 404, description = "Google sign-in is not configured", body = ErrorResponse),
         (status = 409, description = "The account with this email holds another Google id", body = ErrorResponse),
-        (status = 429, description = "Too many sign-in attempts from this address", body = ErrorResponse),
     ),
 )]
 async fn post_google(

@@ -131,9 +131,10 @@ Discussed, not started unless a point says so. A finished point is removed, the 
     - Python loads the war and validates the body first: flag the new order with `ponytail:`.
     - Checks that depend on the loaded war (`guard_can_edit_map`) stay out of the extractor.
     - Pilot: `suggested-attackers` with `AllianceVisitor`.
-14. **No rate limit outside `auth/`** (to do, limits not chosen): a logged-in user can spam a heavy
+14. **No rate limit at all** (to do, limits not chosen): a logged-in user can spam a heavy
     route and hold the 35 pool connections. Add a global limit per user, not only per IP, stricter
     on heavy routes (statistics, `suggested-attackers`).
+    - The sign-in one was removed (2026-12-31): NextAuth calls from one IP, so all players shared its quota.
 15. **Typed URL parameters, the services** (decided): `dto/path_dto.rs` holds `Battlegroup` and `NodeNumber`,
     valid by construction, but handlers unwrap them with `.get()` and services still take `i32`. Pass the types down.
     - The map size still depends on the season format: `assert_node_on_map` stays in the service.
